@@ -1,0 +1,119 @@
+# AgentKit Scaffold
+
+## What This Is
+
+A multi-microservice AI chat-based customer support solution serving two purposes: (1) a polished technical demo for prospective clients, and (2) a reusable internal scaffold that can be reworked into commercial projects with low effort. The stack is built around OpenAI's ChatKit (server-hosted) and Agents SDK so the AI portion ports cleanly into client engagements; the dummy CRM is a generic e-commerce stand-in that gets replaced when forking.
+
+## Core Value
+
+Show clients a working, polished AI customer-support solution that proves we can ship real agentic systems — and give our own team a clean foundation to fork from when starting commercial projects.
+
+## Requirements
+
+### Validated
+
+<!-- Shipped and confirmed valuable. -->
+
+(None yet — ship to validate)
+
+### Active
+
+<!-- Current scope. Building toward these. -->
+
+- [ ] Four microservices in a monorepo: user frontend (chat), main backend (core), admin panel (React), dummy CRM API
+- [ ] User chat frontend based on OpenAI's self-hosted ChatKit demo, with a single pre-chat screen capturing the user's name
+- [ ] Main backend in Python/FastAPI: only place persistent data lives, runs ChatKit server + Agents SDK orchestration, integrates with dummy CRM via agent tools
+- [ ] Backend DB (Postgres) is the source of truth for conversation history, turn metadata, tool calls, timings, and token usage — admin reads from DB
+- [ ] WebSocket interface for the admin panel to stream live chat history; everything else (agents config, dashboard, conversations list/filters) is plain REST
+- [ ] Admin panel: React + Tailwind, sidebar layout (Dashboard / Conversations / Agents settings), responsive across viewport sizes including mobile
+- [ ] Admin Login screen — JWT auth against a seeded admin user (credentials provisioned via env)
+- [ ] Admin Dashboard — stats and graphs covering volume + trends, latency (turn p50/p95 and tool-call timings), tool usage breakdown, and durations + average messages per chat
+- [ ] Admin Conversations — table with filters at the top; clicking a row opens a details page with two cards: chat history (left, real chat styling, expandable per-AI-turn metadata showing tool calls, timings, token usage) and conversation info (right)
+- [ ] Admin Agents management — table of agents; clicking opens an edit form to change at minimum the agent's model and prompt instructions
+- [ ] Multi-agent AI setup: triage agent + 3 specialised subagents (e.g. Order Lookup, Catalog/Product Q&A, Returns/Cancel) — kept simple and idiomatic for clean per-client forks
+- [ ] Per-agent model configurable from the admin panel (default to OpenAI flagship GPT-5 family)
+- [ ] Native ChatKit + Agents SDK media handling: images and documents as inputs, limited to types OpenAI's models support
+- [ ] Dummy CRM API: basic e-commerce operations (catalog list, place order, cancel order, order status, etc.) — designed around the data shape produced by the reference parser in `api_products_maslotom.py`
+- [ ] Single-tenant scaffold (one "company" in the demo); multi-tenancy is a per-client concern when forking
+- [ ] Dockerized end-to-end with docker-compose for both local dev and "production"-style demo deployment
+- [ ] All configuration via `.env` files
+- [ ] Makefile-driven workflow: every common dev/ops action (run, build, test, migrate, seed, lint, etc.) is a Make target
+- [ ] Structured logs + Prometheus metrics + a Grafana dashboard, polished enough to be part of the demo
+- [ ] Local Docker demo (`make demo`-style) is the primary deliverable; a hosted demo URL is a follow-on, not blocking
+- [ ] Thorough automated testing: unit + integration on the backend, frontend tests via Vite/Playwright
+
+### Out of Scope
+
+<!-- Explicit boundaries. Includes reasoning to prevent re-adding. -->
+
+- Human handoff / agent-takeover flow — out of v1; demo focuses on AI capability and admin observability/configuration. May come back as a future feature once core scaffold is solid.
+- End-user authentication beyond a name input — kickoff explicitly calls for minimal user FE; richer auth is a per-client concern.
+- Multi-tenancy in the data model — single-tenant scaffold; clients fork and add their own tenancy model.
+- CI/CD pipelines — local Makefile only for now; CI can be added later without affecting the architecture.
+- Real CRM integrations — the dummy CRM is intentionally throwaway; commercial forks plug in the client's real APIs.
+- AI cost / token-spend dashboard widgets — not selected as part of the v1 metric set; per-turn token usage is still captured at the conversation-detail level for observability.
+- Voice / audio input modalities — only image and document inputs supported in v1.
+- Real-time AI cost ROI dashboards, satisfaction scoring, audit trails for admin changes — not part of v1; can be revisited later.
+
+## Context
+
+- **Purpose is dual-use.** This is simultaneously a sales artifact and an internal scaffold. Every architectural choice should be readable as a reference implementation a teammate could fork next quarter.
+- **AI portion must be idiomatic.** ChatKit and the Agents SDK are the load-bearing AI dependencies. Usage should match OpenAI's official patterns so that lifting the AI layer into a client project is a small change, not a rewrite. Don't wrap or hide ChatKit/Agents primitives behind unnecessary abstractions.
+- **Reference parser informs the dummy CRM.** `api_products_maslotom.py` (from a prior project) defines the data shape the dummy CRM should produce. Analyse it before designing the CRM's models and seed/population mechanism. The parser itself will not run in this project — it's reference material for the CRM design.
+- **Polish matters.** "Demo-ready" means polished + observability working: Grafana dashboards live, admin feels responsive and lively (hover states, colour accents, optional minimal gradients — not formal). TailAdmin is a useful visual reference. The ease the AI brings should be reflected in how the admin panel feels.
+- **Backend-first observability.** Persisting every turn, tool call, timing, and token usage in Postgres is what powers both the admin conversation-detail metadata view and the Grafana dashboards. ChatKit is treated as transport, not as the system of record.
+- **Communication shape.** REST for everything except the admin's live-chat-history stream, which is WebSocket. Don't proliferate WebSocket usage to other features.
+
+## Constraints
+
+- **Tech stack — backend**: Python 3 + FastAPI — chosen to align with OpenAI Agents SDK ergonomics and team familiarity.
+- **Tech stack — AI**: OpenAI ChatKit (server-hosted) + Agents SDK + GPT-5 family — locked because the whole point is portability into commercial OpenAI work.
+- **Tech stack — data**: PostgreSQL primary, Redis as needed for caching/JWT — Postgres is the system of record for conversation observability.
+- **Tech stack — frontend (admin)**: React + Tailwind, dashboard layout (TailAdmin as reference) — must be responsive including mobile.
+- **Tech stack — frontend (user)**: React via OpenAI's self-hosted ChatKit demo — intentionally minimal.
+- **Repo shape**: Monorepo containing all four services.
+- **Inter-service communication**: REST default; WebSocket only for admin live chat-history streaming.
+- **Containerisation**: Docker for every service; docker-compose orchestrates both dev and demo deployments.
+- **Configuration**: `.env` files only, no other config sources.
+- **Project automation**: Makefile is the canonical entry point for all dev/ops actions.
+- **Auth — admin**: JWT against seeded admin user (credentials from env).
+- **Auth — user**: Single name input, no password, no persistent identity beyond chat session.
+- **Tenancy**: Single-tenant by design.
+- **CI/CD**: None for now — local Makefile targets only.
+- **Timeline**: No hard deadline — quality over speed, since this is a reusable scaffold.
+
+## Key Decisions
+
+<!-- Decisions that constrain future work. Add throughout project lifecycle. -->
+
+| Decision | Rationale | Outcome |
+|----------|-----------|---------|
+| Monorepo over polyrepo | Four services, one team, shared lifecycle, easier fork story | — Pending |
+| Backend DB is source of truth for conversations, not ChatKit hosted state | Powers both the admin metadata view and Grafana dashboards; gives us full control of observability | — Pending |
+| REST default + WebSocket only for live-chat-history streaming | Avoids accidental WS proliferation; keeps the rest of the API simple to reason about | — Pending |
+| 3 specialised subagents under a triage agent | "A few" pinned to 3 — covers e-commerce demo (Order Lookup, Catalog Q&A, Returns/Cancel) without over-engineering the topology | — Pending |
+| Per-agent model selection editable from admin panel | Required by kickoff; makes per-client tuning a config change, not a code change | — Pending |
+| Single-tenant scaffold | Multi-tenancy is a per-client fork concern; single-tenant keeps the demo focused | — Pending |
+| Local Docker demo first, hosted demo later | Sales engineers can run on a laptop; hosting story doesn't block initial release | — Pending |
+| No CI in v1 | Makefile gives us the actions we need locally; CI can be bolted on without architectural changes | — Pending |
+| Human handoff out of v1 | Demo's value prop is the AI; handoff comes back when the scaffold has stabilised | — Pending |
+
+## Evolution
+
+This document evolves at phase transitions and milestone boundaries.
+
+**After each phase transition** (via `/gsd-transition`):
+1. Requirements invalidated? → Move to Out of Scope with reason
+2. Requirements validated? → Move to Validated with phase reference
+3. New requirements emerged? → Add to Active
+4. Decisions to log? → Add to Key Decisions
+5. "What This Is" still accurate? → Update if drifted
+
+**After each milestone** (via `/gsd-complete-milestone`):
+1. Full review of all sections
+2. Core Value check — still the right priority?
+3. Audit Out of Scope — reasons still valid?
+4. Update Context with current state
+
+---
+*Last updated: 2026-05-02 after initialization*
