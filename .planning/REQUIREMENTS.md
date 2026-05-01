@@ -238,126 +238,139 @@ Which phases cover which requirements. Updated during roadmap creation.
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| FOUND-01 | TBD | Pending |
-| FOUND-02 | TBD | Pending |
-| FOUND-03 | TBD | Pending |
-| FOUND-04 | TBD | Pending |
-| FOUND-05 | TBD | Pending |
-| FOUND-06 | TBD | Pending |
-| FOUND-07 | TBD | Pending |
-| FOUND-08 | TBD | Pending |
-| CRM-01 | TBD | Pending |
-| CRM-02 | TBD | Pending |
-| CRM-03 | TBD | Pending |
-| CRM-04 | TBD | Pending |
-| CRM-05 | TBD | Pending |
-| CRM-06 | TBD | Pending |
-| CRM-07 | TBD | Pending |
-| CRM-08 | TBD | Pending |
-| BEND-01 | TBD | Pending |
-| BEND-02 | TBD | Pending |
-| BEND-03 | TBD | Pending |
-| BEND-04 | TBD | Pending |
-| BEND-05 | TBD | Pending |
-| BEND-06 | TBD | Pending |
-| BEND-07 | TBD | Pending |
-| BEND-08 | TBD | Pending |
-| AUTH-01 | TBD | Pending |
-| AUTH-02 | TBD | Pending |
-| AUTH-03 | TBD | Pending |
-| AUTH-04 | TBD | Pending |
-| AUTH-05 | TBD | Pending |
-| AUTH-06 | TBD | Pending |
-| CHAT-01 | TBD | Pending |
-| CHAT-02 | TBD | Pending |
-| CHAT-03 | TBD | Pending |
-| CHAT-04 | TBD | Pending |
-| CHAT-05 | TBD | Pending |
-| CHAT-06 | TBD | Pending |
-| AI-01 | TBD | Pending |
-| AI-02 | TBD | Pending |
-| AI-03 | TBD | Pending |
-| AI-04 | TBD | Pending |
-| AI-05 | TBD | Pending |
-| AI-06 | TBD | Pending |
-| AI-07 | TBD | Pending |
-| AI-08 | TBD | Pending |
-| AI-09 | TBD | Pending |
-| AI-10 | TBD | Pending |
-| OBS-01 | TBD | Pending |
-| OBS-02 | TBD | Pending |
-| OBS-03 | TBD | Pending |
-| OBS-04 | TBD | Pending |
-| OBS-05 | TBD | Pending |
-| REST-01 | TBD | Pending |
-| REST-02 | TBD | Pending |
-| REST-03 | TBD | Pending |
-| REST-04 | TBD | Pending |
-| REST-05 | TBD | Pending |
-| REST-06 | TBD | Pending |
-| WS-01 | TBD | Pending |
-| WS-02 | TBD | Pending |
-| WS-03 | TBD | Pending |
-| WS-04 | TBD | Pending |
-| UFE-01 | TBD | Pending |
-| UFE-02 | TBD | Pending |
-| UFE-03 | TBD | Pending |
-| UFE-04 | TBD | Pending |
-| UFE-05 | TBD | Pending |
-| UFE-06 | TBD | Pending |
-| UFE-07 | TBD | Pending |
-| AFE-01 | TBD | Pending |
-| AFE-02 | TBD | Pending |
-| AFE-03 | TBD | Pending |
-| AFE-04 | TBD | Pending |
-| AFE-05 | TBD | Pending |
-| AFE-06 | TBD | Pending |
-| DASH-01 | TBD | Pending |
-| DASH-02 | TBD | Pending |
-| DASH-03 | TBD | Pending |
-| DASH-04 | TBD | Pending |
-| DASH-05 | TBD | Pending |
-| DASH-06 | TBD | Pending |
-| CONV-01 | TBD | Pending |
-| CONV-02 | TBD | Pending |
-| CONV-03 | TBD | Pending |
-| CONV-04 | TBD | Pending |
-| CONV-05 | TBD | Pending |
-| CONV-06 | TBD | Pending |
-| CONV-07 | TBD | Pending |
-| CONV-08 | TBD | Pending |
-| CONV-09 | TBD | Pending |
-| CONV-10 | TBD | Pending |
-| AGNT-01 | TBD | Pending |
-| AGNT-02 | TBD | Pending |
-| AGNT-03 | TBD | Pending |
-| AGNT-04 | TBD | Pending |
-| AGNT-05 | TBD | Pending |
-| TOOL-01 | TBD | Pending |
-| TOOL-02 | TBD | Pending |
-| TOOL-03 | TBD | Pending |
-| TOOL-04 | TBD | Pending |
-| TOOL-05 | TBD | Pending |
-| DEPL-01 | TBD | Pending |
-| DEPL-02 | TBD | Pending |
-| DEPL-03 | TBD | Pending |
-| DEPL-04 | TBD | Pending |
-| TEST-01 | TBD | Pending |
-| TEST-02 | TBD | Pending |
-| TEST-03 | TBD | Pending |
-| TEST-04 | TBD | Pending |
-| TEST-05 | TBD | Pending |
-| POL-01 | TBD | Pending |
-| POL-02 | TBD | Pending |
-| POL-03 | TBD | Pending |
-| POL-04 | TBD | Pending |
-| POL-05 | TBD | Pending |
+| FOUND-01 | Phase 1 | Pending |
+| FOUND-02 | Phase 1 | Pending |
+| FOUND-03 | Phase 8 | Pending |
+| FOUND-04 | Phase 1 | Pending |
+| FOUND-05 | Phase 1 | Pending |
+| FOUND-06 | Phase 1 | Pending |
+| FOUND-07 | Phase 1 | Pending |
+| FOUND-08 | Phase 1 | Pending |
+| CRM-01 | Phase 2 | Pending |
+| CRM-02 | Phase 2 | Pending |
+| CRM-03 | Phase 2 | Pending |
+| CRM-04 | Phase 2 | Pending |
+| CRM-05 | Phase 2 | Pending |
+| CRM-06 | Phase 2 | Pending |
+| CRM-07 | Phase 2 | Pending |
+| CRM-08 | Phase 2 | Pending |
+| BEND-01 | Phase 3 | Pending |
+| BEND-02 | Phase 3 | Pending |
+| BEND-03 | Phase 3 | Pending |
+| BEND-04 | Phase 3 | Pending |
+| BEND-05 | Phase 3 | Pending |
+| BEND-06 | Phase 3 | Pending |
+| BEND-07 | Phase 3 | Pending |
+| BEND-08 | Phase 3 | Pending |
+| AUTH-01 | Phase 3 | Pending |
+| AUTH-02 | Phase 3 | Pending |
+| AUTH-03 | Phase 3 | Pending |
+| AUTH-04 | Phase 3 | Pending |
+| AUTH-05 | Phase 6 | Pending |
+| AUTH-06 | Phase 6 | Pending |
+| CHAT-01 | Phase 4 | Pending |
+| CHAT-02 | Phase 4 | Pending |
+| CHAT-03 | Phase 4 | Pending |
+| CHAT-04 | Phase 4 | Pending |
+| CHAT-05 | Phase 4 | Pending |
+| CHAT-06 | Phase 4 | Pending |
+| AI-01 | Phase 5 | Pending |
+| AI-02 | Phase 5 | Pending |
+| AI-03 | Phase 5 | Pending |
+| AI-04 | Phase 5 | Pending |
+| AI-05 | Phase 5 | Pending |
+| AI-06 | Phase 5 | Pending |
+| AI-07 | Phase 5 | Pending |
+| AI-08 | Phase 5 | Pending |
+| AI-09 | Phase 5 | Pending |
+| AI-10 | Phase 5 | Pending |
+| OBS-01 | Phase 5 | Pending |
+| OBS-02 | Phase 5 | Pending |
+| OBS-03 | Phase 5 | Pending |
+| OBS-04 | Phase 5 | Pending |
+| OBS-05 | Phase 5 | Pending |
+| REST-01 | Phase 6 | Pending |
+| REST-02 | Phase 6 | Pending |
+| REST-03 | Phase 6 | Pending |
+| REST-04 | Phase 6 | Pending |
+| REST-05 | Phase 6 | Pending |
+| REST-06 | Phase 6 | Pending |
+| WS-01 | Phase 6 | Pending |
+| WS-02 | Phase 6 | Pending |
+| WS-03 | Phase 6 | Pending |
+| WS-04 | Phase 6 | Pending |
+| UFE-01 | Phase 7 | Pending |
+| UFE-02 | Phase 7 | Pending |
+| UFE-03 | Phase 7 | Pending |
+| UFE-04 | Phase 7 | Pending |
+| UFE-05 | Phase 7 | Pending |
+| UFE-06 | Phase 7 | Pending |
+| UFE-07 | Phase 7 | Pending |
+| AFE-01 | Phase 7 | Pending |
+| AFE-02 | Phase 7 | Pending |
+| AFE-03 | Phase 7 | Pending |
+| AFE-04 | Phase 7 | Pending |
+| AFE-05 | Phase 7 | Pending |
+| AFE-06 | Phase 7 | Pending |
+| DASH-01 | Phase 7 | Pending |
+| DASH-02 | Phase 7 | Pending |
+| DASH-03 | Phase 7 | Pending |
+| DASH-04 | Phase 7 | Pending |
+| DASH-05 | Phase 7 | Pending |
+| DASH-06 | Phase 7 | Pending |
+| CONV-01 | Phase 7 | Pending |
+| CONV-02 | Phase 7 | Pending |
+| CONV-03 | Phase 7 | Pending |
+| CONV-04 | Phase 7 | Pending |
+| CONV-05 | Phase 7 | Pending |
+| CONV-06 | Phase 7 | Pending |
+| CONV-07 | Phase 7 | Pending |
+| CONV-08 | Phase 7 | Pending |
+| CONV-09 | Phase 7 | Pending |
+| CONV-10 | Phase 7 | Pending |
+| AGNT-01 | Phase 7 | Pending |
+| AGNT-02 | Phase 7 | Pending |
+| AGNT-03 | Phase 7 | Pending |
+| AGNT-04 | Phase 7 | Pending |
+| AGNT-05 | Phase 7 | Pending |
+| TOOL-01 | Phase 8 | Pending |
+| TOOL-02 | Phase 8 | Pending |
+| TOOL-03 | Phase 8 | Pending |
+| TOOL-04 | Phase 8 | Pending |
+| TOOL-05 | Phase 8 | Pending |
+| DEPL-01 | Phase 8 | Pending |
+| DEPL-02 | Phase 8 | Pending |
+| DEPL-03 | Phase 8 | Pending |
+| DEPL-04 | Phase 8 | Pending |
+| TEST-01 | Phase 8 | Pending |
+| TEST-02 | Phase 8 | Pending |
+| TEST-03 | Phase 8 | Pending |
+| TEST-04 | Phase 8 | Pending |
+| TEST-05 | Phase 8 | Pending |
+| POL-01 | Phase 8 | Pending |
+| POL-02 | Phase 8 | Pending |
+| POL-03 | Phase 8 | Pending |
+| POL-04 | Phase 8 | Pending |
+| POL-05 | Phase 8 | Pending |
 
 **Coverage:**
-- v1 requirements: 102 total
-- Mapped to phases: 0 (filled by roadmapper)
-- Unmapped: 102 ⚠ (resolved during roadmap creation)
+- v1 requirements: 114 total
+- Mapped to phases: 114 (full coverage)
+- Unmapped: 0
+
+**Per-phase distribution:**
+
+| Phase | Requirement Count |
+|-------|-------------------|
+| Phase 1: Foundation & Build Harness | 7 |
+| Phase 2: Dummy CRM Service + Seed | 8 |
+| Phase 3: Backend Foundations + Admin Auth | 12 |
+| Phase 4: ChatKit Integration | 6 |
+| Phase 5: Multi-Agent AI Core + Persist Observability | 15 |
+| Phase 6: Admin REST + WebSocket Live Stream | 12 |
+| Phase 7: Frontends — User Chat + Admin Panel | 34 |
+| Phase 8: Observability Tooling, Containerisation & Demo Hardening | 20 |
 
 ---
 *Requirements defined: 2026-05-02*
-*Last updated: 2026-05-02 after initial definition*
+*Last updated: 2026-05-01 after roadmap creation*

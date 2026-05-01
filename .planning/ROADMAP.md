@@ -1,0 +1,195 @@
+# Roadmap: AgentKit Scaffold
+
+## Overview
+
+AgentKit Scaffold is built spine-out: the architectural seams that make the scaffold both a credible sales demo and a clean fork target are established before any user-visible polish. Phase 1 sets the conventions (monorepo layout, Make/Compose/`.env` hygiene, `org_id` posture, lint rules) so they calcify correctly. Phase 2 ships the dummy CRM as a fully-isolated service before the backend exists, preventing the "shared `Base.metadata`" antipattern that would forklift a commercial fork. Phases 3-6 build the backend spine in dependency order: foundations + auth, then ChatKit integration (mounted natively, no wrappers), then agents bundled with the `PersistRunHooks` observability seam, then admin REST + WebSocket sharing the same persistence schema. Phase 7 builds both frontends in parallel against working backend contracts. Phase 8 closes the loop with Grafana provisioning, container polish, demo seed, and the deviation-tested `make demo` quality bar that turns "competent features" into "demo-ready."
+
+The dependency graph is linear at the spine with one parallel arm (Phase 7 frontends). Granularity is `standard`; 8 phases reflects the natural seams of this multi-microservice scaffold without padding or compressing load-bearing ordering decisions.
+
+## Phases
+
+**Phase Numbering:**
+- Integer phases (1, 2, 3): Planned milestone work
+- Decimal phases (2.1, 2.2): Urgent insertions (marked with INSERTED)
+
+Decimal phases appear between their surrounding integers in numeric order.
+
+- [ ] **Phase 1: Foundation & Build Harness** - Monorepo layout, Make/Compose/.env hygiene, lint, fork posture, `org_id` convention
+- [ ] **Phase 2: Dummy CRM Service + Seed** - Isolated FastAPI CRM with own DB schema, catalog/orders/returns/FAQs, deterministic seed
+- [ ] **Phase 3: Backend Foundations + Admin Auth** - FastAPI app factory, persistence models with `org_id`, structlog, JWT-protected admin auth seeded from env
+- [ ] **Phase 4: ChatKit Integration** - `PgChatKitStore` as the single thread-persistence seam, ChatKit endpoints, attachment validation
+- [ ] **Phase 5: Multi-Agent AI Core + Persist Observability** - Triage + 3 subagents with native handoffs, dynamic models, `PersistRunHooks` writing turns/tool calls + emitting metrics + publishing to bus
+- [ ] **Phase 6: Admin REST + WebSocket Live Stream** - Admin REST surface (conversations, agents, stats) and the single sanctioned WS for live-conversation streaming
+- [ ] **Phase 7: Frontends — User Chat + Admin Panel** - User pre-chat + ChatKit panel and admin login/dashboard/conversations/agents pages, built in parallel
+- [ ] **Phase 8: Observability Tooling, Containerisation & Demo Hardening** - Grafana provisioning, Dockerfiles + compose profiles, realistic seed, deviation-tested `make demo`, fork checklist finalised
+
+## Phase Details
+
+### Phase 1: Foundation & Build Harness
+**Goal**: A teammate can `git clone` and have a working monorepo skeleton — `make help` lists every workflow target, pre-commit hooks are enforced, `.env.example` documents every variable, and the conventions that the rest of the scaffold depends on are calcified before any application code is written.
+**Depends on**: Nothing (first phase)
+**Requirements**: FOUND-01, FOUND-02, FOUND-04, FOUND-05, FOUND-06, FOUND-07, FOUND-08
+**Success Criteria** (what must be TRUE):
+  1. `git clone` followed by `make help` lists every common dev/ops target (run, build, test, migrate, seed, lint, demo, clean) with one-line descriptions
+  2. `services/{backend,crm,user-frontend,admin-frontend}/` directories exist with placeholder structure, and a single root `.env.example` documents every variable across all services
+  3. Pre-commit hooks block a commit that introduces a Ruff violation, an ESLint/Prettier violation, or a string matching a known secret pattern (e.g. `sk-`)
+  4. A documented `org_id` convention is captured (project skill / ADR) and a `FORK_CHECKLIST.md` skeleton lists what a commercial fork removes/replaces
+  5. The repo's branch policy and worktree conventions are wired into the Makefile so `make demo` and `make dev` are the only entry points required for a developer laptop
+**Plans**: TBD
+**Guardrails (from PITFALLS.md)**:
+  - Pitfall #21 (`.env` sprawl) — single root `.env.example`, pre-commit secret scan
+  - Pitfall #22 (Makefile-as-orchestrator) — root Makefile is thin, every target `.PHONY`, `make help` is mandatory
+  - Pitfall #6 (`Runner.run_sync` lint rule) — Ruff custom rule banning `Runner.run_sync` in `services/` (anticipates Phase 5)
+  - Pitfall #13 (`org_id` posture) — convention captured before first migration runs
+  - Pitfall #19 (test posture decision) — layered LLM-mocking strategy documented
+  - Pitfall #14 (CRM coupled to backend) — directory layout enforces isolation; `services/crm/` is its own service from day one
+
+### Phase 2: Dummy CRM Service + Seed
+**Goal**: A standalone FastAPI CRM service is reachable on the docker-compose network, exposes catalog / orders / returns / FAQs endpoints, and is seeded with realistic data shaped after the reference parser. The architectural seam — separate database, separate Alembic, no shared SQLAlchemy `Base` — is locked in so the agents in later phases can only couple to the CRM via HTTP.
+**Depends on**: Phase 1
+**Requirements**: CRM-01, CRM-02, CRM-03, CRM-04, CRM-05, CRM-06, CRM-07, CRM-08
+**Success Criteria** (what must be TRUE):
+  1. `make seed-crm` populates the CRM with 50+ products plus customers and orders distributed across the last 30 days, deterministically (same seed run → same data)
+  2. `curl http://crm:8001/catalog`, `/orders/{id}`, `/returns`, and `/faqs` from inside the docker-compose network return realistic responses; the CRM is unreachable from the host machine in the demo profile
+  3. The CRM uses its own Postgres schema/database with its own Alembic history — no SQLAlchemy model in the CRM service is importable from the backend service
+  4. The `/faqs` endpoint serves return-window, cancel-rule, and shipping-policy text the Returns agent will use as ground truth in later phases
+  5. Deleting the entire `services/crm/` directory leaves the rest of the scaffold buildable (verifies the architectural seam holds)
+**Plans**: TBD
+**Guardrails (from PITFALLS.md)**:
+  - Pitfall #14 (CRM coupled into backend's data model) — separate `Base`, separate Alembic, separate database/schema; verified by the "delete crm/" test
+  - Pitfall #9 (Alembic async setup) — explicit model imports in `env.py`, `NullPool`, `%`-escaping verified for the CRM service's migrations from day one (sets the pattern for the backend)
+  - Pitfall #17 (fake seed) — seed uses faker for names + curated products from the parser-shape; varied prices, realistic distributions
+
+### Phase 3: Backend Foundations + Admin Auth
+**Goal**: The backend FastAPI app starts cleanly, persists every domain model with an `org_id` column, exposes structured logs and a `/metrics` endpoint, and accepts admin login via JWT against a database-stored admin user that was seeded from env on first start. This is the spine that every later phase mounts onto.
+**Depends on**: Phase 1
+**Requirements**: BEND-01, BEND-02, BEND-03, BEND-04, BEND-05, BEND-06, BEND-07, BEND-08, AUTH-01, AUTH-02, AUTH-03, AUTH-04
+**Success Criteria** (what must be TRUE):
+  1. `make backend-up` starts the backend; `GET /health` returns 200 and `GET /metrics` exposes Prometheus collectors covering HTTP, DB session pool, and the AI-turn / tool-call / conversation-count placeholders
+  2. Every persisted model (`Conversation`, `Turn`, `ToolCall`, `AgentConfig`, `AdminUser`, `chatkit_threads`, `chatkit_items`) has an `org_id` column with a single-tenant default; `alembic upgrade head` from an empty DB creates the schema cleanly
+  3. On first startup the backend seeds a single admin user from env-provided credentials (idempotent — re-runs do not create duplicates); the password is hashed with argon2 and verified on login
+  4. `POST /api/admin/auth/login` with valid credentials returns a JWT; every `/api/admin/*` route returns 401 without a valid `Authorization: Bearer ...` header
+  5. The backend refuses to start when `ENVIRONMENT=production` and any dev secret (JWT secret, admin password) still equals its dev default
+**Plans**: TBD
+**Guardrails (from PITFALLS.md)**:
+  - Pitfall #8 (SQLAlchemy session lifecycle) — `async def` deps with `async with AsyncSession(...) as session: yield`; pool size tuned; no session passed to background tasks
+  - Pitfall #9 (Alembic gotchas) — explicit model imports in `env.py`, `NullPool`, `%` escaping, asserts `len(target_metadata.tables) > 0` in CI
+  - Pitfall #13 (seeded admin posture) — admin user lives in DB; `org_id` everywhere; startup refuses dev secrets in prod
+  - Pitfall #21 (`.env` hygiene continued) — pydantic-settings reads from `.env`; refuses to start with missing required vars
+
+### Phase 4: ChatKit Integration
+**Goal**: The backend mounts ChatKit's `ChatKitServer` natively (no wrappers) at `POST /api/chatkit`, with `PgChatKitStore` as the single write path for thread/item state. Session minting binds to a server-side identity captured from the user-FE name screen, and attachments are validated by size + MIME sniff + type allowlist. This phase locks in the ChatKit-as-transport, Postgres-as-source-of-truth contract.
+**Depends on**: Phase 3
+**Requirements**: CHAT-01, CHAT-02, CHAT-03, CHAT-04, CHAT-05, CHAT-06
+**Success Criteria** (what must be TRUE):
+  1. `POST /api/chatkit` is the single endpoint serving the ChatKit protocol — no other code path writes to ChatKit thread/item tables
+  2. `POST /api/chatkit/session` mints a `client_secret` server-side, requires server-side identity (the user's submitted name bound to a session cookie or signed token), and `POST /api/chatkit/refresh` handles near-expiry rotation
+  3. Attachment uploads are rejected (413/415) when oversize, when claimed MIME doesn't match sniffed bytes, or when the type isn't in the OpenAI-supported allowlist (`image/png`, `image/jpeg`, `image/webp`, `application/pdf`)
+  4. Backend startup fails loudly if `CHATKIT_DOMAIN_KEY` is missing or equals `domain_pk_local_dev` while `ENVIRONMENT=production`
+  5. With `respond()` returning a stub echo, sending a message via the ChatKit protocol persists thread + item rows in Postgres exactly once (no parallel writes from other code paths)
+**Plans**: TBD
+**Guardrails (from PITFALLS.md)**:
+  - Pitfall #1 (canonical-state confusion) — `PgChatKitStore` is THE write path; code review enforces "no thread-state writes outside `Store`"
+  - Pitfall #2 (no wrappers) — `ChatKitServer` subclassed directly; no `ConversationService` / `IChatKitGateway`
+  - Pitfall #10 (attachment validation) — size cap, server-side MIME sniff via `python-magic`, allowlist enforced
+  - Pitfall #11 (session/domain-key auth) — session endpoint requires authenticated identity; startup refuses dev domain key in prod env
+**AI hint**: yes
+**Research flag**: ChatKit token-refresh mechanics, `getClientSecret(currentToken)` client-side pattern, attachment storage convention — verify against current SDK at the start of this phase
+
+### Phase 5: Multi-Agent AI Core + Persist Observability
+**Goal**: A triage agent and three specialised subagents (Order Lookup, Catalog/Product Q&A, Returns/Cancel) run via the OpenAI Agents SDK natively, with handoffs, per-conversation Session memory, and a `max_turns` cap. A single `PersistRunHooks` class is the only seam writing observability data — it persists normalised `Turn` and `ToolCall` rows, emits Prometheus metrics, and publishes events to an in-process `ConversationBus` — and the agent graph is rebuilt per request from live `agent_configs` rows so admin edits take effect immediately.
+**Depends on**: Phase 2 (CRM tools), Phase 4 (ChatKit transport)
+**Requirements**: AI-01, AI-02, AI-03, AI-04, AI-05, AI-06, AI-07, AI-08, AI-09, AI-10, OBS-01, OBS-02, OBS-03, OBS-04, OBS-05
+**Success Criteria** (what must be TRUE):
+  1. Sending a chat message routes through the triage agent and (for an order question) results in a one-way handoff to the Order Lookup subagent, which calls the CRM via `httpx.AsyncClient` and returns a real answer; no specialist hands back to triage in v1
+  2. Every AI turn writes a `Turn` row (conversation_id, agent name, model, started_at, completed_at, latency, prompt/completion/reasoning tokens, output text) and every tool invocation writes a `ToolCall` row (parent turn_id, tool name, args JSON, result JSON, started_at, completed_at, latency, error if any) — `PersistRunHooks` is the only code path that creates these rows
+  3. Editing an `agent_config` row (model or instructions) and sending the next user message uses the new configuration without a backend restart (verified by changing the triage model and observing the change in the persisted `Turn.model` column)
+  4. Available models for `agent_config.model` are loaded dynamically from OpenAI's `/v1/models` at backend startup with caching; saving an unknown model ID is rejected server-side with a clear error
+  5. `make test-tool-schemas` passes — every `function_tool` input model uses concrete typed fields with `extra='forbid'` and the generated JSON schema contains no banned constructs (`additionalProperties: true`, anonymous `dict`, bare arrays, `Optional[Union[A,B,C]]`)
+  6. Each subagent's instructions include the anti-hallucination soft guardrail ("if unsure, say so; don't invent facts"); `max_turns` is capped (e.g. 8) and a `handoff_input_filter` trims context across handoff boundaries
+**Plans**: TBD
+**Guardrails (from PITFALLS.md)**:
+  - Pitfall #2 (no wrappers) — `Agent`, `Runner`, `function_tool` mounted directly; no `MyAgent` class
+  - Pitfall #4 (hardcoded models) — `/v1/models` dynamic load + cached; server-side validation on save; `reasoning_tokens` captured per turn
+  - Pitfall #5 (Pydantic strict-schema) — concrete typed fields + `extra='forbid'`; `make test-tool-schemas` enforces in CI
+  - Pitfall #6 (no `Runner.run_sync`) — Phase 1's lint rule catches regressions; all CRM tools are `async def` with `httpx.AsyncClient`
+  - Pitfall #7 (unbounded context) — `max_turns` cap, `handoff_input_filter`, per-turn token metrics surfaced
+  - Pitfall #10 (attachment least-privilege) — Order Lookup is read-only (no `cancel_order` tool); only Returns/Cancel has mutating tools
+  - Pitfall #12 (handoff loops) — one-way `Triage → {Order Lookup, Catalog, Returns}` topology; specific `handoff_description` per subagent; handoffs logged
+**AI hint**: yes
+**Research flag**: Agents SDK hook semantics for cancellation, errors mid-tool, and handoff token attribution — SDK 0.15 was released the day of research; cookbook-level investigation may be needed for hook edge cases
+
+### Phase 6: Admin REST + WebSocket Live Stream
+**Goal**: The admin frontend has a complete backend contract — REST endpoints for conversations (list with filters, detail with full turn metadata), agent configuration (list + edit), and aggregate dashboard stats, plus a single sanctioned WebSocket endpoint that streams a snapshot of conversation state followed by live turn/tool-call events. Both REST and WS read from the persistence layer Phase 5 populates and use the `ConversationBus` it publishes to.
+**Depends on**: Phase 5
+**Requirements**: REST-01, REST-02, REST-03, REST-04, REST-05, REST-06, WS-01, WS-02, WS-03, WS-04, AUTH-05 (server-side WS protocol), AUTH-06 (server-side logout endpoint stub)
+**Success Criteria** (what must be TRUE):
+  1. `GET /api/admin/conversations` with filters (date range, status, has-tool-calls, agent, user-name search) returns paginated, Pydantic-shaped results; `GET /api/admin/conversations/{id}` returns the full conversation including turns, tool calls, timings, token usage, and conversation metadata
+  2. `GET /api/admin/agents` returns the agent list and `PATCH /api/admin/agents/{id}` accepts model + prompt edits, validates the model against the dynamically-loaded list, and returns the updated agent
+  3. `GET /api/admin/stats/overview` returns aggregated dashboard data (volume, p50/p95 turn latency, tool-call latency, tool-usage breakdown, durations + average messages per conversation) for a configurable time range and granularity
+  4. `WS /api/admin/ws/conversations/{id}` authenticates via the `Sec-WebSocket-Protocol: Bearer.<jwt>` subprotocol, sends a snapshot frame on connect, then streams live turn/tool-call/completion events fan-out from `ConversationBus` — and is the only WS endpoint in v1
+  5. Running the backend with `--workers 2` and opening two admin clients still results in both clients seeing every event for a watched conversation (i.e. either single-worker is pinned with a documented comment or the bus has a swappable Redis pub/sub interface verified by test)
+**Plans**: TBD
+**Guardrails (from PITFALLS.md)**:
+  - Pitfall #3 (multi-worker WS pub/sub) — `--workers 1` pinned with comment OR `ConversationBus` interface tested with multi-worker via Redis swap; codified in compose
+  - Pitfall #8 (WS session lifecycle) — sessions acquired-and-released per WS message processed, never held for connection lifetime
+  - Pitfall #15 (TanStack/WS double-source) — server includes sequence numbers / timestamps in WS messages so the FE can resync on reconnect (consumed by Phase 7)
+  - WS-04 scope discipline — the only WS endpoint in v1; conversations list refreshes via poll, not WS
+
+### Phase 7: Frontends — User Chat + Admin Panel
+**Goal**: Both frontends are buildable, functional, and visually polished. The user chat is forked from OpenAI's `customer-support` ChatKit sample with a single pre-chat name screen added; the admin panel is forked from TailAdmin (free MIT) and implements Login → Dashboard → Conversations List → Conversation Detail → Agents pages, all responsive across `sm`/`md`/`lg`. The two frontends are independent of each other and can be implemented in parallel.
+**Depends on**: Phase 4 (user FE depends on `/api/chatkit/session`), Phase 6 (admin FE depends on REST + WS)
+**Requirements**: UFE-01, UFE-02, UFE-03, UFE-04, UFE-05, UFE-06, UFE-07, AFE-01, AFE-02, AFE-03, AFE-04, AFE-05, AFE-06, DASH-01, DASH-02, DASH-03, DASH-04, DASH-05, DASH-06, CONV-01, CONV-02, CONV-03, CONV-04, CONV-05, CONV-06, CONV-07, CONV-08, CONV-09, CONV-10, AGNT-01, AGNT-02, AGNT-03, AGNT-04, AGNT-05
+**Success Criteria** (what must be TRUE):
+  1. A first-time user lands on the pre-chat name screen, submits a name, and the chat panel mounts with ChatKit defaults (streaming, retry, regenerate, attachment previews, copy, timestamps); the chat session survives token rotation, image and document uploads work end-to-end, and an inline "Connecting you with Returns specialist…" indicator appears when the AI hands off
+  2. An admin can log in, sees the dashboard with a row of KPI tiles (total conversations, total messages, avg messages/conversation, avg duration, p50/p95 turn latency) plus volume / latency / tool-usage / duration charts driven by a time-range picker (1d/7d/30d/custom) and granularity toggle (hour/day) — every chart handles empty/loading/error states gracefully
+  3. The Conversations list renders a paginated, filterable table (date range, status, agent, has-tool-calls, user-name search); active filters show as removable chips with URL-encoded state; clicking a row opens the two-card detail layout (chat history left with expandable per-AI-turn metadata showing tool calls + timings + token usage, conversation info right) and the "Live" toggle subscribes to the WS endpoint with auto-scroll-when-at-bottom + jump-to-latest UX
+  4. The Agents page lists configurable agents and the edit form accepts model (dropdown of models loaded from the backend) + prompt instructions; saving via PATCH validates the model and returns to the list, and the edit takes effect on the next user message without restart
+  5. Both frontends are responsive across `sm`/`md`/`lg` breakpoints (sidebar collapses to a hamburger on mobile, tables become card lists or scroll cleanly), support dark mode, use a cohesive accent colour with hover transitions, and the user FE's theme is consistent with the admin panel's
+**Plans**: TBD (parallel: user FE and admin FE plans can run concurrently; admin FE plans for Dashboard / Conversations / Agents can also run concurrently once Login + Layout shell exists)
+**Guardrails (from PITFALLS.md)**:
+  - Pitfall #15 (TanStack Query + WS double-source) — WS handler does `queryClient.setQueryData`, never local state; sequence-number resync on reconnect
+  - Pitfall #23 (mobile responsiveness) — explicit per-screen breakpoint pass; tested on real device or device emulator; hover-only states wrapped in `@media (hover: hover)`
+  - Pitfall #24 (Tailwind v4 vs library v3 mix) — major version pinned per FE; admin uses TailAdmin's pinned Tailwind major; documented in README
+  - Pitfall #25 (TailAdmin license) — only the free MIT template; no Pro components copied
+  - Pitfall #11 (session/domain-key) — user FE uses `domain_pk_local_dev` only in dev; production swap documented
+  - Pitfall #4 (hardcoded models) — admin agent dropdown loads models from backend, not hardcoded
+**UI hint**: yes
+**AI hint**: yes
+**Research flag**: WS reconnection UX, snapshot-replay merge with live events, sequence-number protocol for resync — pitfall #15 deserves a focused planning pass at the start of admin FE work
+
+### Phase 8: Observability Tooling, Containerisation & Demo Hardening
+**Goal**: A first-time viewer running `make demo` on a laptop sees a polished, populated, deviation-resistant demo within minutes. Prometheus and Grafana are provisioned with a dashboard mirroring the admin metric set; every service has a multi-stage Dockerfile; compose has separate dev (hot-reload) and demo profiles; the demo seed populates 50+ realistic conversations across the last 30 days; every loading state has a timeout and every error state has a recovery action; and the layered LLM-mocking strategy lets `make test` run the full suite without external network calls. The `FORK_CHECKLIST.md` is finalised and startup checks refuse to run with dev secrets in production.
+**Depends on**: Phase 7
+**Requirements**: FOUND-03, TOOL-01, TOOL-02, TOOL-03, TOOL-04, TOOL-05, DEPL-01, DEPL-02, DEPL-03, DEPL-04, TEST-01, TEST-02, TEST-03, TEST-04, TEST-05, POL-01, POL-02, POL-03, POL-04, POL-05
+**Success Criteria** (what must be TRUE):
+  1. `make demo` from a clean clone builds + starts the entire stack and presents a populated admin panel, a working user chat, and a Grafana dashboard with meaningful (not "No data") panels in under 30 seconds; `make grafana` opens the dashboard in the browser
+  2. The demo seed produces 50+ conversations distributed across the last 30 days with varied lengths, outcomes, agent involvements, tool-call counts, and jittered token/latency — deterministic across runs (`make seed` twice → same data) and faker-generated names with curated catalog data
+  3. Every async surface in both frontends has a loading skeleton, a timeout, and a recovery action; ChatKit's `onError` is handled with a polished UI fallback rather than a console error; a deviation test (someone other than the builder running through 3-5 deliberate deviations from the happy path) does not crash the demo
+  4. `make test` runs the full suite locally without external network calls — backend unit tests (mocked OpenAI clients), backend integration tests (real Postgres + dummy CRM via testcontainers/compose) asserting the end-to-end turn → tool call → persistence path, frontend Vitest + RTL component tests, and Playwright E2E covering the happy path with mocked-LLM streaming and completion-signal assertions (no `waitForTimeout`)
+  5. `docs/DEMO.md` walks a presenter through a 3-5 minute end-to-end story; `FORK_CHECKLIST.md` enumerates every change a commercial fork must make (CRM swap, JWT secret rotation, domain key, seed wipe, rate limits); the backend refuses to start with `ENVIRONMENT=production` if any dev default (JWT secret, ChatKit domain key, seeded admin password) remains
+**Plans**: TBD (parallel: TOOL-* / Grafana provisioning, DEPL-* / Dockerfiles + compose profiles, TEST-* / test harness, POL-* / seed + polish + DEMO walkthrough can largely run concurrently — tie them together at the `make demo` cold-start verification)
+**Guardrails (from PITFALLS.md)**:
+  - Pitfall #16 (fragile demo features) — every loading/error state has timeout + recovery; deviation test required before declaring demo-ready
+  - Pitfall #17 (fake-looking seed) — varied distributions, faker names, curated parser-shape catalog, jittered timings, deliberate slow outlier
+  - Pitfall #18 (Grafana cold-start) — `noValue` configured on every panel, default time range matches seed window, cold-start verified
+  - Pitfall #19 (LLM mocking strategy) — layered (unit-mocks + cassettes with redaction + manual smoke); `make test` runs offline
+  - Pitfall #20 (Playwright streaming flakes) — completion-signal assertions, no `waitForTimeout`, mocked-LLM streaming pacing
+  - Pitfall #26 (demo-vs-production posture) — `FORK_CHECKLIST.md` finalised, startup env checks refuse dev secrets in prod, every dev-only env var tagged
+**UI hint**: yes (polish pass on loading/error/skeleton states is partly UI work)
+
+## Progress
+
+**Execution Order:**
+Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8
+
+| Phase | Plans Complete | Status | Completed |
+|-------|----------------|--------|-----------|
+| 1. Foundation & Build Harness | 0/TBD | Not started | - |
+| 2. Dummy CRM Service + Seed | 0/TBD | Not started | - |
+| 3. Backend Foundations + Admin Auth | 0/TBD | Not started | - |
+| 4. ChatKit Integration | 0/TBD | Not started | - |
+| 5. Multi-Agent AI Core + Persist Observability | 0/TBD | Not started | - |
+| 6. Admin REST + WebSocket Live Stream | 0/TBD | Not started | - |
+| 7. Frontends — User Chat + Admin Panel | 0/TBD | Not started | - |
+| 8. Observability Tooling, Containerisation & Demo Hardening | 0/TBD | Not started | - |
