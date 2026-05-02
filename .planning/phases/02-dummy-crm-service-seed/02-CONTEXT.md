@@ -169,6 +169,8 @@ None — no pending todos matched this phase.
 - `PROJECT_KICKOFF.md` (repo root) — Original kickoff brief; "Reference parser informs the dummy CRM" rationale.
 - `api_products_maslotom.py` (repo root) — **Reference parser**, kept untouched. The adapted runnable copy lives at `services/crm/scripts/parse_maslotom.py` per D-05. Field mapping crib (parser → CRM):
 
+  > **Crib correction (2026-05-02):** RESEARCH live-API verification corrected three rows below — `price` is a string-with-suffix (not a number), `stock_status` is a descriptive string (not a literal `"in_stock"`), and `image` URLs may have chained extensions. See RESEARCH §"Adapted Parser" Deltas 3/4/5 for the verified evidence and the regex.
+
   | Parser field | CRM column | Notes |
   |---|---|---|
   | `url` (full path) | `Product.slug` | Last path segment, unique key |
@@ -176,10 +178,10 @@ None — no pending todos matched this phase.
   | `kbju` | `Product.kbju` | HTML-stripped per parser |
   | `volume` | `Product.volume` | parser already derives from options + weight |
   | `composition` | `Product.composition` | HTML-stripped |
-  | `price` | `Product.price_cents` | × 100, store as int |
-  | `discount` (`special`) | `Product.discount_cents` | × 100, nullable |
-  | `image` (primary) | downloaded → `seed/images/{slug}.{ext}`, `Product.image_filename` references |
-  | `stock_status` | `Product.in_stock` | derived (`"in_stock"` → True, else False) |
+  | `price` | `Product.price_cents` | STRING with " грн" suffix (e.g. `'80 грн'`); regex-extract digits, then × 100 to store as int. [VERIFIED: live curl maslotom.com/api 2026-05-02] |
+  | `discount` (`special`) | `Product.discount_cents` | STRING with " грн" suffix when set, OR Python `False` when no discount; same regex-extract; nullable |
+  | `image` (primary) | downloaded → `seed/images/{slug}.{ext}`, `Product.image_filename` references | URLs sometimes have unusual chained extensions like `.jpg.png` — the parser uses `Path(urlparse(url).path).suffix.lower()` which yields the FINAL extension as-is |
+  | `stock_status` | `Product.in_stock` | descriptive string (e.g. `"2-3 Days"`, `"In Stock"`, `"Out of Stock"`); phrase-match: contains `"out of stock"` / `"немає"` / `"sold out"` → False, else True (default optimistic for demo). [VERIFIED: live curl maslotom.com/api 2026-05-02] |
 
 ### Operational state files
 - `.env.example` — Phase 2 connects via `CRM_DATABASE_URL=postgresql+asyncpg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@${POSTGRES_HOST}:${POSTGRES_PORT}/${POSTGRES_DB}_crm`. **Phase 2 work activates this** (Phase 1 calcified the line as a comment hint).
