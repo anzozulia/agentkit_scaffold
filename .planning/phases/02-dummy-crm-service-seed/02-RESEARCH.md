@@ -2371,14 +2371,16 @@ Or seed at lower count (15) and document the limit in `app/seed/customers.py`.
 - Image CDN with cache headers
 - Read-only replicas for the `agentkit_crm` DB
 
-## Open Questions
+## Open Questions (RESOLVED)
 
-After this research, only one minor open question remains for the planner:
+After this research, only one minor open question remained for the planner:
 
 1. **Should `seed/images/` be `.gitignore`d during early planning iteration?**
    - What we know: D-04 says both fixture JSON and downloaded images are committed so `make demo` works fully offline.
    - What's unclear: Until `make refresh-catalog` runs once, the directory is empty. Committing an empty `seed/images/.gitkeep` is fine; committing 50 PNG files (~2.5 MB) is the steady-state.
    - Recommendation: Plan a Wave-0 task that runs `make refresh-catalog` once during Phase 2 execution and commits the resulting fixture + images. The planner can structure this as: (a) implement the parser, (b) run it, (c) commit results, (d) seeder + tests can use the committed data. If the executor cannot reach `maslotom.com`, fall back to a hand-written 5-product `seed/products.json` for the test loop and flag the catalog refresh for human follow-up.
+
+   **RESOLVED:** Plan 03 commits a `.gitkeep` to `services/crm/seed/images/` to keep the directory in git from Wave 0. Plan 08 then runs `make refresh-catalog` (or its equivalent direct invocation) and commits the resulting `services/crm/seed/products.json` plus the downloaded images, REPLACING the placeholders. The fixture JSON and images are tracked in the repo so `make demo` works fully offline after the first refresh. The hand-written 5-product fallback is documented in Plan 08 Task 3 as the operator escape hatch when `maslotom.com` is unreachable. **No `.gitignore` entry is needed for `seed/images/`.**
 
 Everything else (D-13 image-storage shape, D-15 test posture, etc.) is RECOMMENDED above with clear rationale.
 
