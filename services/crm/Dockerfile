@@ -12,6 +12,14 @@ COPY pyproject.toml uv.lock ./
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --no-dev
 COPY app ./app
+# Phase 2 (CRM-01): bake Alembic migration config + scripts so
+# `make migrate-crm` (which runs `docker compose exec -T crm uv run alembic upgrade head`)
+# can find script_location=alembic and the per-revision modules at runtime.
+COPY alembic.ini ./alembic.ini
+COPY alembic ./alembic
+# Phase 2 (CRM-08): bake the one-shot parser script so `make refresh-catalog` runs
+# inside the container without needing a host-side bind mount.
+COPY scripts ./scripts
 # Phase 2 (CRM-07): bake the parser-output fixture + images into the runtime image so
 # `make demo` works fully offline. The seed/ directory is committed by Plan 08 after the
 # first `make refresh-catalog` run; both seed/products.json and seed/images/*.{png,jpg}
@@ -36,6 +44,14 @@ WORKDIR /app
 RUN groupadd --system app && useradd --system --gid app --create-home app
 COPY --from=builder --chown=app:app /app/.venv /app/.venv
 COPY --from=builder --chown=app:app /app/app /app/app
+# Phase 2 (CRM-01): Alembic config + migration scripts so `make migrate-crm`
+# (`docker compose exec -T crm uv run alembic upgrade head`) finds
+# script_location=alembic at runtime. Without these COPYs alembic exits with
+# "FAILED: No 'script_location' key found in configuration."
+COPY --from=builder --chown=app:app /app/alembic.ini /app/alembic.ini
+COPY --from=builder --chown=app:app /app/alembic /app/alembic
+# Phase 2 (CRM-08): one-shot parser script for `make refresh-catalog`.
+COPY --from=builder --chown=app:app /app/scripts /app/scripts
 # Phase 2 (D-13 option a + CRM-07): ship the parser fixtures + images baked into the
 # runtime image; Plan 09's seeder copies seed/images/ -> /app/runtime_images/ at seed
 # time and the FastAPI StaticFiles mount (Plan 06) serves /api/images/ from

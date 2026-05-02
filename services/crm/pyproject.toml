@@ -13,6 +13,11 @@ dependencies = [
   "pydantic-settings>=2.5",             # .env config reading via BaseSettings
   "email-validator>=2.0,<3",            # Plan 06 — required by pydantic.EmailStr in OrderCreate / CustomerRead
   "requests>=2.32,<3",                  # Sync HTTP for the one-shot parser at scripts/parse_maslotom.py
+  # Phase 2 (CRM-07) — faker is RUNTIME (not dev): the demo profile ships seed data
+  # via `make seed-crm` which invokes `python -m app.seed.run` against the production
+  # image (built with `uv sync --no-dev`). Plan 09 deviation Rule 3: moved here from
+  # `[dev]` so the demo container can run the seeder without re-syncing dev extras.
+  "faker>=40,<41",                      # Ukrainian-locale customers + reasons (uk_UA)
 ]
 
 [project.optional-dependencies]
@@ -27,8 +32,7 @@ dev = [
   # the runtime image (Dockerfile uses `uv sync --no-dev`). Does not violate
   # D-02, which scopes its forbidden-list to runtime `dependencies`.
   "httpx>=0.27",
-  # Phase 2 (CRM-07) — seed-pipeline data generation + Pydantic-aware test factories.
-  "faker>=40,<41",                      # Ukrainian-locale customers + reasons (uk_UA)
+  # Phase 2 (CRM-07) — Pydantic-aware test factories (test-only, kept in dev).
   "polyfactory>=2.22,<4",               # Pydantic-aware test factories
 ]
 
