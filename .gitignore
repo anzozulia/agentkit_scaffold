@@ -31,6 +31,8 @@ dist/
 .env.*.local
 services/*/.env
 services/*/.env.local
+
+# Build artefacts / generated data
 parsed_data/                # Phase 2 output of api_products_maslotom.py
 
 # IDE / editor noise
