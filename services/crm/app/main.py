@@ -12,6 +12,7 @@ Pitfall mitigations applied:
 """
 from __future__ import annotations
 
+import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -21,6 +22,8 @@ from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker, create_async
 
 from app.config import settings
 from app.routers import customers, health, orders, products, returns
+
+logger = logging.getLogger(__name__)
 
 
 @asynccontextmanager
@@ -37,7 +40,13 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.sessionmaker = async_sessionmaker(engine, expire_on_commit=False)
     yield
     # Shutdown — dispose the engine cleanly.
-    await engine.dispose()
+    # WR-08: best-effort dispose. If Postgres dies during shutdown (common during
+    # `make clean`), engine.dispose() can raise and FastAPI then prints a noisy
+    # traceback. The process is exiting anyway — log a warning and move on.
+    try:
+        await engine.dispose()
+    except Exception:
+        logger.warning("engine.dispose failed during shutdown", exc_info=True)
 
 
 app = FastAPI(title="AgentKit CRM", lifespan=lifespan)
