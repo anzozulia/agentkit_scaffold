@@ -61,7 +61,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] 02-04-PLAN.md — SQLAlchemy 2.0 Mapped models with org_id ADR (Product, Customer, Order/OrderItem, Return + enums)
 - [x] 02-05-PLAN.md — Alembic init + env.py with all 4 Pitfall #9 mitigations + first migration
 - [x] 02-06-PLAN.md — FastAPI app structure: config, db session, schemas, routers, main.py with lifespan + StaticFiles
-- [ ] 02-07-PLAN.md — Router endpoint bodies: /api/products, /api/orders (with D-08 cancel guard), /api/returns (with D-09), /api/customers
+- [x] 02-07-PLAN.md — Router endpoint bodies: /api/products, /api/orders (with D-08 cancel guard), /api/returns (with D-09), /api/customers
 - [x] 02-08-PLAN.md — Adapted parser script + commit fixture (seed/products.json + seed/images/) + capture test fixture
 - [ ] 02-09-PLAN.md — Faker seed module + Make targets (migrate-crm, seed-crm, refresh-catalog, verify-seam, migrate-crm-revision)
 - [ ] 02-10-PLAN.md — Test suite: 9 files covering all CRM-XX requirements + Pitfall A determinism + Pitfall #14 seam guard
