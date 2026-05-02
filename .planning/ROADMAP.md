@@ -14,7 +14,7 @@ The dependency graph is linear at the spine with one parallel arm (Phase 7 front
 
 Decimal phases appear between their surrounding integers in numeric order.
 
-- [ ] **Phase 1: Foundation & Build Harness** - Monorepo layout, Make/Compose/.env hygiene, lint, fork posture, `org_id` convention
+- [x] **Phase 1: Foundation & Build Harness** - Monorepo layout, Make/Compose/.env hygiene, lint, fork posture, `org_id` convention (completed 2026-05-02)
 - [ ] **Phase 2: Dummy CRM Service + Seed** - Isolated FastAPI CRM with own DB schema, catalog/orders/returns/FAQs, deterministic seed
 - [ ] **Phase 3: Backend Foundations + Admin Auth** - FastAPI app factory, persistence models with `org_id`, structlog, JWT-protected admin auth seeded from env
 - [ ] **Phase 4: ChatKit Integration** - `PgChatKitStore` as the single thread-persistence seam, ChatKit endpoints, attachment validation
@@ -185,7 +185,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Foundation & Build Harness | 0/TBD | Not started | - |
+| 1. Foundation & Build Harness | 11/11 | Complete   | 2026-05-02 |
 | 2. Dummy CRM Service + Seed | 0/TBD | Not started | - |
 | 3. Backend Foundations + Admin Auth | 0/TBD | Not started | - |
 | 4. ChatKit Integration | 0/TBD | Not started | - |

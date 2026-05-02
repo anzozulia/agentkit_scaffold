@@ -9,14 +9,14 @@ Requirements for initial release. Each maps to roadmap phases.
 
 ### Foundation
 
-- [ ] **FOUND-01**: Repo is a monorepo with `services/{backend,crm,user-frontend,admin-frontend}/` directory layout
-- [ ] **FOUND-02**: Root `Makefile` exposes every common dev/ops action as a target (run, build, test, migrate, seed, lint, demo, clean)
+- [x] **FOUND-01**: Repo is a monorepo with `services/{backend,crm,user-frontend,admin-frontend}/` directory layout
+- [x] **FOUND-02**: Root `Makefile` exposes every common dev/ops action as a target (run, build, test, migrate, seed, lint, demo, clean)
 - [ ] **FOUND-03**: `docker-compose.yml` orchestrates all services + Postgres + Redis + Prometheus + Grafana, runnable with one Make target for both local-dev and demo profiles
-- [ ] **FOUND-04**: All configuration sourced from `.env` files; `.env.example` documents every variable; no other config sources
-- [ ] **FOUND-05**: Pre-commit hooks enforce Ruff (Python) + Prettier/ESLint (TS) + secret scan
-- [ ] **FOUND-06**: Every persistence model includes an `org_id` column (single-tenant default value) so commercial forks don't require a rip-and-replace migration
-- [ ] **FOUND-07**: A `FORK_CHECKLIST.md` documents what a commercial fork removes/replaces (CRM, seeded admin, demo data, etc.)
-- [ ] **FOUND-08**: Project starts cleanly from `git clone` → `make demo` on a developer laptop (Docker required, nothing else installed globally)
+- [x] **FOUND-04**: All configuration sourced from `.env` files; `.env.example` documents every variable; no other config sources
+- [x] **FOUND-05**: Pre-commit hooks enforce Ruff (Python) + Prettier/ESLint (TS) + secret scan
+- [x] **FOUND-06**: Every persistence model includes an `org_id` column (single-tenant default value) so commercial forks don't require a rip-and-replace migration
+- [x] **FOUND-07**: A `FORK_CHECKLIST.md` documents what a commercial fork removes/replaces (CRM, seeded admin, demo data, etc.)
+- [x] **FOUND-08**: Project starts cleanly from `git clone` → `make demo` on a developer laptop (Docker required, nothing else installed globally)
 
 ### Dummy CRM Service
 
@@ -238,14 +238,14 @@ Which phases cover which requirements. Updated during roadmap creation.
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| FOUND-01 | Phase 1 | Pending |
-| FOUND-02 | Phase 1 | Pending |
+| FOUND-01 | Phase 1 | Complete |
+| FOUND-02 | Phase 1 | Complete |
 | FOUND-03 | Phase 8 | Pending |
-| FOUND-04 | Phase 1 | Pending |
-| FOUND-05 | Phase 1 | Pending |
-| FOUND-06 | Phase 1 | Pending |
-| FOUND-07 | Phase 1 | Pending |
-| FOUND-08 | Phase 1 | Pending |
+| FOUND-04 | Phase 1 | Complete |
+| FOUND-05 | Phase 1 | Complete |
+| FOUND-06 | Phase 1 | Complete |
+| FOUND-07 | Phase 1 | Complete |
+| FOUND-08 | Phase 1 | Complete |
 | CRM-01 | Phase 2 | Pending |
 | CRM-02 | Phase 2 | Pending |
 | CRM-03 | Phase 2 | Pending |

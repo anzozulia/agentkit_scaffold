@@ -2,16 +2,16 @@
 gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
-status: executing
-stopped_at: Phase 1 context gathered
-last_updated: "2026-05-02T09:29:14.145Z"
-last_activity: 2026-05-02 -- Phase 01 execution started
+status: planning
+stopped_at: Phase 1 executed; verification accepted (16/16 criteria green)
+last_updated: "2026-05-02T10:27:11.930Z"
+last_activity: 2026-05-02 — Phase 1 verified accepted via Plan 11 (16/16 criteria green)
 progress:
   total_phases: 8
-  completed_phases: 0
+  completed_phases: 1
   total_plans: 11
-  completed_plans: 0
-  percent: 0
+  completed_plans: 11
+  percent: 100
 ---
 
 # Project State
@@ -21,39 +21,61 @@ progress:
 See: .planning/PROJECT.md (updated 2026-05-02)
 
 **Core value:** Show clients a working, polished AI customer-support solution that proves we can ship real agentic systems — and give our own team a clean foundation to fork from when starting commercial projects.
-**Current focus:** Phase 01 — foundation-build-harness
+**Current focus:** Phase 02 — Dummy CRM Service + Seed (next phase to plan)
 
 ## Current Position
 
-Phase: 01 (foundation-build-harness) — EXECUTING
-Plan: 1 of 11
-Status: Executing Phase 01
-Last activity: 2026-05-02 -- Phase 01 execution started
+Phase: 2 of 8 (Dummy CRM Service + Seed) — READY TO PLAN
+Plan: 0 of TBD in Phase 2
+Status: Phase 1 accepted; Phase 2 ready to plan
+Last activity: 2026-05-02 — Phase 1 verified accepted via Plan 11 (16/16 criteria green)
 
-Progress: [░░░░░░░░░░] 0%
+Progress: [██████████] 100%
 
 ## Performance Metrics
 
 **Velocity:**
 
-- Total plans completed: 0
-- Average duration: —
-- Total execution time: 0.0 hours
+- Total plans completed: 11
+- Average duration: tracked per-plan in 01-XX-SUMMARY.md files
+- Total execution time: see per-plan SUMMARY metrics
 
 **By Phase:**
 
 | Phase | Plans | Total | Avg/Plan |
 |-------|-------|-------|----------|
-| - | - | - | - |
+| Phase 1: Foundation & Build Harness | 11 | accepted 2026-05-02 (per 01-VERIFICATION.md) | per-plan in 01-XX-SUMMARY.md |
 
 **Recent Trend:**
 
-- Last 5 plans: —
-- Trend: — (no plans completed yet)
+- Last 5 plans: 01-07, 01-08, 01-09, 01-10, 01-11 (all green, 4 Rule-1 deviations auto-fixed in 01-11)
+- Trend: stable; per-plan SUMMARY files cite captured metrics
 
-*Updated after each plan completion*
+*Updated after each plan completion. Plan 11 verification run on 2026-05-02 (16/16 acceptance criteria green; see 01-VERIFICATION.md).*
 
 ## Accumulated Context
+
+### Phase 1 — Foundation & Build Harness (executed 2026-05-02)
+
+What was built:
+
+- Monorepo layout per ARCHITECTURE.md §2: `services/{backend,crm,user-frontend,admin-frontend}/`, `infra/`, `scripts/`, `docs/`, `tests/foundation/`
+- Root build harness: Makefile (33 documented targets, D-06), docker-compose.yml (production shape, D-05), docker-compose.override.yml (dev overlay with hot-reload + Pitfall D fix)
+- Pre-commit posture (FOUND-05): Ruff, Prettier, ESLint (in-container), gitleaks (D-10), Runner.run_sync grep ban (D-11) — fixture-tested via `tests/foundation/test_precommit_*.sh` (4/4 fixtures green)
+- Single root `.env.example` (FOUND-04, Pitfall #21) with [Phase N] group tags so every later phase can activate forward-declared variable groups
+- Documentation calcified before code: `docs/branching.md` (D-09), `docs/adr/0001-org-id-convention.md` (D-12, FOUND-06), `docs/testing/llm-mocking.md` (D-14), `FORK_CHECKLIST.md` (D-13, FOUND-07 — 5 numbered sections), `README.md` (root)
+- Service skeletons: each of backend/crm/user-frontend/admin-frontend ships its production-shape multi-stage Dockerfile (D-04 — backend/crm 52MB, FE 20MB; well under 250MB / 80MB ceilings), per-service config (`pyproject.toml` or `package.json`), and a stub `/health` or placeholder page so `make demo` boots all 6 containers healthy (D-01, FOUND-08a)
+- Branch convention resolved (Plan 10): trunk policy documented in `docs/branching.md`; current trunk is whichever branch Plan 10 Task 1 chose
+
+Evidence: see `.planning/phases/01-foundation-build-harness/01-VERIFICATION.md` for the per-criterion pass/fail table (16/16 green) and `.planning/phases/01-foundation-build-harness/deferred-items.md` for the four deferred items routed to Phase 8 / README.
+
+Key learnings for Phase 2+:
+
+- The Pitfall F Ruff lockstep (`pre-commit-config.yaml` ↔ per-service `pyproject.toml`) MUST hold — every later phase that bumps Ruff must bump both places.
+- The org_id ADR (`docs/adr/0001-org-id-convention.md`) is now load-bearing; **Phase 3 BEND-03 implements it for the first time** per the column-shape recipe in §"Migration Pattern".
+- The pre-commit `Runner.run_sync` ban will activate for the first time in **Phase 5** (no Phase 1-4 code can trip it).
+- Phase 8 has multiple deferred items the Phase 1 placeholders point at: `<!-- TODO: Phase 8 -->` markers in FORK_CHECKLIST; `[Phase 8]` group tags in `.env.example`; `infra/.gitkeep` Phase-8 forward-pointer; `make migrate/seed/e2e/test-integration` placeholder targets. Plus DEF-01-01..04 from this phase's `deferred-items.md` (mostly `make dev` / docker-hardening + README troubleshooting notes).
+- Plan 11's Rule 1 auto-fixes (4 commits: 86b238a, 9edebee, 1d7ee9d, 0fbdaff) revealed a class of "config exists but isn't actually validated" bugs (Prettier auto-format never ran on canonical FE stubs; ESLint config option name typo; docker compose ps filter syntax mismatch; uv.lock not regenerated after pyproject.toml edit). Phase 2+ planners should add a "verifier-as-it-goes" Wave-0 task per phase to catch these earlier.
 
 ### Decisions
 
@@ -65,6 +87,7 @@ Recent decisions affecting current work:
 - Roadmap: ChatKit integration (Phase 4) precedes agents (Phase 5) to enforce no-wrapping discipline
 - Roadmap: `PersistRunHooks` bundled with agents in Phase 5 (single observability seam)
 - Roadmap: Admin REST + WS bundled in Phase 6 (same persistence schema)
+- Phase 1 Plan 11: `make dev` runtime image is missing `uv` binary (DEF-01-01); deferred to Phase 8 DEPL-04. `make demo` works correctly; Phase 2+ work that needs hot-reload should resolve DEF-01-01 first or fall back to bare-uv on the host.
 
 ### Pending Todos
 
@@ -90,6 +113,7 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-05-01T22:11:18.562Z
-Stopped at: Phase 1 context gathered
-Resume file: .planning/phases/01-foundation-build-harness/01-CONTEXT.md
+Last session: 2026-05-02T10:30:00.000Z
+Stopped at: Phase 1 executed; verification accepted (16/16 criteria green)
+Resume file: .planning/phases/01-foundation-build-harness/01-VERIFICATION.md (cite when planning Phase 2)
+Next action: plan Phase 02 (Dummy CRM Service + Seed) via /gsd-plan-phase
