@@ -1,2 +1,8 @@
 @import 'tailwindcss';
-/* v4 prefers @theme blocks for design tokens; default theme is fine for the Phase 1 stub. */
+
+@theme {
+  /* Phase 7 (AFE-*) seeds design tokens here (admin brand colours, dark-mode
+     token aliases, accents). Empty for Phase 1 — Tailwind v4 default theme
+     is sufficient for the placeholder shell. */
+}
+
