@@ -6,6 +6,12 @@ requires-python = ">=3.13,<3.14"
 dependencies = [
   "fastapi>=0.136,<0.137",
   "uvicorn[standard]>=0.46,<0.47",
+  # Phase 2 (CRM-01 .. CRM-08) — DB layer, migrations, env config, parser.
+  "sqlalchemy[asyncio]>=2.0.49,<2.1",   # async ORM; [asyncio] extra brings greenlet
+  "asyncpg>=0.31,<0.32",                # Postgres async driver (URL shape: postgresql+asyncpg://)
+  "alembic>=1.18,<2",                   # DB migrations (Pitfall #9 mitigations live in alembic/env.py)
+  "pydantic-settings>=2.5",             # .env config reading via BaseSettings
+  "requests>=2.32,<3",                  # Sync HTTP for the one-shot parser at scripts/parse_maslotom.py
 ]
 
 [project.optional-dependencies]
@@ -20,6 +26,9 @@ dev = [
   # the runtime image (Dockerfile uses `uv sync --no-dev`). Does not violate
   # D-02, which scopes its forbidden-list to runtime `dependencies`.
   "httpx>=0.27",
+  # Phase 2 (CRM-07) — seed-pipeline data generation + Pydantic-aware test factories.
+  "faker>=40,<41",                      # Ukrainian-locale customers + reasons (uk_UA)
+  "polyfactory>=2.22,<4",               # Pydantic-aware test factories
 ]
 
 [build-system]
@@ -46,12 +55,11 @@ files = ["app"]
 # functional. As Phase 2+ adds modules, dependencies that ship without
 # bundled stubs land in the override block below — see template.
 
-# Pre-staged forward-looking override block (empty in Phase 1).
-# Phase 2+ adds entries here for libs without bundled stubs, e.g.:
-#   [[tool.mypy.overrides]]
-#   module = ["some_third_party_lib.*"]
-#   ignore_missing_imports = true
-# fastapi.testclient, pytest, httpx already ship stubs and need no override.
+# Phase 2 (CRM-01 .. CRM-08) — libs without bundled stubs in 2026.
+# Add new entries here in the same shape as more libs land in later phases.
+[[tool.mypy.overrides]]
+module = ["asyncpg.*", "alembic.*"]
+ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
