@@ -74,23 +74,42 @@ async def engine() -> AsyncIterator[AsyncEngine]:
     await engine.dispose()
 
 
-@pytest_asyncio.fixture(loop_scope="session")
-async def session(engine: AsyncEngine) -> AsyncIterator[AsyncSession]:
-    """Per-test transactional session. TRUNCATE between tests for isolation."""
+async def _truncate_all(engine: AsyncEngine) -> None:
+    """Wipe all 5 CRM tables — used by both session and client fixtures so
+    every test (whether it uses a direct session or only the HTTP client)
+    starts against a clean DB. Plan 10 deviation Rule 1: without this in
+    the client fixture, tests like test_list_products_empty leak state from
+    earlier tests when run as part of the full suite (passed in isolation,
+    failed in the suite)."""
     sessionmaker = async_sessionmaker(engine, expire_on_commit=False)
     async with sessionmaker() as s:
-        # Wipe between tests (cheaper than savepoint dance for ~5 tables)
         await s.execute(text(
             "TRUNCATE TABLE returns, order_items, orders, customers, products "
             "RESTART IDENTITY CASCADE"
         ))
         await s.commit()
+
+
+@pytest_asyncio.fixture(loop_scope="session")
+async def session(engine: AsyncEngine) -> AsyncIterator[AsyncSession]:
+    """Per-test transactional session. TRUNCATE between tests for isolation."""
+    await _truncate_all(engine)
+    sessionmaker = async_sessionmaker(engine, expire_on_commit=False)
+    async with sessionmaker() as s:
         yield s
 
 
 @pytest_asyncio.fixture(loop_scope="session")
 async def client(engine: AsyncEngine) -> AsyncIterator[AsyncClient]:
-    """In-process async HTTP client wired to the test engine."""
+    """In-process async HTTP client wired to the test engine.
+
+    TRUNCATEs before yielding so client-only tests (no session fixture) start
+    against a clean DB. When a test requests BOTH `client` and `session`,
+    both fixtures TRUNCATE — that's a no-op idempotent wipe; the second
+    TRUNCATE just re-clears already-empty tables. (We accept the duplicate
+    work to keep the fixture API independent.)
+    """
+    await _truncate_all(engine)
     sessionmaker = async_sessionmaker(engine, expire_on_commit=False)
     app.state.engine = engine
     app.state.sessionmaker = sessionmaker
