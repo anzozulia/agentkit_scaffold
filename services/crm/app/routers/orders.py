@@ -47,8 +47,13 @@ async def place_order(payload: OrderCreate, session: SessionDep) -> OrderRead:
         if customer is None:
             raise HTTPException(404, f"Customer {payload.customer_id} not found")
     else:
+        # WR-02: emails are case-insensitive per RFC 5321 §2.4. Pydantic EmailStr does
+        # not lowercase, so a customer registered as "Anna@Example.com" must still be
+        # findable via "anna@example.com". Normalise both sides via func.lower().
         customer = (await session.execute(
-            select(Customer).where(Customer.email == payload.customer_email),
+            select(Customer).where(
+                func.lower(Customer.email) == payload.customer_email.lower(),
+            ),
         )).scalar_one_or_none()
         if customer is None:
             raise HTTPException(404, f"Customer {payload.customer_email} not found")
