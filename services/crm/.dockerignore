@@ -1,3 +1,11 @@
+# Files excluded from the docker build context.
+#
+# tests/ is excluded from the production image to keep the runtime artefact
+# lean (`make demo` → no test code on disk inside the running container).
+# In dev mode, docker-compose.override.yml bind-mounts ./services/crm/tests
+# onto /app/tests at run time, so `make test-crm` (which execs
+# `uv run pytest` inside the container) finds them. The two states are
+# intentional: demo image has NO tests/, dev container has tests/ via mount.
 .git/
 .venv/
 __pycache__/
