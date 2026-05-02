@@ -41,6 +41,17 @@ ignore = []
 python_version = "3.13"
 strict = true
 files = ["app"]
+# WR-06 note: CR-01 (uv missing from runtime image) is now resolved, so
+# `make lint-crm` (which runs `uv run mypy app` inside the container) is
+# functional. As Phase 2+ adds modules, dependencies that ship without
+# bundled stubs land in the override block below — see template.
+
+# Pre-staged forward-looking override block (empty in Phase 1).
+# Phase 2+ adds entries here for libs without bundled stubs, e.g.:
+#   [[tool.mypy.overrides]]
+#   module = ["some_third_party_lib.*"]
+#   ignore_missing_imports = true
+# fastapi.testclient, pytest, httpx already ship stubs and need no override.
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
