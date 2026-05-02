@@ -2,8 +2,10 @@
 
 Additive Pitfall H: faker.unique.email() can raise UniquenessException once the
 combinatorial space is exhausted. With ~18 customers and the uk_UA locale this is
-practically impossible, but the try/except + uuid fallback keeps the seeder
-graceful on locale changes.
+practically impossible, but the try/except + Faker-driven fallback keeps the
+seeder graceful on locale changes WITHOUT breaking the determinism contract
+(Additive Pitfall A) — the fallback uses fake.pystr, which is driven by the
+seeded RNG, so two `make seed-crm` runs still produce byte-identical emails.
 """
 from __future__ import annotations
 
@@ -22,12 +24,16 @@ def generate_customers(fake: Faker, count: int) -> list[Customer]:
     for _ in range(count):
         # Ukrainian first + last name from uk_UA locale
         name = fake.name()              # e.g. "Олена Мельник"
-        # Email — deterministic for a given seed; safety net (Additive Pitfall H)
+        # Email — deterministic for a given seed; safety net (Additive Pitfall H).
+        # CR-03: the fallback MUST also be deterministic. uuid.uuid4 is cryptographically
+        # random and ignores random.seed / Faker.seed, so a uniqueness exhaustion would
+        # silently break the byte-for-byte determinism contract (Additive Pitfall A).
+        # `fake.pystr` is driven by Faker's seeded RNG and round-trips through that
+        # contract, so the fallback stays stable across reruns of `make seed-crm`.
         try:
             email = fake.unique.email()
         except Exception:
-            import uuid
-            email = f"customer-{uuid.uuid4().hex[:8]}@demo.local"
+            email = f"customer-{fake.pystr(min_chars=8, max_chars=8).lower()}@demo.local"
         # created_at jittered across the last 60 days (so not all customers are recent)
         created_at = now - timedelta(
             days=fake.pyint(min_value=0, max_value=60),
