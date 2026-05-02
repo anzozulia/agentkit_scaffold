@@ -19,7 +19,11 @@ echo "[2/3] waiting 60s for healthchecks to settle"
 sleep 60
 
 EXPECTED_HEALTHY=6
-ACTUAL_HEALTHY=$(docker compose -f docker-compose.yml ps --filter "health=healthy" -q | wc -l | tr -d ' ')
+# `docker compose ps --filter` only supports the `status` filter (not `health`) on Compose v2.
+# Inspect each container's State.Health.Status directly.
+ACTUAL_HEALTHY=$(docker compose -f docker-compose.yml ps -q \
+  | xargs -r docker inspect --format '{{.State.Health.Status}}' \
+  | grep -c '^healthy$' | tr -d ' ')
 
 echo "[3/3] container health probe: expected >= ${EXPECTED_HEALTHY}, got ${ACTUAL_HEALTHY}"
 
