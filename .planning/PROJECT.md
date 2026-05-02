@@ -17,6 +17,7 @@ Show clients a working, polished AI customer-support solution that proves we can
 - [x] Dockerized end-to-end with docker-compose for both local dev and "production"-style demo deployment — *Validated in Phase 1: Foundation & Build Harness (`make demo` produces 6 healthy containers; `docker-compose.yml` + `docker-compose.override.yml` shipped)*
 - [x] All configuration via `.env` files — *Validated in Phase 1 (`.env.example` documents 18+ phase-annotated variables; zero per-service env-file leaks)*
 - [x] Makefile-driven workflow: every common dev/ops action (run, build, test, migrate, seed, lint, etc.) is a Make target — *Validated in Phase 1 (33 documented targets; `make help` discoverable)*
+- [x] Dummy CRM API: basic e-commerce operations (catalog list, place order, cancel order, order status, etc.) — designed around the data shape produced by the reference parser in `api_products_maslotom.py` — *Validated in Phase 2: Dummy CRM Service + Seed (FastAPI + SQLAlchemy 2.0 async + Alembic; 132 products / 18 customers / 55 orders / 105 items / 2 returns seeded; CRM-01..CRM-08 green; 12/12 acceptance battery; Pitfall #14 architectural seam preserved with own Base/Alembic/schema)*
 
 ### Active
 
@@ -35,7 +36,6 @@ Show clients a working, polished AI customer-support solution that proves we can
 - [ ] Multi-agent AI setup: triage agent + 3 specialised subagents (e.g. Order Lookup, Catalog/Product Q&A, Returns/Cancel) — kept simple and idiomatic for clean per-client forks
 - [ ] Per-agent model configurable from the admin panel (default to OpenAI flagship GPT-5 family)
 - [ ] Native ChatKit + Agents SDK media handling: images and documents as inputs, limited to types OpenAI's models support
-- [ ] Dummy CRM API: basic e-commerce operations (catalog list, place order, cancel order, order status, etc.) — designed around the data shape produced by the reference parser in `api_products_maslotom.py`
 - [ ] Single-tenant scaffold (one "company" in the demo); multi-tenancy is a per-client concern when forking
 - [ ] Structured logs + Prometheus metrics + a Grafana dashboard, polished enough to be part of the demo
 - [ ] Local Docker demo (`make demo`-style) is the primary deliverable; a hosted demo URL is a follow-on, not blocking
@@ -115,4 +115,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-05-02 — Phase 1 (Foundation & Build Harness) complete; conventions calcified, monorepo skeleton bootable via `make demo`. Phase 2 (Dummy CRM Service + Seed) up next.*
+*Last updated: 2026-05-02 — Phase 2 (Dummy CRM Service + Seed) complete; CRM service shipping FastAPI app with full catalog/orders/returns/customers endpoints, deterministic faker seed, 132-product offline fixture from `api_products_maslotom.py`, Alembic migrations applied, Pitfall #14 seam verified. Phase 3 (Backend Foundations + Admin Auth) up next.*
