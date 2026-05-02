@@ -1,35 +1,59 @@
-"""
-Phase 1 stub. The real CRM (catalog, orders, returns, FAQs, Alembic migrations,
-isolated Postgres schema) lands in Phase 2 (CRM-01..CRM-08).
+"""AgentKit CRM — Phase 2.
 
-Do NOT add pydantic-settings, sqlalchemy, asyncpg, alembic, polyfactory, or any
-HTTP client here in Phase 1 — those are explicit deferrals (D-02 in CONTEXT.md
-+ Pitfall #14). The only purpose of this file is to keep the Dockerfile
-HEALTHCHECK green.
+FastAPI factory:
+- @asynccontextmanager lifespan builds engine + sessionmaker on startup; disposes on shutdown.
+- Routers: /health, /api/products, /api/orders, /api/returns, /api/customers.
+- StaticFiles mount at /api/images served from settings.runtime_images_dir.
 
-WR-09 fix: stage `/health` (liveness — process up) and `/ready` (readiness —
-dependencies reachable) from day one. Phase 2+ will probe its isolated
-Postgres schema inside `/ready` so a degraded CRM reports itself non-ready
-instead of silently returning 200 forever.
+Pitfall mitigations applied:
+- Pattern 3 (RESEARCH 416-467): atomic startup; engine.dispose() on shutdown.
+- Pattern 6 (RESEARCH 552-565): StaticFiles built-in os.commonpath directory-traversal guard.
+- Additive Pitfall D (RESEARCH 2183-2188): lifespan keeps startup atomic — no per-step try/except.
 """
+from __future__ import annotations
+
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from fastapi.staticfiles import StaticFiles
+from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker, create_async_engine
 
-app = FastAPI(title="AgentKit CRM (Phase 1 stub)")
-
-
-@app.get("/health")
-def health() -> dict[str, bool]:
-    """Liveness probe: returns 200 as long as the process is up."""
-    return {"ok": True}
+from app.config import settings
+from app.routers import customers, health, orders, products, returns
 
 
-@app.get("/ready")
-def ready() -> dict[str, bool]:
-    """Readiness probe: Phase 2+ probes the CRM Postgres schema here.
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    # Startup — build the async engine + sessionmaker; bind to app.state.
+    engine: AsyncEngine = create_async_engine(
+        str(settings.crm_database_url),
+        echo=False,
+        pool_pre_ping=True,
+        pool_size=10,
+        max_overflow=5,
+    )
+    app.state.engine = engine
+    app.state.sessionmaker = async_sessionmaker(engine, expire_on_commit=False)
+    yield
+    # Shutdown — dispose the engine cleanly.
+    await engine.dispose()
 
-    Phase 1 has no dependencies, so the stub returns the same shape as
-    /health. Once a real probe lands, this should return {"ok": False}
-    with HTTP 503 when the dependency is unreachable.
-    """
-    return {"ok": True}
+
+app = FastAPI(title="AgentKit CRM", lifespan=lifespan)
+
+# Routers — health at root (no /api prefix; Dockerfile HEALTHCHECK probes /health);
+# every other router is mounted under /api per D-01.
+app.include_router(health.router)
+app.include_router(products.router, prefix="/api")
+app.include_router(orders.router, prefix="/api")
+app.include_router(returns.router, prefix="/api")
+app.include_router(customers.router, prefix="/api")
+
+# Image serving — D-13 option (a): runtime dir populated by `make seed-crm`.
+# StaticFiles built-in os.commonpath guard rejects directory-traversal (RESEARCH §Pattern 6).
+app.mount(
+    "/api/images",
+    StaticFiles(directory=settings.runtime_images_dir),
+    name="images",
+)
