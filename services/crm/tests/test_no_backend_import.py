@@ -64,8 +64,13 @@ def test_backend_does_not_import_crm_models():
     repo_root = backend_src.parent.parent  # services/backend → services → repo root
     for py in backend_src.rglob("*.py"):
         text = py.read_text(encoding="utf-8")
+        # WR-09: strip whole-line `#` comments before pattern matching so a future
+        # `# Maybe later: from services.crm import x` note in services/backend/
+        # doesn't flag as a violation. Mid-line `#` is rarer in import context;
+        # the simple full-line scrub is sufficient for the patterns we check.
+        text_no_comments = re.sub(r"^\s*#.*$", "", text, flags=re.M)
         for pat in forbidden_patterns:
-            if pat.search(text):
+            if pat.search(text_no_comments):
                 violations.append((str(py.relative_to(repo_root)), pat.pattern))
     assert not violations, (
         f"Pitfall #14 violation: backend imports CRM models. Violations: {violations}"
