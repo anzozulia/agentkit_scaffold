@@ -73,6 +73,13 @@ async def place_order(payload: OrderCreate, session: SessionDep) -> OrderRead:
     missing = set(slugs) - set(products_map.keys())
     if missing:
         raise HTTPException(404, f"Unknown products: {sorted(missing)}")
+    # WR-06: refuse to place an order against out-of-stock products. Without this
+    # guard the snapshot prices and total_cents would be reported as if the items
+    # were available, and downstream cancellation / returns flows can't tell
+    # "ordered out-of-stock" from "ordered in-stock and later went out".
+    out_of_stock = sorted(p.slug for p in products_map.values() if not p.in_stock)
+    if out_of_stock:
+        raise HTTPException(409, f"Out of stock: {out_of_stock}")
 
     items: list[OrderItem] = []
     total = 0
