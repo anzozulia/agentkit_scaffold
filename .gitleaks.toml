@@ -1,0 +1,30 @@
+# gitleaks configuration — extends the default ruleset.
+#
+# Why this file exists: tests/foundation/test_precommit_secret.sh contains a
+# DELIBERATELY fake OpenAI key string (sk-proj-1234567890abcdef… repeated to
+# 48 hex chars) that exists ONLY to prove the gitleaks pre-commit hook fires.
+# Without an allowlist, any future modification to the fixture script would
+# stage that string and gitleaks would block the commit — making the very
+# fixture that tests the hook self-blocking.
+#
+# Resolution: allow-list ONLY the specific fake string at the specific path.
+# A real `sk-…` leak elsewhere in the same file (e.g., copy-pasted from a
+# real key) would still be caught because the regex anchors to the literal
+# fake substring.
+#
+# Reference: gitleaks v8 config schema
+#   https://github.com/gitleaks/gitleaks#configuration
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Phase 1 fixture: deliberate fake OpenAI key inside the script that tests gitleaks fires"
+paths = [
+  '''tests/foundation/test_precommit_secret\.sh''',
+]
+# Anchor to the specific fake fixture string. A different leak in the same
+# file (real or otherwise) still trips the default OpenAI rule.
+regexes = [
+  '''sk-proj-1234567890abcdef1234567890abcdef1234567890abcdef''',
+]
