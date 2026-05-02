@@ -52,19 +52,38 @@ repos:
           - prettier@3.3.3
 
   # ESLint — runs inside the FE container (per-service config lives there)
-  # NOTE: requires `make dev` (or `make up`) to have started the containers; otherwise this hook errors loudly.
-  # We accept that tradeoff because the alternative — duplicating the FE ESLint config on the host — defeats per-service self-containment.
+  # WR-07 fix: each entry now guards against the "container not running" case
+  # explicitly, so the developer sees a precise next-step message ("run
+  # `make dev`") instead of an opaque docker-compose error masquerading as a
+  # lint failure. Per-service self-containment is preserved (config still
+  # lives in the container, not on the host).
   - repo: local
     hooks:
       - id: eslint-user-frontend
         name: ESLint (user-frontend, in container)
-        entry: bash -c 'docker compose exec -T user-frontend npm run lint'
+        entry: |
+          bash -c '
+            if ! docker compose ps -q user-frontend 2>/dev/null | grep -q .; then
+              echo "[pre-commit] user-frontend container is not running."
+              echo "[pre-commit] Run: make dev   (or make up)   then retry the commit."
+              exit 1
+            fi
+            docker compose exec -T user-frontend npm run lint
+          '
         language: system
         files: ^services/user-frontend/src/.*\.(ts|tsx)$
         pass_filenames: false
       - id: eslint-admin-frontend
         name: ESLint (admin-frontend, in container)
-        entry: bash -c 'docker compose exec -T admin-frontend npm run lint'
+        entry: |
+          bash -c '
+            if ! docker compose ps -q admin-frontend 2>/dev/null | grep -q .; then
+              echo "[pre-commit] admin-frontend container is not running."
+              echo "[pre-commit] Run: make dev   (or make up)   then retry the commit."
+              exit 1
+            fi
+            docker compose exec -T admin-frontend npm run lint
+          '
         language: system
         files: ^services/admin-frontend/src/.*\.(ts|tsx)$
         pass_filenames: false
