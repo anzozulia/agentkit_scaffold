@@ -92,7 +92,12 @@ def generate_orders(
             placed_at = now - timedelta(days=21, hours=4)  # 3-week-old shipped
         elif i == 1:
             status = OrderStatus.CANCELLED
-            placed_at = now.replace(hour=10, minute=15)    # same-day cancelled
+            # CR-01: Always in the past, never in the future. `now.replace(hour=...)` is a
+            # logical contradiction (future-dated cancellation) when seeder runs before the
+            # replaced hour, AND drifts non-deterministically across runs because seconds /
+            # microseconds inherit from the current wall-clock. Anchor to a fixed offset
+            # from `now` so the outlier is the same shape regardless of seed-run wall-clock.
+            placed_at = now - timedelta(hours=4, minutes=30)  # ~today, several hours ago
 
         out.append(Order(
             customer_id=cust.id,
