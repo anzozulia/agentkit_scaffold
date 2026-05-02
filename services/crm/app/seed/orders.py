@@ -40,11 +40,15 @@ def _cluster_business_hours(now: datetime, days_back: int) -> datetime:
         if weekday >= 5:  # weekend
             if random.random() > 0.25:  # accept only 25% of weekend candidates
                 continue
-        # Hour: business cluster 9-19 (peak 11-15)
+        # Hour: business cluster 9-19 (peak 11-15).
+        # WR-07: range(9, 20) is hours [9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19] —
+        # the indented peak at 11-15 lives at indices 2..6, so weight those at 5
+        # and ramp down on either side. (Old weights peaked at indices 4-5 = hours
+        # 13-14 only, which mismatched the docstring above.)
         if random.random() < 0.7:
             hour = random.choices(
                 range(9, 20),
-                weights=[1, 2, 3, 4, 5, 5, 4, 3, 2, 2, 1],
+                weights=[1, 2, 5, 5, 5, 5, 5, 3, 2, 2, 1],
             )[0]
         else:
             hour = random.randint(0, 23)  # off-hour scatter
