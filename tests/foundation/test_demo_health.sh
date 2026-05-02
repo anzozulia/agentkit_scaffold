@@ -19,10 +19,10 @@ cleanup() {
 }
 trap cleanup EXIT
 
-echo "[1/3] make demo"
+echo "[1/4] make demo"
 make demo
 
-echo "[2/3] polling for ${EXPECTED_HEALTHY} healthy containers (timeout=${TIMEOUT}s, interval=${INTERVAL}s)"
+echo "[2/4] polling for ${EXPECTED_HEALTHY} healthy containers (timeout=${TIMEOUT}s, interval=${INTERVAL}s)"
 
 # `docker compose ps --filter` only supports the `status` filter (not `health`) on Compose v2.
 # Inspect each container's State.Health.Status directly.
@@ -33,19 +33,38 @@ while [[ $SECONDS -lt $deadline ]]; do
     | xargs -r docker inspect --format '{{.State.Health.Status}}' \
     | grep -c '^healthy$' | tr -d ' ')
   if [[ "${ACTUAL_HEALTHY}" -ge "${EXPECTED_HEALTHY}" ]]; then
-    echo "[3/3] PASS: ${ACTUAL_HEALTHY} containers healthy after ${SECONDS}s"
+    echo "[3/4] container health gate passed: ${ACTUAL_HEALTHY}/${EXPECTED_HEALTHY} healthy after ${SECONDS}s"
     docker compose -f docker-compose.yml ps --format "table {{.Service}}\t{{.Status}}"
-    exit 0
+    break
   fi
   sleep "${INTERVAL}"
 done
 
-echo "[3/3] FAIL: only ${ACTUAL_HEALTHY}/${EXPECTED_HEALTHY} healthy after ${TIMEOUT}s"
-echo "Per-container health:"
-docker compose -f docker-compose.yml ps -q \
-  | xargs -r docker inspect --format '{{.Name}}: {{.State.Health.Status}}'
-echo "---"
-docker compose -f docker-compose.yml ps --format "table {{.Service}}\t{{.Status}}"
-echo "---"
-docker compose -f docker-compose.yml logs --tail=30
-exit 1
+if [[ "${ACTUAL_HEALTHY}" -lt "${EXPECTED_HEALTHY}" ]]; then
+  echo "FAIL: only ${ACTUAL_HEALTHY}/${EXPECTED_HEALTHY} healthy after ${TIMEOUT}s"
+  echo "Per-container health:"
+  docker compose -f docker-compose.yml ps -q \
+    | xargs -r docker inspect --format '{{.Name}}: {{.State.Health.Status}}'
+  echo "---"
+  docker compose -f docker-compose.yml ps --format "table {{.Service}}\t{{.Status}}"
+  echo "---"
+  docker compose -f docker-compose.yml logs --tail=30
+  exit 1
+fi
+
+# IN-05: validate the HTTP `/health` contract (FastAPI services). Docker
+# healthcheck status confirms the container's HEALTHCHECK CMD passes; this
+# step confirms that an external HTTP client also receives the expected
+# `{"ok":true}` JSON body and 200 status from the host-facing port.
+echo "[4/4] validating /health HTTP contract on host-facing ports"
+for url in http://localhost:8000/health http://localhost:8001/health; do
+  resp=$(curl -fsS --max-time 5 "$url" || echo "FAIL")
+  if [[ "$resp" != '{"ok":true}' ]]; then
+    echo "FAIL: $url returned: $resp"
+    exit 1
+  fi
+  echo "  $url -> $resp"
+done
+
+echo "PASS: ${ACTUAL_HEALTHY} containers healthy + /health contract validated"
+exit 0
