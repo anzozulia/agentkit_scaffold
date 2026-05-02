@@ -1854,27 +1854,31 @@ The `make demo` health verification (FOUND-08a) is the *integration test* of Pha
 | A12 | `ENVIRONMENT=development` (vs `dev`) is the canonical value in `.env.example`. | Pattern 9 | Low — the value matters only for Phase 3 BEND-08 to read; verbose form is more grep-friendly. |
 | A13 | The repo's default branch `master` will be renamed to `main` (or `docs/branching.md` will document `master` instead). | Pattern 11 | **Medium** — see A6. The ROADMAP, CLAUDE.md, and synthesis docs all reference `main`; the repo currently defaults to `master`. **Planner must pick one explicitly.** |
 
-## Open Questions
+## Open Questions (RESOLVED)
 
 1. **Repo default branch — `main` or `master`?**
    - What we know: `git status` reports current branch is `master`; ROADMAP, synthesis docs, and CLAUDE.md reference `main` as the trunk.
    - What's unclear: Whether the team plans to rename to `main` (modern convention) or keep `master`.
    - Recommendation: Add a Phase 1 task to either rename (`git branch -m master main && git push -u origin main && delete remote master`) or update `docs/branching.md` to use `master`. Pick one and lock it before any phase-2 PR.
+   - **RESOLVED:** Plan 10 Task 1 — `checkpoint:decision` with `autonomous: false` presents Option A (rename) vs Option B (update doc) at execution time and applies the chosen action consistently across `docs/branching.md`, repo HEAD, and remote.
 
 2. **Should Phase 1 include the placeholder `services/<svc>/README.md` files?**
    - What we know: ARCHITECTURE.md §2 lists per-service `README.md` as part of the directory layout.
    - What's unclear: Whether Phase 1's planner should make this a deliverable or defer.
    - Recommendation: Yes — ship a 5-line per-service README (`# services/backend\n\n…`) so the directory listing is self-documenting from clone day. Cheap; high signal.
+   - **RESOLVED:** Plans 05 / 06 / 07 / 08 each ship the per-service `README.md` as a `files_modified` entry.
 
 3. **Should `make help` group targets visually (lifecycle / quality / data) per the `##@` annotation pattern?**
    - What we know: The `##@` group-header pattern is supported by some Make help generators (the awk variant in this research uses simple sort).
    - What's unclear: Whether the team values grouping over alphabetical sort.
    - Recommendation: Start with simple alphabetical sort; if the target list grows past ~25, add `##@ Group` headers. Phase 1 ships ~18-20 targets — alphabetical is fine.
+   - **RESOLVED:** Plan 03 Task — Makefile uses alphabetical sort with optional `##@` group headers reserved for a Phase 8 revisit if the target list crosses 25.
 
 4. **Where does `services/backend/.dockerignore` get its content from?**
    - What we know: Each service needs a `.dockerignore` to keep `.git/`, `__pycache__/`, `tests/`, etc. out of the build context.
    - What's unclear: Whether `tests/` should be in the runtime image or excluded.
    - Recommendation: `.dockerignore` excludes `tests/`, `.venv/`, `__pycache__/`, `*.pyc`, `.pytest_cache/`, `.mypy_cache/`, `.ruff_cache/`, `.git/`. The Dockerfile then explicitly `COPY app ./app` — so even without `.dockerignore` the runtime image wouldn't carry `tests/`, but the `.dockerignore` shrinks the build context.
+   - **RESOLVED:** Plans 05 / 06 (backend / crm `.dockerignore`) and Plans 07 / 08 (FE `.dockerignore`) each ship the recommended exclusion list verbatim.
 
 ## Sources
 

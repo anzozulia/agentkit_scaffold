@@ -212,7 +212,7 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
-      start_period: 10s
+      start_period: 30s   # Pitfall E: bumped from RESEARCH §Pattern 5's 10s — slow laptops + cold initdb can exceed 10s; Plan 09 ships 30s
 
   redis:
     image: redis:7-alpine
