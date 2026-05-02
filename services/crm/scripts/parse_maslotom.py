@@ -186,7 +186,17 @@ def download_image(
     if ext not in ALLOWED_IMAGE_EXTS:
         return None
     filename = f"{slug}{ext}"
-    out_path = IMAGES_DIR / filename
+    # WR-04: defensive path-traversal guard. derive_slug strips leading/trailing
+    # slashes but does NOT reject embedded `..`, control chars, or NUL bytes.
+    # A malicious upstream payload like `href="../../../../etc/cron.daily/evil"`
+    # could otherwise write outside IMAGES_DIR. Refuse anything whose resolved
+    # path escapes IMAGES_DIR. Today's upstream is trusted; this seam has to be
+    # safe under FORK_CHECKLIST swaps to arbitrary catalog APIs.
+    images_root = IMAGES_DIR.resolve()
+    out_path = (IMAGES_DIR / filename).resolve()
+    if not out_path.is_relative_to(images_root):
+        print(f"[parse_maslotom] WARN refusing path-escape for slug={slug!r}")
+        return None
     try:
         with session.get(image_url, stream=True, timeout=30) as r:
             r.raise_for_status()
