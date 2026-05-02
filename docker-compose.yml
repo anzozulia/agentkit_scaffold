@@ -5,6 +5,16 @@
 #
 # NO `version:` key — deprecated by the Compose Spec since 2023.
 
+# WR-08: explicit two-network topology so forks inherit a defensible shape.
+#   `app`  — every service the frontends and external clients reach
+#   `data` — postgres + redis + the services that legitimately need them
+# user-frontend and admin-frontend live ONLY on `app` and therefore cannot
+# reach postgres/redis directly. Backend + crm bridge both, which is what
+# the architecture intends.
+networks:
+  app:
+  data:
+
 services:
   postgres:
     image: postgres:17-alpine
@@ -16,6 +26,8 @@ services:
       - pg_data:/var/lib/postgresql/data
     ports:
       - "5432:5432"
+    networks:
+      - data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER}"]
       interval: 5s
@@ -27,6 +39,8 @@ services:
     image: redis:7-alpine
     ports:
       - "6379:6379"
+    networks:
+      - data
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -43,6 +57,9 @@ services:
       redis: { condition: service_started }
     ports:
       - "8000:8000"
+    networks:
+      - app
+      - data
 
   crm:
     build:
@@ -53,6 +70,9 @@ services:
       postgres: { condition: service_healthy }
     ports:
       - "8001:8000"   # external 8001, internal 8000 (CRM Dockerfile EXPOSEs 8000)
+    networks:
+      - app
+      - data
 
   user-frontend:
     build:
@@ -62,6 +82,8 @@ services:
       backend: { condition: service_started }
     ports:
       - "5173:80"     # external 5173, internal 80 (nginx)
+    networks:
+      - app
 
   admin-frontend:
     build:
@@ -71,6 +93,8 @@ services:
       backend: { condition: service_started }
     ports:
       - "5174:80"     # external 5174, internal 80 (nginx)
+    networks:
+      - app
 
 volumes:
   pg_data:
