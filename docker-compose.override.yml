@@ -10,7 +10,12 @@ services:
       - ./services/backend/tests:/app/tests
       - ./services/backend/pyproject.toml:/app/pyproject.toml
       - ./services/backend/uv.lock:/app/uv.lock
-    command: uv run uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload --reload-dir /app/app
+    # CR-01 fix: install the `dev` extra into the runtime venv at container
+    # start so `pytest`, `ruff`, `mypy`, and `httpx` are available for
+    # `make {lint,test,fmt}-backend` (which exec into this container).
+    # Production image (built without override) keeps `uv sync --no-dev` from
+    # the Dockerfile builder stage — dev tools never enter `make demo`.
+    command: ["sh", "-c", "uv sync --frozen --extra dev && uv run uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload --reload-dir /app/app"]
 
   crm:
     volumes:
@@ -18,7 +23,8 @@ services:
       - ./services/crm/tests:/app/tests
       - ./services/crm/pyproject.toml:/app/pyproject.toml
       - ./services/crm/uv.lock:/app/uv.lock
-    command: uv run uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload --reload-dir /app/app
+    # CR-01 fix: see backend block above.
+    command: ["sh", "-c", "uv sync --frozen --extra dev && uv run uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload --reload-dir /app/app"]
 
   user-frontend:
     # Override: dev runs Vite, not nginx
