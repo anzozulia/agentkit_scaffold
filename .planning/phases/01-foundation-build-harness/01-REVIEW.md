@@ -966,3 +966,60 @@ volumes:
 _Reviewed: 2026-05-02T10:37:57Z_
 _Reviewer: Claude (gsd-code-reviewer)_
 _Depth: standard_
+
+## Fixes Applied
+
+**Applied at:** 2026-05-02
+**Applied by:** Claude (gsd-code-fixer), invoked from `/gsd-code-review-fix all` workflow.
+**Scope:** ALL findings (4 critical + 9 warning + 7 info = 20 findings).
+**Commit format:** `fix(01): {description} ({finding-id})`.
+
+All 20 findings were fixed and committed atomically. Each commit listed below
+extends `master` from `86be05e` (Phase 1 sealed). No findings were skipped.
+
+### Critical (4/4 fixed)
+
+| ID    | Commit    | Summary |
+|-------|-----------|---------|
+| CR-01 | `980f9f8` | Install `uv` binary in runtime stage of `services/{backend,crm}/Dockerfile`; copy `pyproject.toml` + `uv.lock` into runtime image; update dev override to `uv sync --frozen --extra dev && uv run uvicorn …` so `pytest`, `ruff`, `mypy`, `httpx` are reachable for `make {lint,test,fmt}-{backend,crm}`. Resolves DEF-01-01. |
+| CR-02 | `b84f918` | Set admin-frontend `vite.config.ts` `server.port` and `preview.port` to `5174`; mirror `strictPort: true` to preview block. Drop redundant `--port` flags from `docker-compose.override.yml` for both frontends so the configs drive ports authoritatively. |
+| CR-03 | `73160f2` | Add `"@eslint/js": "^9.0.0"` to `services/admin-frontend/package.json` `devDependencies`, mirroring user-frontend declaration. Removes reliance on transitive resolution. |
+| CR-04 | `88c60fa` | Add `.gitleaks.toml` at repo root with `[extend] useDefault = true` and an allowlist anchored to both the fixture path (`tests/foundation/test_precommit_secret\.sh`) AND the literal fake-key regex. Real leaks elsewhere remain detectable. |
+
+### Warning (9/9 fixed)
+
+| ID    | Commit    | Summary |
+|-------|-----------|---------|
+| WR-01 | `ddeb9df` | Replace flat 60s sleep in `tests/foundation/test_demo_health.sh` with bounded polling loop (`TIMEOUT=120`, `INTERVAL=3`, env-overridable). Per-container health dump on failure. |
+| WR-02 | `1722231` | Add `dev-backend`, `dev-crm`, `dev-user-frontend`, `dev-admin-frontend` Make targets referenced by per-service READMEs and `FORK_CHECKLIST.md`. Auto-discoverable via `make help`. |
+| WR-03 | `49c81ce` | Add header comment to `services/{backend,crm}/.dockerignore` documenting the demo-vs-dev `tests/` dual-state (excluded from production image; bind-mounted at runtime in dev). |
+| WR-04 | `551adb8` | Move `parsed_data/` out of "Env files" group in `.gitignore` into its own "Build artefacts / generated data" stanza. |
+| WR-05 | `790c8fc` | Drop to non-root `node` user (uid=1000, ships with `node:22-alpine`) before `npm ci` in `services/{user,admin}-frontend/Dockerfile` builder stages. Mount npm cache at `/home/node/.npm` with matching uid/gid; `COPY --chown=node:node` for source. |
+| WR-06 | `be3b475` | Pre-stage empty `[[tool.mypy.overrides]]` template comment in `services/{backend,crm}/pyproject.toml`; document the now-resolved CR-01 lockstep. |
+| WR-07 | `8542f16` | Wrap pre-commit ESLint hook entries in a precondition check (`docker compose ps -q <svc>`) that prints "Run: make dev" guidance on miss. Per-service self-containment preserved. |
+| WR-08 | `d39cb72` | Add explicit `app` + `data` networks to `docker-compose.yml`. Frontends live ONLY on `app`, postgres + redis live ONLY on `data`, backend + crm bridge both. Mechanically prevents user-frontend from reaching postgres directly. |
+| WR-09 | `4ae0564` | Stage `/health` (liveness) + `/ready` (readiness) split in both `services/{backend,crm}/app/main.py`. Dockerfile HEALTHCHECK still targets `/health` in Phase 1; downstream phases switch to `/ready` once it has real probes. |
+
+### Info (7/7 fixed)
+
+| ID    | Commit    | Summary |
+|-------|-----------|---------|
+| IN-01 | `545c5d4` (user-frontend) + `b84f918` (admin via CR-02) | Add `strictPort: true` to `preview` block in both Vite configs to mirror `server` semantics. |
+| IN-02 | `9bfbf2b` | Move Phase-8 forward-pointer prose from `infra/.gitkeep` (1-line comment file → convention drift) into a proper `infra/README.md`; truncate `infra/.gitkeep` to 0 bytes matching `scripts/.gitkeep`. |
+| IN-03 | `427c025` | Drop redundant single-member brace expansion in `.editorconfig` (`[*.{py}]` → `[*.py]`). |
+| IN-04 | `cd1b9f4` | Replace stale `@theme` comment in `services/admin-frontend/src/index.css` with empty `@theme {}` block placeholder, pre-staging Phase 7 design-token home. |
+| IN-05 | `1ffaf1a` | Add `/health` HTTP contract verification (curl `http://localhost:{8000,8001}/health`) to `tests/foundation/test_demo_health.sh` after the docker-health gate. |
+| IN-06 | `323ac2e` | Switch dev-override frontend commands from `npm install` → `npm ci` for deterministic, lockfile-driven installs. |
+| IN-07 | `ac2360b` | Name the dev-override `node_modules` volumes (`user_frontend_node_modules`, `admin_frontend_node_modules`); declare them in a top-level `volumes:` block. |
+
+### Notes
+
+- **No regressions of Plan 11's 16/16 acceptance criteria expected.** The only behavior changes that could affect existing acceptance are: WR-01 (`test_demo_health.sh` polling) — strictly relaxes the timing budget; WR-09 (added `/ready` endpoint) — additive, does not affect `/health` contract; WR-08 (network segmentation) — frontends never reached postgres/redis directly anyway.
+- **CR-01 fix unblocks `make dev`, `make lint-{backend,crm}`, `make test-{backend,crm}`, `make fmt-{backend,crm}` end-to-end** — DEF-01-01 in `deferred-items.md` is now resolvable in Phase 1 rather than Phase 8.
+- **No new files were created beyond fix scope:** `.gitleaks.toml` (required by CR-04) and `infra/README.md` (companion to IN-02 truncation of `infra/.gitkeep`). No scaffolding, no refactors.
+- **No findings were skipped.** Every CR/WR/IN id from the report has an atomic `fix(01): … ({id})` commit on master.
+
+_Fixes applied: 2026-05-02_
+_Fixer: Claude (gsd-code-fixer)_
+_Iteration: 1_
+
