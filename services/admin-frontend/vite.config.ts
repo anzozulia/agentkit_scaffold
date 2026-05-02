@@ -5,12 +5,13 @@ import react from '@vitejs/plugin-react-swc';
 export default defineConfig({
   plugins: [react()],
   server: {
-    host: '0.0.0.0',  // accept connections from outside the container in dev mode
-    port: 5173,
+    host: '0.0.0.0', // accept connections from outside the container in dev mode
+    port: 5174, // admin-frontend lives on 5174; user-frontend lives on 5173
     strictPort: true,
   },
   preview: {
     host: '0.0.0.0',
-    port: 5173,
+    port: 5174,
+    strictPort: true, // mirror server semantics; fail loudly on port conflict (IN-01)
   },
 });
