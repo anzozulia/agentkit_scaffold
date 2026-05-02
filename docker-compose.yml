@@ -1,0 +1,76 @@
+# AgentKit Scaffold — production-shape compose base file
+# Loaded by `make demo` (which uses `docker compose -f docker-compose.yml ...` — explicit `-f` skips
+# the auto-merge of docker-compose.override.yml). `make dev` uses bare `docker compose ...` which
+# DOES auto-merge override.yml. See D-05 in CONTEXT.md and Pattern 5 in RESEARCH.md.
+#
+# NO `version:` key — deprecated by the Compose Spec since 2023.
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 30s   # Pitfall E: generous so cold initdb on slow laptops isn't perceived as deadlock
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  backend:
+    build:
+      context: ./services/backend
+      dockerfile: Dockerfile
+    env_file: .env
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_started }
+    ports:
+      - "8000:8000"
+
+  crm:
+    build:
+      context: ./services/crm
+      dockerfile: Dockerfile
+    env_file: .env
+    depends_on:
+      postgres: { condition: service_healthy }
+    ports:
+      - "8001:8000"   # external 8001, internal 8000 (CRM Dockerfile EXPOSEs 8000)
+
+  user-frontend:
+    build:
+      context: ./services/user-frontend
+      dockerfile: Dockerfile
+    depends_on:
+      backend: { condition: service_started }
+    ports:
+      - "5173:80"     # external 5173, internal 80 (nginx)
+
+  admin-frontend:
+    build:
+      context: ./services/admin-frontend
+      dockerfile: Dockerfile
+    depends_on:
+      backend: { condition: service_started }
+    ports:
+      - "5174:80"     # external 5174, internal 80 (nginx)
+
+volumes:
+  pg_data:
