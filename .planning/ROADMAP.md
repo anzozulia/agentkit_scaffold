@@ -15,7 +15,7 @@ The dependency graph is linear at the spine with one parallel arm (Phase 7 front
 Decimal phases appear between their surrounding integers in numeric order.
 
 - [x] **Phase 1: Foundation & Build Harness** - Monorepo layout, Make/Compose/.env hygiene, lint, fork posture, `org_id` convention (completed 2026-05-02)
-- [ ] **Phase 2: Dummy CRM Service + Seed** - Isolated FastAPI CRM with own DB schema, catalog/orders/returns/FAQs, deterministic seed
+- [ ] **Phase 2: Dummy CRM Service + Seed** - Isolated FastAPI CRM with own DB schema, catalog/orders/returns endpoints, deterministic seed
 - [ ] **Phase 3: Backend Foundations + Admin Auth** - FastAPI app factory, persistence models with `org_id`, structlog, JWT-protected admin auth seeded from env
 - [ ] **Phase 4: ChatKit Integration** - `PgChatKitStore` as the single thread-persistence seam, ChatKit endpoints, attachment validation
 - [ ] **Phase 5: Multi-Agent AI Core + Persist Observability** - Triage + 3 subagents with native handoffs, dynamic models, `PersistRunHooks` writing turns/tool calls + emitting metrics + publishing to bus
@@ -45,17 +45,17 @@ Decimal phases appear between their surrounding integers in numeric order.
   - Pitfall #14 (CRM coupled to backend) — directory layout enforces isolation; `services/crm/` is its own service from day one
 
 ### Phase 2: Dummy CRM Service + Seed
-**Goal**: A standalone FastAPI CRM service is reachable on the docker-compose network, exposes catalog / orders / returns / FAQs endpoints, and is seeded with realistic data shaped after the reference parser. The architectural seam — separate database, separate Alembic, no shared SQLAlchemy `Base` — is locked in so the agents in later phases can only couple to the CRM via HTTP.
+**Goal**: A standalone FastAPI CRM service is reachable on the docker-compose network, exposes catalog / orders / returns endpoints, and is seeded with realistic data shaped after the reference parser. The architectural seam — separate database, separate Alembic, no shared SQLAlchemy `Base` — is locked in so the agents in later phases can only couple to the CRM via HTTP.
 **Depends on**: Phase 1
-**Requirements**: CRM-01, CRM-02, CRM-03, CRM-04, CRM-05, CRM-06, CRM-07, CRM-08
+**Requirements**: CRM-01, CRM-02, CRM-03, CRM-04, CRM-05, CRM-07, CRM-08
 **Success Criteria** (what must be TRUE):
   1. `make seed-crm` populates the CRM with 50+ products plus customers and orders distributed across the last 30 days, deterministically (same seed run → same data)
-  2. `curl http://crm:8001/catalog`, `/orders/{id}`, `/returns`, and `/faqs` from inside the docker-compose network return realistic responses; the CRM is unreachable from the host machine in the demo profile
+  2. `curl http://crm:8000/api/products`, `/api/orders/{id}`, `/api/returns/{id}`, and `/api/customers/{id}` from inside the docker-compose network return realistic responses; the CRM is unreachable from the host machine in the demo profile
   3. The CRM uses its own Postgres schema/database with its own Alembic history — no SQLAlchemy model in the CRM service is importable from the backend service
-  4. The `/faqs` endpoint serves return-window, cancel-rule, and shipping-policy text the Returns agent will use as ground truth in later phases
+  4. `make refresh-catalog` (one-shot maintenance) parses live maslotom.com and rewrites `services/crm/seed/products.json` + `services/crm/seed/images/`; both fixture artifacts are committed so `make demo` works fully offline after the first refresh
   5. Deleting the entire `services/crm/` directory leaves the rest of the scaffold buildable (verifies the architectural seam holds)
 **Plans:** 11 plans
-- [ ] 02-01-PLAN.md — Spec edits: remove CRM-06 (/faqs) from REQUIREMENTS/ROADMAP/Phase 5, correct CONTEXT.md crib table
+- [ ] 02-01-PLAN.md — Spec edits: remove CRM-06 from REQUIREMENTS/ROADMAP/Phase 5, correct CONTEXT.md crib table
 - [ ] 02-02-PLAN.md — Add Phase 2 Python deps (sqlalchemy, asyncpg, alembic, pydantic-settings, requests, faker, polyfactory) + activate CRM_DATABASE_URL in .env.example
 - [ ] 02-03-PLAN.md — DB bootstrap: infra/postgres/init.sql + docker-compose mount + Dockerfile bakes seed/ + provisions runtime_images/
 - [ ] 02-04-PLAN.md — SQLAlchemy 2.0 Mapped models with org_id ADR (Product, Customer, Order/OrderItem, Return + enums)
