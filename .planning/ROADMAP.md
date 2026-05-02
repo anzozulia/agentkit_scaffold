@@ -55,10 +55,10 @@ Decimal phases appear between their surrounding integers in numeric order.
   4. `make refresh-catalog` (one-shot maintenance) parses live maslotom.com and rewrites `services/crm/seed/products.json` + `services/crm/seed/images/`; both fixture artifacts are committed so `make demo` works fully offline after the first refresh
   5. Deleting the entire `services/crm/` directory leaves the rest of the scaffold buildable (verifies the architectural seam holds)
 **Plans:** 11 plans
-- [ ] 02-01-PLAN.md — Spec edits: remove CRM-06 from REQUIREMENTS/ROADMAP/Phase 5, correct CONTEXT.md crib table
-- [ ] 02-02-PLAN.md — Add Phase 2 Python deps (sqlalchemy, asyncpg, alembic, pydantic-settings, requests, faker, polyfactory) + activate CRM_DATABASE_URL in .env.example
-- [ ] 02-03-PLAN.md — DB bootstrap: infra/postgres/init.sql + docker-compose mount + Dockerfile bakes seed/ + provisions runtime_images/
-- [ ] 02-04-PLAN.md — SQLAlchemy 2.0 Mapped models with org_id ADR (Product, Customer, Order/OrderItem, Return + enums)
+- [x] 02-01-PLAN.md — Spec edits: remove CRM-06 from REQUIREMENTS/ROADMAP/Phase 5, correct CONTEXT.md crib table
+- [x] 02-02-PLAN.md — Add Phase 2 Python deps (sqlalchemy, asyncpg, alembic, pydantic-settings, requests, faker, polyfactory) + activate CRM_DATABASE_URL in .env.example
+- [x] 02-03-PLAN.md — DB bootstrap: infra/postgres/init.sql + docker-compose mount + Dockerfile bakes seed/ + provisions runtime_images/
+- [x] 02-04-PLAN.md — SQLAlchemy 2.0 Mapped models with org_id ADR (Product, Customer, Order/OrderItem, Return + enums)
 - [ ] 02-05-PLAN.md — Alembic init + env.py with all 4 Pitfall #9 mitigations + first migration
 - [ ] 02-06-PLAN.md — FastAPI app structure: config, db session, schemas, routers, main.py with lifespan + StaticFiles
 - [ ] 02-07-PLAN.md — Router endpoint bodies: /api/products, /api/orders (with D-08 cancel guard), /api/returns (with D-09), /api/customers
