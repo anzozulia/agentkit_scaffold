@@ -14,7 +14,9 @@ Show clients a working, polished AI customer-support solution that proves we can
 
 <!-- Shipped and confirmed valuable. -->
 
-(None yet — ship to validate)
+- [x] Dockerized end-to-end with docker-compose for both local dev and "production"-style demo deployment — *Validated in Phase 1: Foundation & Build Harness (`make demo` produces 6 healthy containers; `docker-compose.yml` + `docker-compose.override.yml` shipped)*
+- [x] All configuration via `.env` files — *Validated in Phase 1 (`.env.example` documents 18+ phase-annotated variables; zero per-service env-file leaks)*
+- [x] Makefile-driven workflow: every common dev/ops action (run, build, test, migrate, seed, lint, etc.) is a Make target — *Validated in Phase 1 (33 documented targets; `make help` discoverable)*
 
 ### Active
 
@@ -35,9 +37,6 @@ Show clients a working, polished AI customer-support solution that proves we can
 - [ ] Native ChatKit + Agents SDK media handling: images and documents as inputs, limited to types OpenAI's models support
 - [ ] Dummy CRM API: basic e-commerce operations (catalog list, place order, cancel order, order status, etc.) — designed around the data shape produced by the reference parser in `api_products_maslotom.py`
 - [ ] Single-tenant scaffold (one "company" in the demo); multi-tenancy is a per-client concern when forking
-- [ ] Dockerized end-to-end with docker-compose for both local dev and "production"-style demo deployment
-- [ ] All configuration via `.env` files
-- [ ] Makefile-driven workflow: every common dev/ops action (run, build, test, migrate, seed, lint, etc.) is a Make target
 - [ ] Structured logs + Prometheus metrics + a Grafana dashboard, polished enough to be part of the demo
 - [ ] Local Docker demo (`make demo`-style) is the primary deliverable; a hosted demo URL is a follow-on, not blocking
 - [ ] Thorough automated testing: unit + integration on the backend, frontend tests via Vite/Playwright
@@ -116,4 +115,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-05-02 after initialization*
+*Last updated: 2026-05-02 — Phase 1 (Foundation & Build Harness) complete; conventions calcified, monorepo skeleton bootable via `make demo`. Phase 2 (Dummy CRM Service + Seed) up next.*
