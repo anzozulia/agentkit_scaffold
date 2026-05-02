@@ -1,6 +1,144 @@
-"""Stub router for /api/orders. Plan 07 implements list/detail/create/cancel (D-01, D-08)."""
+"""/api/orders router — CRM-04 order endpoints.
+
+POST /api/orders — place order (resolves customer + products, snapshots prices,
+denormalises customer fields per D-02).
+GET /api/orders/{id} — get one order with items (selectinload to avoid N+1).
+GET /api/orders — list with filters (customer_id, customer_name ILIKE per D-02).
+POST /api/orders/{id}/cancel — D-08 409 guard if status in {CANCELLED, SHIPPED}.
+
+Pitfall S6 (money): all prices are int cents, never float.
+"""
 from __future__ import annotations
 
-from fastapi import APIRouter
+import uuid
+from datetime import UTC, datetime
+from typing import Annotated
+
+from fastapi import APIRouter, HTTPException, Query
+from sqlalchemy import func, select
+from sqlalchemy.orm import selectinload
+
+from app.db import SessionDep
+from app.models.customer import Customer
+from app.models.order import Order, OrderItem, OrderStatus
+from app.models.product import Product
+from app.schemas.orders import OrderCreate, OrderRead
+from app.schemas.pagination import Page
 
 router = APIRouter(prefix="/orders", tags=["orders"])
+
+
+@router.post("", response_model=OrderRead, status_code=201)
+async def place_order(payload: OrderCreate, session: SessionDep) -> OrderRead:
+    """Place a new order.
+
+    Resolves the customer (by id or email), resolves all products by slug in a single
+    query, snapshots `price_cents` (or `discount_cents` when present) onto each
+    `OrderItem.price_cents_snapshot`, computes `total_cents`, and denormalises the
+    customer name + email onto the Order per D-02 so admin display survives renames.
+    """
+    # Resolve customer (D-02 source for the denorm snapshot)
+    if payload.customer_id is None and payload.customer_email is None:
+        raise HTTPException(400, "Either customer_id or customer_email is required")
+    if payload.customer_id is not None:
+        customer = (await session.execute(
+            select(Customer).where(Customer.id == payload.customer_id),
+        )).scalar_one_or_none()
+        if customer is None:
+            raise HTTPException(404, f"Customer {payload.customer_id} not found")
+    else:
+        customer = (await session.execute(
+            select(Customer).where(Customer.email == payload.customer_email),
+        )).scalar_one_or_none()
+        if customer is None:
+            raise HTTPException(404, f"Customer {payload.customer_email} not found")
+
+    # Resolve products + compute totals
+    slugs = [it.product_slug for it in payload.items]
+    products_map: dict[str, Product] = {p.slug: p for p in (await session.execute(
+        select(Product).where(Product.slug.in_(slugs)),
+    )).scalars().all()}
+    missing = set(slugs) - set(products_map.keys())
+    if missing:
+        raise HTTPException(404, f"Unknown products: {sorted(missing)}")
+
+    items: list[OrderItem] = []
+    total = 0
+    for it in payload.items:
+        prod = products_map[it.product_slug]
+        snap = prod.discount_cents if prod.discount_cents is not None else prod.price_cents
+        items.append(OrderItem(
+            product_id=prod.id,
+            product_slug=prod.slug,
+            quantity=it.quantity,
+            price_cents_snapshot=snap,
+        ))
+        total += snap * it.quantity
+
+    order = Order(
+        customer_id=customer.id,
+        customer_name=customer.name,    # D-02 denorm snapshot
+        customer_email=customer.email,  # D-02 denorm snapshot
+        status=OrderStatus.PENDING,
+        total_cents=total,
+        placed_at=datetime.now(UTC),
+        items=items,
+    )
+    session.add(order)
+    await session.flush()
+    await session.refresh(order, attribute_names=["items"])
+    return OrderRead.model_validate(order)
+
+
+@router.get("/{order_id}", response_model=OrderRead)
+async def get_order(order_id: uuid.UUID, session: SessionDep) -> OrderRead:
+    """Get a single order with its items (selectinload to avoid N+1)."""
+    order = (await session.execute(
+        select(Order).where(Order.id == order_id).options(selectinload(Order.items)),
+    )).scalar_one_or_none()
+    if order is None:
+        raise HTTPException(404, f"Order {order_id} not found")
+    return OrderRead.model_validate(order)
+
+
+@router.get("", response_model=Page[OrderRead])
+async def list_orders(
+    session: SessionDep,
+    customer_id: Annotated[uuid.UUID | None, Query()] = None,
+    customer_name: Annotated[str | None, Query(max_length=200)] = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> Page[OrderRead]:
+    """List orders. ?customer_id= exact-match; ?customer_name= ILIKE on denormalised name (D-02)."""
+    stmt = select(Order).options(selectinload(Order.items))
+    if customer_id is not None:
+        stmt = stmt.where(Order.customer_id == customer_id)
+    if customer_name is not None:
+        stmt = stmt.where(Order.customer_name.ilike(f"%{customer_name}%"))
+
+    total_stmt = select(func.count()).select_from(stmt.subquery())
+    total = (await session.execute(total_stmt)).scalar_one()
+    items_stmt = stmt.order_by(Order.placed_at.desc()).offset(offset).limit(limit)
+    items = (await session.execute(items_stmt)).scalars().all()
+    return Page[OrderRead](
+        items=[OrderRead.model_validate(o) for o in items],
+        total=total,
+        limit=limit,
+        offset=offset,
+    )
+
+
+@router.post("/{order_id}/cancel", response_model=OrderRead)
+async def cancel_order(order_id: uuid.UUID, session: SessionDep) -> OrderRead:
+    """Cancel an order. D-08: 409 if status in {CANCELLED, SHIPPED}."""
+    order = (await session.execute(
+        select(Order).where(Order.id == order_id).options(selectinload(Order.items)),
+    )).scalar_one_or_none()
+    if order is None:
+        raise HTTPException(404, f"Order {order_id} not found")
+    if order.status in {OrderStatus.CANCELLED, OrderStatus.SHIPPED}:
+        raise HTTPException(409, f"Cannot cancel order in status '{order.status.value}'")
+    order.status = OrderStatus.CANCELLED
+    await session.flush()
+    await session.refresh(order, attribute_names=["items"])
+    return OrderRead.model_validate(order)
