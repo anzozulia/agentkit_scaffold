@@ -1,0 +1,53 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.venv/
+venv/
+.eggs/
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+htmlcov/
+.coverage
+.coverage.*
+coverage.xml
+
+# uv
+.uv/
+
+# Node / Vite / TS
+node_modules/
+dist/
+.vite/
+*.tsbuildinfo
+.eslintcache
+
+# Env files (NEVER commit; pre-commit also blocks)
+.env
+.env.local
+.env.*.local
+services/*/.env
+services/*/.env.local
+parsed_data/                # Phase 2 output of api_products_maslotom.py
+
+# IDE / editor noise
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+
+# Docker / runtime
+*.pid
+*.log
+logs/
+
+# OS
+Thumbs.db
+
+# Allow .env.example explicitly (negation must come AFTER .env rules)
+!.env.example
+!services/*/.env.example
