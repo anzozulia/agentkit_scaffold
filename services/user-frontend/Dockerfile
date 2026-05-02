@@ -1,10 +1,17 @@
 # syntax=docker/dockerfile:1.7
 
+# WR-05 fix: drop to the unprivileged `node` user (uid=1000, ships with the
+# image) before `npm ci` so postinstall scripts in any transitive package
+# do NOT execute as root inside the build container. The runtime stage
+# (nginx:1.27-alpine) already drops to its `nginx` user for worker
+# processes, so this completes the non-root posture across both stages.
 FROM node:22-alpine AS builder
+RUN mkdir -p /app && chown node:node /app
+USER node
 WORKDIR /app
-COPY package.json package-lock.json ./
-RUN --mount=type=cache,target=/root/.npm npm ci
-COPY . .
+COPY --chown=node:node package.json package-lock.json ./
+RUN --mount=type=cache,target=/home/node/.npm,uid=1000,gid=1000 npm ci
+COPY --chown=node:node . .
 RUN npm run build
 
 FROM nginx:1.27-alpine AS runtime
