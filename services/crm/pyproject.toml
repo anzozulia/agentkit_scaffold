@@ -11,6 +11,7 @@ dependencies = [
   "asyncpg>=0.31,<0.32",                # Postgres async driver (URL shape: postgresql+asyncpg://)
   "alembic>=1.18,<2",                   # DB migrations (Pitfall #9 mitigations live in alembic/env.py)
   "pydantic-settings>=2.5",             # .env config reading via BaseSettings
+  "email-validator>=2.0,<3",            # Plan 06 — required by pydantic.EmailStr in OrderCreate / CustomerRead
   "requests>=2.32,<3",                  # Sync HTTP for the one-shot parser at scripts/parse_maslotom.py
 ]
 
