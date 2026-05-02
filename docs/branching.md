@@ -1,14 +1,14 @@
 # Branching & Worktree Conventions
 
-This repo uses **trunk-based development on `main`** with **GSD worktrees** for parallel
+This repo uses **trunk-based development on `master`** with **GSD worktrees** for parallel
 phase work. The Makefile is intentionally worktree-agnostic — `make dev` and `make demo`
 work correctly from any worktree without per-worktree configuration.
 
 ## Branch lifecycle
 
-- `main` — always green. All work merges back to `main` via PR.
+- `master` — always green. All work merges back to `master` via PR.
 - `gsd/phase-<N>-<slug>` — created automatically by `/gsd-execute-phase` for the duration of
-  one phase. Deleted when the phase merges back to `main`.
+  one phase. Deleted when the phase merges back to `master`.
 - `gsd/<milestone>-<slug>` — milestone branches.
 - No long-lived feature branches. No `develop`. No `release/*`. (CI is out of v1 scope.)
 
