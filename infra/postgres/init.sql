@@ -22,17 +22,23 @@
 -- volume -- but the gate makes intent explicit and survives ad-hoc re-runs.)
 --
 -- Threat model T-2-03-02 (Information Disclosure): this file MUST contain zero
--- secret literals. The `agentkit` role is created by the postgres image entrypoint
+-- secret literals. The role is created by the postgres image entrypoint
 -- from POSTGRES_USER and the matching credential env var. We assign DB ownership only.
 
 \set ON_ERROR_STOP on
 
--- agentkit_crm -- owned by the agentkit role (created by the postgres entrypoint).
-SELECT 'CREATE DATABASE agentkit_crm OWNER agentkit'
+-- CR-02: read the role name from the entrypoint-injected POSTGRES_USER env var
+-- instead of hardcoding `agentkit`. `format('... %I', :'role')` quote-identifies
+-- the role safely, so a fork that rotates POSTGRES_USER per FORK_CHECKLIST §2
+-- still gets correct DB ownership without a fresh-volume init failure.
+\set role `echo "$POSTGRES_USER"`
+
+-- agentkit_crm -- owned by the role created by the postgres entrypoint.
+SELECT format('CREATE DATABASE agentkit_crm OWNER %I', :'role')
 WHERE NOT EXISTS (SELECT 1 FROM pg_database WHERE datname = 'agentkit_crm')\gexec
 
 -- agentkit_crm_test -- for the Phase 2 integration test suite (D-15).
-SELECT 'CREATE DATABASE agentkit_crm_test OWNER agentkit'
+SELECT format('CREATE DATABASE agentkit_crm_test OWNER %I', :'role')
 WHERE NOT EXISTS (SELECT 1 FROM pg_database WHERE datname = 'agentkit_crm_test')\gexec
 
 -- (No CREATE DATABASE for `agentkit` -- the postgres image entrypoint already creates it
