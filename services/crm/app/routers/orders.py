@@ -40,6 +40,13 @@ async def place_order(payload: OrderCreate, session: SessionDep) -> OrderRead:
     # Resolve customer (D-02 source for the denorm snapshot)
     if payload.customer_id is None and payload.customer_email is None:
         raise HTTPException(400, "Either customer_id or customer_email is required")
+    # WR-05: reject ambiguous payloads where both id and email are present. Without
+    # this guard, an inconsistent pair (id of customer A + email of customer B)
+    # silently resolves to customer A — a contract trap for clients.
+    if payload.customer_id is not None and payload.customer_email is not None:
+        raise HTTPException(
+            400, "Provide exactly one of customer_id or customer_email, not both",
+        )
     if payload.customer_id is not None:
         customer = (await session.execute(
             select(Customer).where(Customer.id == payload.customer_id),
