@@ -12,6 +12,12 @@ COPY pyproject.toml uv.lock ./
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --no-dev
 COPY app ./app
+# Phase 2 (CRM-07): bake the parser-output fixture + images into the runtime image so
+# `make demo` works fully offline. The seed/ directory is committed by Plan 08 after the
+# first `make refresh-catalog` run; both seed/products.json and seed/images/*.{png,jpg}
+# are tracked in git. Plan 03 ships placeholder .gitkeep files so this COPY does not
+# break the build before Plan 08 lands real fixtures.
+COPY seed ./seed
 
 FROM python:3.13-slim-bookworm AS runtime
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -30,6 +36,13 @@ WORKDIR /app
 RUN groupadd --system app && useradd --system --gid app --create-home app
 COPY --from=builder --chown=app:app /app/.venv /app/.venv
 COPY --from=builder --chown=app:app /app/app /app/app
+# Phase 2 (D-13 option a + CRM-07): ship the parser fixtures + images baked into the
+# runtime image; Plan 09's seeder copies seed/images/ -> /app/runtime_images/ at seed
+# time and the FastAPI StaticFiles mount (Plan 06) serves /api/images/ from
+# /app/runtime_images/. Pre-create the writable runtime dir with `app:app` ownership
+# so the seeder doesn't fight permissions on first run.
+COPY --from=builder --chown=app:app /app/seed /app/seed
+RUN mkdir -p /app/runtime_images && chown app:app /app/runtime_images
 # Bring pyproject.toml + uv.lock into the runtime image so `uv sync --frozen`
 # in dev mode (override) can install the `dev` extra against the existing
 # venv. Keeping these in the runtime image is harmless for production:
