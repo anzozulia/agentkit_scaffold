@@ -65,7 +65,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] 02-08-PLAN.md — Adapted parser script + commit fixture (seed/products.json + seed/images/) + capture test fixture
 - [x] 02-09-PLAN.md — Faker seed module + Make targets (migrate-crm, seed-crm, refresh-catalog, verify-seam, migrate-crm-revision)
 - [x] 02-10-PLAN.md — Test suite: 9 files covering all CRM-XX requirements + Pitfall A determinism + Pitfall #14 seam guard
-- [ ] 02-11-PLAN.md — Phase 2 acceptance verification: SC1-SC5 + 7 phase-internal checks → 02-VERIFICATION.md
+- [x] 02-11-PLAN.md — Phase 2 acceptance verification: SC1-SC5 + 7 phase-internal checks → 02-VERIFICATION.md
 **Guardrails (from PITFALLS.md)**:
   - Pitfall #14 (CRM coupled into backend's data model) — separate `Base`, separate Alembic, separate database/schema; verified by the "delete crm/" test
   - Pitfall #9 (Alembic async setup) — explicit model imports in `env.py`, `NullPool`, `%`-escaping verified for the CRM service's migrations from day one (sets the pattern for the backend)
