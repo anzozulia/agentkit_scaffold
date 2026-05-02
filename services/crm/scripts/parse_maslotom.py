@@ -78,8 +78,10 @@ STATIC_PRODUCT_URL = (
 # Constants (D-05, Δ3, Δ6)
 # ---------------------------------------------------------------------------
 
-# Δ3: capture the digits prefix from a string like "80 грн" or "1234,56 грн".
-PRICE_RE = re.compile(r"(\d+(?:[.,]\d+)?)")
+# Δ3 / WR-01: parse the WHOLE numeric portion (after stripping intra-number whitespace)
+# so thousand-separator spaces parse correctly and European thousand+decimal shapes
+# (e.g. "1.234,56 грн") are rejected as ambiguous instead of silently underparsing.
+PRICE_RE = re.compile(r"(\d+(?:[.,]\d+)?)\s*(?:грн)?")
 
 # Output paths (relative to services/crm/ — runs from /app inside the container,
 # or from the host's services/crm/ when invoked outside docker).
@@ -127,7 +129,12 @@ def parse_price_cents(price_str: object) -> int | None:
     """
     if not price_str or price_str is False or not isinstance(price_str, str):
         return None
-    m = PRICE_RE.search(price_str)
+    # WR-01: strip thin spaces / NBSP / regular spaces inside the number BEFORE matching
+    # so "1 234,56 грн" parses as 123456 (not 100). re.fullmatch then rejects
+    # ambiguous shapes like "1.234,56 грн" (the trailing ",56" can't be consumed
+    # by the optional `[.,]\d+` group once the leading "1.234" is matched).
+    cleaned = re.sub(r"[\s  ]", "", price_str)
+    m = PRICE_RE.fullmatch(cleaned)
     if not m:
         return None
     val_str = m.group(1).replace(",", ".")
