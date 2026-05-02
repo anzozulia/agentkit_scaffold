@@ -23,13 +23,26 @@ help: ## Show this help message
 
 ##@ Lifecycle
 
-.PHONY: demo dev up down build logs ps clean fresh
+.PHONY: demo dev up down build logs ps clean fresh \
+        dev-backend dev-crm dev-user-frontend dev-admin-frontend
 
 demo: ## Build + start the stack in demo mode (production-shape; no mounts)
 	docker compose -f docker-compose.yml up -d --build
 
 dev: ## Start the stack with hot-reload (auto-merges docker-compose.override.yml)
 	docker compose up -d --build
+
+dev-backend: ## Bring up only backend with dev override (hot-reload)
+	docker compose up -d --build backend
+
+dev-crm: ## Bring up only crm with dev override (hot-reload)
+	docker compose up -d --build crm
+
+dev-user-frontend: ## Bring up only user-frontend (Vite hot-reload)
+	docker compose up -d --build user-frontend
+
+dev-admin-frontend: ## Bring up only admin-frontend (Vite hot-reload)
+	docker compose up -d --build admin-frontend
 
 up: ## Bring containers up without rebuilding
 	docker compose up -d
