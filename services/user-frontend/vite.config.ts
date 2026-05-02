@@ -12,5 +12,6 @@ export default defineConfig({
   preview: {
     host: '0.0.0.0',
     port: 5173,
+    strictPort: true, // mirror server semantics; fail loudly on port conflict (IN-01)
   },
 });
