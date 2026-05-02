@@ -25,7 +25,6 @@ Requirements for initial release. Each maps to roadmap phases.
 - [ ] **CRM-03**: CRM exposes catalog endpoints: list (with filters/pagination), detail, availability check
 - [ ] **CRM-04**: CRM exposes order endpoints: list by customer, get by id, place order, cancel order, order status/tracking
 - [ ] **CRM-05**: CRM exposes return endpoints: create return, get return status
-- [ ] **CRM-06**: CRM exposes a `/faqs` endpoint serving policy text the Returns/Cancel agent uses as ground truth (return windows, cancel rules, shipping policy)
 - [ ] **CRM-07**: A Make target seeds the CRM with realistic data (50+ products + customers + orders distributed across the last 30 days)
 - [ ] **CRM-08**: CRM is reachable from the backend over the docker-compose network and is not exposed externally in the demo profile
 
@@ -62,7 +61,7 @@ Requirements for initial release. Each maps to roadmap phases.
 
 - [ ] **AI-01**: Backend defines a triage agent plus three specialised subagents — Order Lookup, Catalog/Product Q&A, Returns/Cancel — using the OpenAI Agents SDK natively (no custom wrappers)
 - [ ] **AI-02**: Triage agent hands off to specialist subagents using native Agents SDK `handoff()` (one-way for v1, no specialist→triage cycles)
-- [ ] **AI-03**: Each specialist subagent has a curated tool subset wired to the dummy CRM via `httpx.AsyncClient` (Order Lookup → orders + tracking; Catalog Q&A → catalog + availability + faqs; Returns/Cancel → orders + returns + faqs)
+- [ ] **AI-03**: Each specialist subagent has a curated tool subset wired to the dummy CRM via `httpx.AsyncClient` (Order Lookup → orders + tracking; Catalog Q&A → catalog + availability; Returns/Cancel → orders + returns). Returns/Cancel grounds policy answers via its system-prompt instructions (admin-editable in Phase 7 AGNT-03).
 - [ ] **AI-04**: Tool input models are concrete Pydantic models with `extra='forbid'`; a `make test-tool-schemas` target verifies generated JSON schemas reject banned constructs
 - [ ] **AI-05**: An `AgentFactory` rebuilds the agent graph from current `agent_configs` rows on every request — admin edits to model/instructions take effect on next user message without restart
 - [ ] **AI-06**: Per-conversation memory is handled via Agents SDK `Session` (no cross-conversation memory)
@@ -251,7 +250,6 @@ Which phases cover which requirements. Updated during roadmap creation.
 | CRM-03 | Phase 2 | Pending |
 | CRM-04 | Phase 2 | Pending |
 | CRM-05 | Phase 2 | Pending |
-| CRM-06 | Phase 2 | Pending |
 | CRM-07 | Phase 2 | Pending |
 | CRM-08 | Phase 2 | Pending |
 | BEND-01 | Phase 3 | Pending |
@@ -354,8 +352,8 @@ Which phases cover which requirements. Updated during roadmap creation.
 | POL-05 | Phase 8 | Pending |
 
 **Coverage:**
-- v1 requirements: 114 total
-- Mapped to phases: 114 (full coverage)
+- v1 requirements: 113 total
+- Mapped to phases: 113 (full coverage)
 - Unmapped: 0
 
 **Per-phase distribution:**
@@ -363,7 +361,7 @@ Which phases cover which requirements. Updated during roadmap creation.
 | Phase | Requirement Count |
 |-------|-------------------|
 | Phase 1: Foundation & Build Harness | 7 |
-| Phase 2: Dummy CRM Service + Seed | 8 |
+| Phase 2: Dummy CRM Service + Seed | 7 |
 | Phase 3: Backend Foundations + Admin Auth | 12 |
 | Phase 4: ChatKit Integration | 6 |
 | Phase 5: Multi-Agent AI Core + Persist Observability | 15 |
