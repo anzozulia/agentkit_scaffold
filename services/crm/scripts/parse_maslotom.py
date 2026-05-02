@@ -182,8 +182,9 @@ def download_image(
     parsed = urlparse(image_url)
     # Take the FINAL extension as-is, even if oddly chained (e.g. ".jpg.png" → ".png")
     ext = Path(parsed.path).suffix.lower() or ".png"
-    if ext not in (".png", ".jpg", ".jpeg", ".webp", ".gif"):
-        return None  # extension allowlist
+    # WR-03: use the module-level constant so the allowlist has a single source of truth.
+    if ext not in ALLOWED_IMAGE_EXTS:
+        return None
     filename = f"{slug}{ext}"
     out_path = IMAGES_DIR / filename
     try:
