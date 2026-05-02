@@ -1,0 +1,41 @@
+[project]
+name = "agentkit-crm"
+version = "0.1.0"
+description = "AgentKit Scaffold — dummy CRM service (Phase 1 stub)"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+  "fastapi>=0.136,<0.137",
+  "uvicorn[standard]>=0.46,<0.47",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=8",
+  "pytest-asyncio>=1.3",
+  "ruff==0.15.12",  # pinned EXACT to match .pre-commit-config.yaml (Pitfall F lockstep)
+  "mypy>=1.13",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["app"]
+
+[tool.ruff]
+target-version = "py313"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+ignore = []
+
+[tool.mypy]
+python_version = "3.13"
+strict = true
+files = ["app"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
