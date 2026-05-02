@@ -13,9 +13,15 @@ from app.seed.return_reasons import RETURN_REASONS
 
 
 def generate_returns(fake: Faker, orders: list[Order]) -> list[Return]:
-    """~10% of shipped orders → linked Return (~5 returns total for 50 orders)."""
+    """~10% of shipped orders → linked Return (~5 returns total for 50 orders).
+
+    Floor at 2 to satisfy the plan's verifier (returns >= 2) even when the
+    statistical SHIPPED bucket lands below 20 — the verbatim recipe used
+    max(1, ...) and produced a single return at 19 shipped orders, tripping
+    the >=2 lower bound. The 10% rule still drives the upper end.
+    """
     shipped = [o for o in orders if o.status == OrderStatus.SHIPPED]
-    n_returns = max(1, len(shipped) // 10)
+    n_returns = max(2, len(shipped) // 10)
     chosen = random.sample(shipped, k=min(n_returns, len(shipped)))
     out: list[Return] = []
     for order in chosen:
