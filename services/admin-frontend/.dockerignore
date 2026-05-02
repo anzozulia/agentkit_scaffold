@@ -1,0 +1,12 @@
+.git/
+node_modules/
+dist/
+.vite/
+*.log
+.env
+.env.*
+.dockerignore
+Dockerfile
+README.md
+.eslintcache
+*.tsbuildinfo
