@@ -87,6 +87,24 @@ make migrate-crm # alembic upgrade head
 make seed-crm    # repopulate from seed/products.json + seed/images/
 ```
 
+## Make targets — host requirements
+
+All Phase 2 Make targets run inside the docker-compose `crm` container; the host
+only needs Make + Docker + a POSIX shell (sed, cp, rm). Specifically:
+
+| Target | Host needs | Container needs | Notes |
+|---|---|---|---|
+| `make migrate-crm` | docker compose | uv + alembic (baked in) | Runs `alembic upgrade head` against `agentkit_crm` |
+| `make migrate-crm-revision MSG="..."` | docker compose | uv + alembic | Generates a new autogenerate revision |
+| `make seed-crm` | docker compose | uv + python + faker (baked in) | Wipes + reseeds; fails fast if crm container is not running |
+| `make refresh-catalog` | docker compose, internet to maslotom.com | uv + requests (baked in) | Runtime ~3-5 min; rate-limited per D-16; idempotent (Δ7 wipes prior data) |
+| `make verify-seam` | docker compose, sed (POSIX), cp, rm | none | Operates on a /tmp copy of the repo; uses sed (NOT PyYAML) so it works on any clean dev box without host Python deps |
+
+If a target appears to hang on a clean clone, check that the matching host
+dependency is installed. The most common gotcha is `make refresh-catalog`
+running outside the dev network; the second is `make verify-seam` being run
+from a directory that is not the repo root.
+
 ## Field mapping crib (parser → CRM)
 
 The adapted parser writes JSON whose keys map 1:1 to `app/models/product.py`

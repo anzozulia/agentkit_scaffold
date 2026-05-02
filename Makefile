@@ -126,7 +126,7 @@ e2e: ## Run Playwright E2E suite (Phase 8)
 
 ##@ Data
 
-.PHONY: migrate seed migrate-backend migrate-crm seed-crm seed-admin
+.PHONY: migrate seed migrate-backend migrate-crm migrate-crm-revision seed-crm seed-admin refresh-catalog verify-seam
 
 migrate: migrate-backend migrate-crm ## Run all migrations (Phase 2/3)
 
@@ -134,12 +134,44 @@ migrate-backend: ## Run Alembic migrations in the backend container (Phase 3)
 	@echo "[Phase 1] Placeholder — implementation lands in Phase 3 (BEND-02)"
 
 migrate-crm: ## Run Alembic migrations in the crm container (Phase 2)
-	@echo "[Phase 1] Placeholder — implementation lands in Phase 2 (CRM-01)"
+	docker compose exec -T crm uv run alembic upgrade head
+
+migrate-crm-revision: ## Generate a new Alembic revision in the crm container; usage: make migrate-crm-revision MSG="..."
+	@test -n "$(MSG)" || (echo "Usage: make migrate-crm-revision MSG=\"description\"" && exit 1)
+	docker compose exec -T crm uv run alembic revision --autogenerate -m "$(MSG)"
 
 seed: seed-crm seed-admin ## Seed all services with demo data
 
-seed-crm: ## Seed CRM with realistic catalog/orders/returns (Phase 2)
-	@echo "[Phase 1] Placeholder — implementation lands in Phase 2 (CRM-07)"
+seed-crm: migrate-crm ## Wipe-and-reseed the CRM database from seed/products.json + faker
+	@docker compose ps -q crm 2>/dev/null | grep -q . || \
+	 (echo "ERROR: crm container is not running. Run 'make demo' or 'make dev' first." && exit 1)
+	docker compose exec -T crm uv run python -m app.seed.run
+
+refresh-catalog: ## Re-parse maslotom.com (live) and rewrite seed/products.json + seed/images/
+	docker compose exec -T crm uv run python scripts/parse_maslotom.py
+	@echo "Catalog refreshed. Run 'make seed-crm' to reload the database."
+
+verify-seam: ## Verify deleting services/crm/ leaves the rest buildable (Pitfall #14 SC5 smoke test) — POSIX-only (sed); no host PyYAML required
+	@echo "Simulating fork: removing services/crm/ + crm Compose blocks ..."
+	@rm -rf /tmp/agentkit_seam_test
+	@cp -R . /tmp/agentkit_seam_test
+	@cd /tmp/agentkit_seam_test && \
+	  rm -rf services/crm && \
+	  sed -i.bak -E '/^[[:space:]]{2}crm:[[:space:]]*$$/,/^[[:space:]]{0,2}[a-zA-Z]/{ /^[[:space:]]{0,2}[a-zA-Z]/!d; /^[[:space:]]{2}crm:[[:space:]]*$$/d; }' docker-compose.yml && \
+	  sed -i.bak -E '/^[[:space:]]{2}crm:[[:space:]]*$$/,/^[[:space:]]{0,2}[a-zA-Z]/{ /^[[:space:]]{0,2}[a-zA-Z]/!d; /^[[:space:]]{2}crm:[[:space:]]*$$/d; }' docker-compose.override.yml && \
+	  rm -f docker-compose.yml.bak docker-compose.override.yml.bak && \
+	  docker compose -f docker-compose.yml config --quiet
+	@echo "PASS: docker-compose.yml is valid without services/crm/"
+	@rm -rf /tmp/agentkit_seam_test
+
+# Why sed and not PyYAML: this Make target must run on any clean dev box with only
+# POSIX tooling. PyYAML is NOT a host dep (host python3 is the system interpreter
+# without project deps). The sed pattern above deletes the indented `crm:` service
+# block by matching the `crm:` header and continuing until the next two-space-
+# indented service header (or EOF). It uses macOS-compatible `-i.bak` (with backup
+# suffix) and cleans up the .bak file. The resulting target requires only sed +
+# cp + rm — see services/crm/scripts/README.md §"Make targets" for the full host
+# requirements list.
 
 seed-admin: ## Seed the bootstrap admin user (Phase 3)
 	@echo "[Phase 1] Placeholder — implementation lands in Phase 3 (AUTH-01)"
