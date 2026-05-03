@@ -579,6 +579,8 @@ async def conversation_ws(websocket: WebSocket, conversation_id: UUID,
 - ChatKit `/api/chatkit` and `/api/chatkit/session`: **public** — protected only by ChatKit's own session token mechanism. The user-facing app calls `/api/chatkit/session` to obtain a `client_secret`; ChatKit verifies that token going forward. Verified pattern (HIGH confidence) from chatkit-js and chatkit-python docs.
 - Per-conversation user identity = the name string captured pre-chat. Stored on `Conversation.user_name` at session-create time (not by ChatKit; we own it).
 
+> **§3.8 Authentication Strategy (Phase 4 amendment)** — Earlier drafts framed `/api/chatkit*` as "public; ChatKit's own session token authenticates." Phase 4 resolved this in favor of Pitfall #11's stricter posture: a server-issued, HttpOnly, sliding-TTL signed JWT cookie (`agentkit_user_session`, scoped to `Path=/api/chatkit`) authenticates every chat request. The pre-chat name screen submits `{user_name}` to `POST /api/chatkit/session`, which (a) inserts a `Conversation` row, (b) issues `Set-Cookie`, and (c) returns `{conversation_id}` (self-hosted ChatKit; no `client_secret`). All subsequent `/api/chatkit*` requests are gated by router-level `Depends(get_user_session)`. Idle ≥1h → cookie expired → 401 → FE re-prompts the name screen. Commercial forks swap the cookie issuance + verification module without touching the chat path.
+
 ### 3.9 Settings
 
 ```python
