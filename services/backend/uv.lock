@@ -45,7 +45,7 @@ requires-dist = [
     { name = "filetype", specifier = ">=1.2,<2" },
     { name = "httpx", marker = "extra == 'dev'", specifier = ">=0.27" },
     { name = "mypy", marker = "extra == 'dev'", specifier = ">=1.13" },
-    { name = "openai", specifier = ">=2.33" },
+    { name = "openai", specifier = ">=2.33,<3" },
     { name = "openai-agents", specifier = ">=0.15,<1" },
     { name = "openai-chatkit", specifier = ">=1.6,<2" },
     { name = "prometheus-client", specifier = ">=0.21" },
