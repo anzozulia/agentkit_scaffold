@@ -23,7 +23,7 @@ help: ## Show this help message
 
 ##@ Lifecycle
 
-.PHONY: demo dev up down build logs ps clean fresh \
+.PHONY: demo dev up down build logs ps clean fresh backend-up \
         dev-backend dev-crm dev-user-frontend dev-admin-frontend
 
 demo: ## Build + start the stack in demo mode (production-shape; no mounts)
@@ -63,6 +63,9 @@ clean: ## Stop containers AND remove anonymous volumes
 	docker compose down -v
 
 fresh: clean build up ## Full rebuild from a clean slate
+
+backend-up: ## Bring up only the backend service (build if needed) — Phase 3 SC1 entry point
+	docker compose up -d --build backend
 
 ##@ Quality
 
