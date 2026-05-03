@@ -10,6 +10,7 @@ services:
       - ./services/backend/tests:/app/tests
       - ./services/backend/pyproject.toml:/app/pyproject.toml
       - ./services/backend/uv.lock:/app/uv.lock
+      - backend_attachments:/app/runtime_attachments    # Phase 4 D-05 — named volume; persists between `make dev` runs and `make clean` removes via `docker compose down -v`
     # CR-01 fix: install the `dev` extra into the runtime venv at container
     # start so `pytest`, `ruff`, `mypy`, and `httpx` are available for
     # `make {lint,test,fmt}-backend` (which exec into this container).
