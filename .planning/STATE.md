@@ -3,15 +3,15 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: executing
-stopped_at: Phase 4 plan 06 (Wave 2 — AttachmentStoreImpl + filetype-sniff pipeline for CHAT-05) complete
-last_updated: "2026-05-03T20:34:09.791Z"
+stopped_at: Phase 4 plan 07 (Wave 2 — AgentKitServer subclass + echo-stub respond() for CHAT-01 server-side) complete; Wave 2 of Phase 4 done
+last_updated: "2026-05-03T20:48:53.780Z"
 last_activity: 2026-05-03
 progress:
   total_phases: 8
   completed_phases: 3
   total_plans: 44
-  completed_plans: 39
-  percent: 89
+  completed_plans: 40
+  percent: 91
 ---
 
 # Project State
@@ -26,11 +26,11 @@ See: .planning/PROJECT.md (updated 2026-05-02)
 ## Current Position
 
 Phase: 04 (chatkit-integration) — EXECUTING
-Plan: 7 of 11 (Wave 2 — 04-05 + 04-06 complete; 04-07 next)
+Plan: 8 of 11 (Wave 2 complete — 04-05 + 04-06 + 04-07 landed; Wave 3 next: 04-08 chatkit endpoints + 04-09 main.py wiring + 04-10 docker volume)
 Status: Ready to execute
 Last activity: 2026-05-03
 
-Progress: [█████████░] 89%
+Progress: [█████████░] 91%
 
 ## Performance Metrics
 
@@ -61,6 +61,7 @@ Progress: [█████████░] 89%
 | Phase 04 P04 | 4min | 2 tasks | 5 files |
 | Phase 04 P05 | 8min | 2 tasks | 4 files |
 | Phase 04 P06 | 8min | 2 tasks | 4 files |
+| Phase 04 P07 | 6min | 1 tasks | 2 files |
 
 ## Accumulated Context
 
@@ -116,6 +117,10 @@ Recent decisions affecting current work:
 - [Phase ?]: Phase 04 Plan 04-06: _pending_claims in-memory dict on the AttachmentStoreImpl instance carries client-claimed MIME from create_attachment to write_file for the cross-check (Reject 4 / Pitfall #10). Cleared idempotently on every write_file outcome and on delete_attachment. Single-worker uvicorn (D-19) keeps it correct; commercial multi-worker forks would route this through Redis (same swap pattern as ConversationBus).
 - [Phase ?]: Phase 04 Plan 04-06: filetype.* added to mypy ignore_missing_imports overrides — filetype 1.2.0 ships no py.typed marker. Conservative scope-add (only filetype.*, not project-wide loosening); mirrors existing entries for asyncpg/alembic/prometheus_fastapi_instrumentator.
 - [Phase ?]: Phase 04 Plan 04-06: docker compose restart does NOT propagate pyproject.toml edits to the container under macOS Docker Desktop overlay-fs. Symptom: in-container pyproject.toml view truncated; mypy reports TOML parse error. Fixed by docker compose restart backend (re-binds the inode). Pre-existing infra issue; flagged for Phase 8 docker-hardening.
+- [Phase 04]: Plan 04-07: AgentKitServer subclass uses Agent[AgentContext[AgentKitContext]] (the inner type-arg required by mypy --strict because chatkit.agents.AgentContext is itself Generic[TContext]); plan-spec sketch's bare Agent[AgentContext] would fail mypy. Same forward-compat allowance as plan 04-05's TypeAdapter substitution.
+- [Phase 04]: Plan 04-07: anti-pattern grep gates fire on docstring prose too — when locking out names like PersistRunHooks/MyAgent/sessions.create, write higher-level prose ('the Phase-5 observability hook class', 'an Agent subclass for custom behavior') instead of literal forbidden tokens. Same bug class plan 04-06 hit; preempt on future plans.
+- [Phase 04]: Plan 04-07: CHAT-01 spans plans 04-07 (server-side AgentKitServer subclass) and 04-08 (endpoint-side POST /api/chatkit route). Plan 04-07 does NOT mark CHAT-01 complete in REQUIREMENTS.md — plan 04-08 owns that flip once the endpoint mount lands.
+- [Phase 04]: Plan 04-07: Phase 5 swap point preserved as exactly two lines inside respond() — codified by test_phase_5_swap_point_is_two_lines asserting Runner.run_streamed( count == 1 AND stream_agent_response( count == 1. Plan 05-XX must keep both at 1 after the swap.
 
 ### Pending Todos
 
@@ -152,7 +157,7 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-05-03T20:34:09.785Z
-Stopped at: Phase 4 plan 06 (Wave 2 — AttachmentStoreImpl + filetype-sniff pipeline for CHAT-05) complete
-Resume file: .planning/phases/04-chatkit-integration/04-06-SUMMARY.md
+Last session: 2026-05-03T20:48:53.774Z
+Stopped at: Phase 4 plan 07 (Wave 2 — AgentKitServer subclass + echo-stub respond() for CHAT-01 server-side) complete; Wave 2 of Phase 4 done
+Resume file: .planning/phases/04-chatkit-integration/04-07-SUMMARY.md
 Next action: execute Phase 4 Wave 2 sibling plans (04-06 AttachmentStoreImpl + 04-07 AgentKitServer — parallelizable; both depend on 04-05's PgChatKitStore being on disk) via /gsd-execute-phase

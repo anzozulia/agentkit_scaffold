@@ -122,7 +122,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 *Wave 2 (ChatKit subclasses — parallel after Wave 1):*
 - [x] 04-05-PLAN.md — PgChatKitStore: 13 abstract Store methods + generate_thread_id override (single ID, two views per ARCHITECTURE §3.5); the ONLY thread-state write path (CHAT-02 / SC1 / SC5) *(completed 2026-05-03; SUMMARY: 04-05-SUMMARY.md)*
 - [x] 04-06-PLAN.md — AttachmentStoreImpl: filetype.py 4-reject pipeline (413 oversize / 415 allowlist / 415 mime-mismatch / accept) + D-17 per-conversation auth check (CHAT-05 / SC3)
-- [ ] 04-07-PLAN.md — AgentKitServer subclass + echo-stub respond() running through chatkit.agents.stream_agent_response (Phase 5 swap is one-line) (CHAT-01)
+- [x] 04-07-PLAN.md — AgentKitServer subclass + echo-stub respond() running through chatkit.agents.stream_agent_response (Phase 5 swap is one-line) (CHAT-01)
 
 *Wave 3 (API surface + infra — parallel after Wave 2):*
 - [ ] 04-08-PLAN.md — API routers: chatkit_session_router (public, NO cookie dep) + chatkit_protected_router (router-level Depends(get_user_session)); session endpoint returns {conversation_id} ONLY per D-19; attachment upload + content endpoints (CHAT-01, CHAT-03, CHAT-04, CHAT-05)
