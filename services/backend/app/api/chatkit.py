@@ -220,7 +220,7 @@ async def chatkit_endpoint(
     name="upload_attachment",
 )
 async def upload_attachment(
-    attachment_id: str,
+    attachment_id: Annotated[str, Path(pattern=r"^att_[a-f0-9]{32}$")],
     request: Request,
     user_session: UserSessionDep,
     session: SessionDep,
@@ -294,7 +294,7 @@ async def upload_attachment(
     name="download_attachment",
 )
 async def download_attachment(
-    attachment_id: str,
+    attachment_id: Annotated[str, Path(pattern=r"^att_[a-f0-9]{32}$")],
     request: Request,
     user_session: UserSessionDep,
     session: SessionDep,

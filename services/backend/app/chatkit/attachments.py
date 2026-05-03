@@ -44,6 +44,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import mimetypes
 import time
 import uuid
 from collections import OrderedDict
@@ -408,16 +409,48 @@ class AttachmentStoreImpl(AttachmentStore[AgentKitContext]):
                 detail="Cross-conversation attachment access denied",
             )
 
-        # Reconstruct file path from sniffed_mime extension. attachment_id is
-        # unique so a glob is sufficient; the directory holds at most one file
-        # per attachment_id.
-        candidates = list(ATTACHMENT_DIR.glob(f"{attachment_id}.*"))
-        if not candidates:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Attachment bytes not found on disk",
+        # WR-06 hardening: derive the file path DETERMINISTICALLY from the
+        # row's sniffed_mime via stdlib mimetypes.guess_extension(). This:
+        #
+        # - Eliminates the dirent-order non-determinism of the prior glob
+        #   approach (which returned ``candidates[0]`` from filesystem order
+        #   if two files ever shared the att_<hex> prefix).
+        # - Avoids dotfile-glob edge cases (extension == "" never matches
+        #   ``att_xyz.*``).
+        # - Pairs with the route-level Path(pattern=...) constraint on
+        #   attachment_id so traversal-style inputs never reach this glob.
+        #
+        # The route param is constrained to ``att_[a-f0-9]{32}`` and the
+        # extension comes from a stdlib lookup, so the resulting path cannot
+        # escape ATTACHMENT_DIR by design.
+        #
+        # Fallback: if mimetypes.guess_extension returns None for some future
+        # MIME type the stdlib doesn't know yet (e.g. a fork relaxes
+        # ALLOWED_MIME), fall back to the original glob — but log a warning
+        # so it doesn't go unnoticed.
+        ext = mimetypes.guess_extension(instance.sniffed_mime)
+        if ext is not None:
+            file_path = ATTACHMENT_DIR / f"{attachment_id}{ext}"
+            if not file_path.exists():
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail="Attachment bytes not found on disk",
+                )
+        else:
+            logger.warning(
+                "mimetypes.guess_extension returned None — falling back to glob",
+                extra={
+                    "attachment_id": attachment_id,
+                    "sniffed_mime": instance.sniffed_mime,
+                },
             )
-        file_path = candidates[0]
+            candidates = list(ATTACHMENT_DIR.glob(f"{attachment_id}.*"))
+            if not candidates:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail="Attachment bytes not found on disk",
+                )
+            file_path = candidates[0]
         data = await asyncio.to_thread(file_path.read_bytes)
 
         attachment = FileAttachment(
