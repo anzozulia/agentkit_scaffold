@@ -184,5 +184,7 @@ verify-seam: ## Verify deleting services/crm/ leaves the rest buildable (Pitfall
 # cp + rm — see services/crm/scripts/README.md §"Make targets" for the full host
 # requirements list.
 
-seed-admin: ## Seed the bootstrap admin user (Phase 3)
-	@echo "[Phase 1] Placeholder — implementation lands in Phase 3 (AUTH-01)"
+seed-admin: migrate-backend ## Seed the bootstrap admin user (D-01: Make-target-only entry point; D-02: idempotent upsert by ADMIN_EMAIL)
+	@docker compose ps -q backend 2>/dev/null | grep -q . || \
+	 (echo "ERROR: backend container is not running. Run 'make demo' or 'make dev' first." && exit 1)
+	docker compose exec -T backend uv run python -m app.seed.run admin
