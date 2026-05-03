@@ -259,7 +259,14 @@ async def upload_attachment(
     # Narrow ChatKitServer.attachment_store (typed as Optional on the SDK base
     # class) to our concrete subclass so mypy resolves the custom write_file
     # method that's not on the AttachmentStore ABC.
-    assert isinstance(server.attachment_store, AttachmentStoreImpl)
+    # IN-01: replace ``assert isinstance`` with explicit check + raise so the
+    # narrow survives ``python -O`` (which strips asserts but leaves mypy
+    # narrowing — duck-typing would mask a misconfigured store at runtime).
+    attachment_store = server.attachment_store
+    if not isinstance(attachment_store, AttachmentStoreImpl):
+        raise RuntimeError(
+            "attachment_store misconfigured — expected AttachmentStoreImpl",
+        )
 
     content_type = request.headers.get("content-type", "").lower()
     data: bytes
@@ -286,7 +293,7 @@ async def upload_attachment(
         db_session=session,
         user_session=user_session,
     )
-    attachment = await server.attachment_store.write_file(
+    attachment = await attachment_store.write_file(
         attachment_id, data, context,
     )
     dumped: dict[str, Any] = attachment.model_dump()
@@ -329,14 +336,19 @@ async def download_attachment(
     # Narrow ChatKitServer.attachment_store (typed as Optional on the SDK base
     # class) to our concrete subclass so mypy resolves the custom read_file
     # method that's not on the AttachmentStore ABC.
-    assert isinstance(server.attachment_store, AttachmentStoreImpl)
+    # IN-01: see upload_attachment above — same rationale (no ``-O`` stripping).
+    attachment_store = server.attachment_store
+    if not isinstance(attachment_store, AttachmentStoreImpl):
+        raise RuntimeError(
+            "attachment_store misconfigured — expected AttachmentStoreImpl",
+        )
 
     context = AgentKitContext(
         request=request,
         db_session=session,
         user_session=user_session,
     )
-    attachment, data = await server.attachment_store.read_file(
+    attachment, data = await attachment_store.read_file(
         attachment_id, context,
     )
     # CR-01 fix: RFC 6266 Content-Disposition encoding. ``attachment.name`` is
