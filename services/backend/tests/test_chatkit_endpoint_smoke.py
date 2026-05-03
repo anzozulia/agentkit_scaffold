@@ -254,7 +254,17 @@ async def test_post_chatkit_persists_thread_and_item_exactly_once(
     # 5. Post-count assertions — SC5
     # Use a fresh transaction so we see the writes that happened on the
     # request-side AsyncSession after that session committed.
-    await session.commit()  # close any open txn so SELECT sees latest rows
+    # IN-05: this commit() is a SESSION-ISOLATION BRIDGE, not a transactional
+    # rollback boundary. The test ``session`` fixture and the request-side
+    # session created inside SessionDep are two distinct AsyncSession objects
+    # bound to different connections from the same engine. The request-side
+    # has already committed its writes; this commit() closes the test-side's
+    # snapshot transaction so the next SELECT sees those committed rows.
+    # IMPORTANT: any test that follows MUST NOT depend on transactional
+    # rollback to undo writes — once we commit here, the per-test TRUNCATE in
+    # _truncate_all is the only cleanup mechanism (which is the conftest's
+    # design, not a regression).
+    await session.commit()
     post_threads = (
         await session.execute(text("SELECT COUNT(*) FROM chatkit_threads"))
     ).scalar()
