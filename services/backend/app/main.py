@@ -32,6 +32,7 @@ from contextlib import asynccontextmanager
 from typing import Any
 
 from fastapi import FastAPI, Request, Response, status
+from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker, create_async_engine
 
@@ -46,6 +47,8 @@ from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker, create_async
 # module-level FastAPI instance as Incompatible-types Module vs FastAPI.
 import app.persistence.models as _models  # noqa: F401
 from app.api.admin import admin_router
+from app.api.chatkit import chatkit_protected_router, chatkit_session_router
+from app.chatkit.server import AgentKitServer
 from app.obs.logging import configure_structlog, make_correlation_id_middleware
 from app.obs.metrics import db_pool_in_use
 from app.obs.metrics import register as register_metrics
@@ -85,7 +88,15 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.engine = engine
     app.state.sessionmaker = async_sessionmaker(engine, expire_on_commit=False)
 
-    # 3. Spawn the db_pool gauge tick task. (register_metrics is invoked at
+    # 3. ChatKit server (Phase 4 D-09 + D-19) — single AgentKitServer instance
+    #    bound to app.state. Stateless aside from the echo Agent reference; Phase 5
+    #    extends with hooks but the construction shape stays the same.
+    #    Constructed AFTER sessionmaker because the per-request AgentKitContext
+    #    (built by app/api/chatkit.py handlers) reads context.db_session from a
+    #    SessionDep that depends on app.state.sessionmaker.
+    app.state.chatkit_server = AgentKitServer()
+
+    # 4. Spawn the db_pool gauge tick task. (register_metrics is invoked at
     #    module level below — Starlette forbids add_middleware() once the
     #    app has started, and Instrumentator() calls app.add_middleware().)
     db_pool_task = asyncio.create_task(_db_pool_tick(engine))
@@ -123,6 +134,25 @@ app = FastAPI(title="AgentKit Backend", lifespan=lifespan)
 # this is wired in lifespan or at module scope; moving the wiring out of
 # lifespan is the correctness fix. (Rule 1 deviation — see SUMMARY.md.)
 register_metrics(app)
+
+
+# ---- CORSMiddleware (Phase 4 D-10) ----
+# MUST run AFTER register_metrics so /metrics works without CORS preflight,
+# and BEFORE the correlation-ID middleware so CORS headers are set on EVERY
+# response including 401/422 from inner handlers (D-10 + RESEARCH §10.2).
+#
+# allow_credentials=True is MANDATORY for the user-session cookie to traverse
+# cross-origin requests from Phase 7's user-FE on :5173 to backend on :8000.
+# This is INCOMPATIBLE with allow_origins=["*"] (browser-rejected with credentials),
+# which is why frontend_origins is an explicit CSV-parsed allowlist (Phase 4 D-12).
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings.frontend_origins,
+    allow_credentials=True,
+    allow_methods=["GET", "POST", "PUT", "OPTIONS"],
+    allow_headers=["*"],
+    expose_headers=[],
+)
 
 
 # Correlation-ID ASGI middleware (D-11). Sets request_id contextvar on each
@@ -165,3 +195,11 @@ async def ready(request: Request, response: Response) -> dict[str, bool]:
 # /api/admin/* (Plan 06). The admin_router applies router-level
 # Depends(get_current_admin) to everything except /auth/login.
 app.include_router(admin_router, prefix="/api")
+
+# /api/chatkit/* (Plan 04). chatkit_session_router has NO cookie dep (it ISSUES
+# the cookie at /session); chatkit_protected_router applies router-level
+# Depends(get_user_session) covering POST '', POST/PUT /attachments/{id}/upload,
+# GET /attachments/{id}/content. Sibling-mount under the same /api prefix
+# because both routers carry prefix="/chatkit" themselves (RESEARCH §3.2).
+app.include_router(chatkit_session_router, prefix="/api")
+app.include_router(chatkit_protected_router, prefix="/api")
