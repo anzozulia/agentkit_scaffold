@@ -18,6 +18,8 @@ Show clients a working, polished AI customer-support solution that proves we can
 - [x] All configuration via `.env` files — *Validated in Phase 1 (`.env.example` documents 18+ phase-annotated variables; zero per-service env-file leaks)*
 - [x] Makefile-driven workflow: every common dev/ops action (run, build, test, migrate, seed, lint, etc.) is a Make target — *Validated in Phase 1 (33 documented targets; `make help` discoverable)*
 - [x] Dummy CRM API: basic e-commerce operations (catalog list, place order, cancel order, order status, etc.) — designed around the data shape produced by the reference parser in `api_products_maslotom.py` — *Validated in Phase 2: Dummy CRM Service + Seed (FastAPI + SQLAlchemy 2.0 async + Alembic; 132 products / 18 customers / 55 orders / 105 items / 2 returns seeded; CRM-01..CRM-08 green; 12/12 acceptance battery; Pitfall #14 architectural seam preserved with own Base/Alembic/schema)*
+- [x] Main backend in Python/FastAPI: only place persistent data lives — *Validated in Phase 3: Backend Foundations + Admin Auth (BEND-01..BEND-08 green; FastAPI app factory + lifespan; 7 SQLAlchemy 2.0 models with `org_id`; Alembic migration creates schema cleanly; structlog JSON logs with request/conversation/turn correlation IDs; `/health` + `/ready` + `/metrics` Prometheus endpoint with 6 custom collectors; pydantic-settings prod-secret validator; single-worker uvicorn for in-process pubsub)*
+- [x] Admin Login screen — JWT auth against a seeded admin user (credentials provisioned via env) — *Validated in Phase 3 (AUTH-01..AUTH-04 green; argon2-cffi password hashing; PyJWT HS256 with required-claim enforcement; `make seed-admin` idempotent; router-level bearer guard returns 401 on every malformed credential including missing-claim and non-UUID-sub forged tokens after gap closure plan 03-11)*
 
 ### Active
 
@@ -25,11 +27,10 @@ Show clients a working, polished AI customer-support solution that proves we can
 
 - [ ] Four microservices in a monorepo: user frontend (chat), main backend (core), admin panel (React), dummy CRM API
 - [ ] User chat frontend based on OpenAI's self-hosted ChatKit demo, with a single pre-chat screen capturing the user's name
-- [ ] Main backend in Python/FastAPI: only place persistent data lives, runs ChatKit server + Agents SDK orchestration, integrates with dummy CRM via agent tools
+- [ ] Main backend runs ChatKit server + Agents SDK orchestration, integrates with dummy CRM via agent tools (FastAPI scaffold + persistence + auth landed in Phase 3; ChatKit + Agents SDK integration is Phase 4)
 - [ ] Backend DB (Postgres) is the source of truth for conversation history, turn metadata, tool calls, timings, and token usage — admin reads from DB
 - [ ] WebSocket interface for the admin panel to stream live chat history; everything else (agents config, dashboard, conversations list/filters) is plain REST
 - [ ] Admin panel: React + Tailwind, sidebar layout (Dashboard / Conversations / Agents settings), responsive across viewport sizes including mobile
-- [ ] Admin Login screen — JWT auth against a seeded admin user (credentials provisioned via env)
 - [ ] Admin Dashboard — stats and graphs covering volume + trends, latency (turn p50/p95 and tool-call timings), tool usage breakdown, and durations + average messages per chat
 - [ ] Admin Conversations — table with filters at the top; clicking a row opens a details page with two cards: chat history (left, real chat styling, expandable per-AI-turn metadata showing tool calls, timings, token usage) and conversation info (right)
 - [ ] Admin Agents management — table of agents; clicking opens an edit form to change at minimum the agent's model and prompt instructions
@@ -115,4 +116,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-05-02 — Phase 2 (Dummy CRM Service + Seed) complete; CRM service shipping FastAPI app with full catalog/orders/returns/customers endpoints, deterministic faker seed, 132-product offline fixture from `api_products_maslotom.py`, Alembic migrations applied, Pitfall #14 seam verified. Phase 3 (Backend Foundations + Admin Auth) up next.*
+*Last updated: 2026-05-03 — Phase 3 (Backend Foundations + Admin Auth) complete; FastAPI backend with 7 `org_id`-tagged SQLAlchemy models, Alembic migration, structlog JSON logs, `/metrics` Prometheus endpoint, pydantic-settings prod-secret gate, argon2-cffi + PyJWT admin auth, idempotent `make seed-admin`, single-worker uvicorn. SC4 / AUTH-04 unblocked by gap-closure plan 03-11 (PyJWT required-claim enforcement + ValueError catch in dependencies). All 12 phase requirement IDs SATISFIED. Phase 4 (ChatKit Integration) up next.*
