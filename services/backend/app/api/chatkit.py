@@ -99,7 +99,9 @@ class SessionCreateResponse(BaseModel):
 # /session is intentionally on its own router so /api/chatkit/session does NOT
 # require the cookie (this endpoint ISSUES the cookie). Mirrors Phase 3's
 # public_router(/login) shape from app/api/admin/auth.py.
-chatkit_session_router = APIRouter(prefix="/chatkit", tags=["chatkit"])
+# IN-03: tags differ from chatkit_protected_router so OpenAPI / docs tooling
+# don't collapse the two routers into a single ambiguous group.
+chatkit_session_router = APIRouter(prefix="/chatkit", tags=["chatkit-session"])
 
 # /chatkit, /chatkit/attachments/* get the get_user_session dep applied at
 # router level (mirrors Phase 3 admin's authenticated_router pattern from
@@ -108,7 +110,7 @@ chatkit_session_router = APIRouter(prefix="/chatkit", tags=["chatkit"])
 # refresh mechanism).
 chatkit_protected_router = APIRouter(
     prefix="/chatkit",
-    tags=["chatkit"],
+    tags=["chatkit-protected"],
     dependencies=[Depends(get_user_session)],
 )
 
