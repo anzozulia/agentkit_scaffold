@@ -81,7 +81,17 @@ Decimal phases appear between their surrounding integers in numeric order.
   3. On first startup the backend seeds a single admin user from env-provided credentials (idempotent — re-runs do not create duplicates); the password is hashed with argon2 and verified on login
   4. `POST /api/admin/auth/login` with valid credentials returns a JWT; every `/api/admin/*` route returns 401 without a valid `Authorization: Bearer ...` header
   5. The backend refuses to start when `ENVIRONMENT=production` and any dev secret (JWT secret, admin password) still equals its dev default
-**Plans**: TBD
+**Plans:** 10 plans
+- [ ] 03-01-PLAN.md — Phase 3 prerequisites: pyproject.toml deps + .env.example activations + init.sql agentkit_test + Dockerfile HEALTHCHECK /ready + CMD --workers 1 (BEND-07)
+- [ ] 03-02-PLAN.md — Settings module + prod-secret validator (D-04..D-07) + 7-case unit test using direct Settings(_env_file=None, ...) instantiation
+- [ ] 03-03-PLAN.md — Persistence layer: 7 SQLAlchemy 2.0 models with org_id (ADR 0001), Base, db.py session deps (D-14)
+- [ ] 03-04-PLAN.md — Alembic init: env.py with 4 Pitfall #9 mitigations, first migration (7 tables), Makefile migrate-backend + migrate-backend-revision
+- [ ] 03-05-PLAN.md — Auth utilities: argon2-cffi password hashing + PyJWT HS256 with algorithms=["HS256"] list defense (D-09)
+- [ ] 03-06-PLAN.md — Admin auth router: public_router (/login) + protected_router (/logout, /me) with router-level Depends(get_current_admin) (D-10)
+- [ ] 03-07-PLAN.md — Observability: structlog with 3 contextvars + 6 Prometheus collectors registered with zero values (Pitfall #18)
+- [ ] 03-08-PLAN.md — main.py: lifespan + engine + middleware + /health + /ready (SELECT 1) + /metrics; Makefile backend-up target (SC1 entry point)
+- [ ] 03-09-PLAN.md — Admin seed: upsert_admin with .lower() email normalisation (T-03-09-07 cross-plan invariant); Makefile seed-admin filled
+- [ ] 03-10-PLAN.md — Test bucket (D-16): conftest + 8 tests (test_health extension, test_passwords, test_jwt, test_auth_login, test_auth_me, test_seed_admin, test_no_crm_import, test_migration_schema)
 **Guardrails (from PITFALLS.md)**:
   - Pitfall #8 (SQLAlchemy session lifecycle) — `async def` deps with `async with AsyncSession(...) as session: yield`; pool size tuned; no session passed to background tasks
   - Pitfall #9 (Alembic gotchas) — explicit model imports in `env.py`, `NullPool`, `%` escaping, asserts `len(target_metadata.tables) > 0` in CI
