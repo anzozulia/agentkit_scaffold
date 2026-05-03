@@ -218,22 +218,50 @@ class PgChatKitStore(Store[AgentKitContext]):
         order: str,
         context: AgentKitContext,
     ) -> Page[ThreadMetadata]:
-        query = select(ChatKitThread).order_by(
-            ChatKitThread.created_at.desc()
-            if order == "desc"
-            else ChatKitThread.created_at.asc(),
-        )
+        """List threads with composite-cursor pagination.
+
+        WR-07: cursor is ``(created_at, id)`` not just ``created_at``. Two
+        threads can share the same ``created_at`` microsecond under
+        burst-create scenarios (Python-side ``datetime.now(UTC)`` resolution
+        is microseconds, but timing windows still produce ties). A
+        timestamp-only cursor either skips or duplicates rows on the tie. The
+        composite cursor breaks ties by ``id`` (string PK; lexicographic
+        order is stable and deterministic).
+        """
+        # Order by (created_at, id) so the tiebreaker is part of the SQL sort
+        # itself — cursor comparisons below use the same ordering.
+        if order == "desc":
+            query = select(ChatKitThread).order_by(
+                ChatKitThread.created_at.desc(), ChatKitThread.id.desc(),
+            )
+        else:
+            query = select(ChatKitThread).order_by(
+                ChatKitThread.created_at.asc(), ChatKitThread.id.asc(),
+            )
         if after is not None:
             anchor = await context.db_session.execute(
                 select(ChatKitThread.created_at).where(ChatKitThread.id == after),
             )
             anchor_ts = anchor.scalar_one_or_none()
             if anchor_ts is not None:
-                query = (
-                    query.where(ChatKitThread.created_at < anchor_ts)
-                    if order == "desc"
-                    else query.where(ChatKitThread.created_at > anchor_ts)
-                )
+                # WR-07 composite cursor: row is "after" the anchor when
+                # (created_at, id) compares strictly past (anchor_ts, after).
+                if order == "desc":
+                    query = query.where(
+                        (ChatKitThread.created_at < anchor_ts)
+                        | (
+                            (ChatKitThread.created_at == anchor_ts)
+                            & (ChatKitThread.id < after)
+                        ),
+                    )
+                else:
+                    query = query.where(
+                        (ChatKitThread.created_at > anchor_ts)
+                        | (
+                            (ChatKitThread.created_at == anchor_ts)
+                            & (ChatKitThread.id > after)
+                        ),
+                    )
         query = query.limit(limit + 1)
         rows = (await context.db_session.execute(query)).scalars().all()
         has_more = len(rows) > limit
@@ -258,26 +286,47 @@ class PgChatKitStore(Store[AgentKitContext]):
         context: AgentKitContext,
     ) -> Page[ThreadItem]:
         """Used by ``respond()`` (plan 04-07) to load history. Sample uses
-        ``limit=20, order='desc'``."""
+        ``limit=20, order='desc'``.
+
+        WR-07: same composite-cursor fix as ``load_threads`` — the timestamp
+        is broken by ``id`` so burst-inserted items with the same
+        microsecond-precision ``created_at`` paginate cleanly.
+        """
         self._enforce_thread_owner(thread_id, context)
-        query = select(ChatKitItem).where(
-            ChatKitItem.thread_id == thread_id,
-        ).order_by(
-            ChatKitItem.created_at.desc()
-            if order == "desc"
-            else ChatKitItem.created_at.asc(),
-        )
+        if order == "desc":
+            query = select(ChatKitItem).where(
+                ChatKitItem.thread_id == thread_id,
+            ).order_by(
+                ChatKitItem.created_at.desc(), ChatKitItem.id.desc(),
+            )
+        else:
+            query = select(ChatKitItem).where(
+                ChatKitItem.thread_id == thread_id,
+            ).order_by(
+                ChatKitItem.created_at.asc(), ChatKitItem.id.asc(),
+            )
         if after is not None:
             anchor = await context.db_session.execute(
                 select(ChatKitItem.created_at).where(ChatKitItem.id == after),
             )
             anchor_ts = anchor.scalar_one_or_none()
             if anchor_ts is not None:
-                query = (
-                    query.where(ChatKitItem.created_at < anchor_ts)
-                    if order == "desc"
-                    else query.where(ChatKitItem.created_at > anchor_ts)
-                )
+                if order == "desc":
+                    query = query.where(
+                        (ChatKitItem.created_at < anchor_ts)
+                        | (
+                            (ChatKitItem.created_at == anchor_ts)
+                            & (ChatKitItem.id < after)
+                        ),
+                    )
+                else:
+                    query = query.where(
+                        (ChatKitItem.created_at > anchor_ts)
+                        | (
+                            (ChatKitItem.created_at == anchor_ts)
+                            & (ChatKitItem.id > after)
+                        ),
+                    )
         query = query.limit(limit + 1)
         rows = (await context.db_session.execute(query)).scalars().all()
         has_more = len(rows) > limit
