@@ -141,11 +141,23 @@ async def client(engine: AsyncEngine) -> AsyncIterator[AsyncClient]:
     TRUNCATEs before yielding so client-only tests (no session fixture) start
     against a clean DB. When a test requests BOTH `client` and `session`,
     both fixtures TRUNCATE — idempotent.
+
+    Also binds ``app.state.chatkit_server`` (Phase 4 plan 04-09) — production
+    sets this in the lifespan startup block, but ASGITransport(app=app) does
+    NOT run the lifespan, so handlers reading ``request.app.state.chatkit_server``
+    (e.g. /api/chatkit, /api/chatkit/attachments/*) get an AttributeError
+    without this manual bind. Mirrors how the engine + sessionmaker are bound
+    above.
     """
+    # Local import to avoid module-load-time cycles + so this fixture remains
+    # usable in test files that don't otherwise import AgentKitServer.
+    from app.chatkit.server import AgentKitServer
+
     await _truncate_all(engine)
     sessionmaker = async_sessionmaker(engine, expire_on_commit=False)
     app.state.engine = engine
     app.state.sessionmaker = sessionmaker
+    app.state.chatkit_server = AgentKitServer()
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as ac:
         yield ac
