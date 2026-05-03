@@ -44,7 +44,7 @@ from urllib.parse import quote
 
 from chatkit.server import StreamingResult
 from fastapi import APIRouter, Depends, HTTPException, Path, Request, Response, status
-from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, StringConstraints
 
 from app.auth.user_session import (
@@ -206,7 +206,16 @@ async def chatkit_endpoint(
         return StreamingResponse(result, media_type="text/event-stream")
     if hasattr(result, "json"):
         return Response(content=result.json, media_type="application/json")
-    return JSONResponse(content=result)
+    # WR-08: chatkit-python's process() returns either a StreamingResult or
+    # an object with a .json attribute today. Anything else is a contract
+    # break (e.g. a future SDK version introducing a third return shape) —
+    # fail loud rather than risk a silent jsonable_encoder pass that leaks
+    # internal state. The previous JSONResponse(content=result) fallback is
+    # gone; if you see this RuntimeError after a chatkit-python upgrade,
+    # update the shape handling here.
+    raise RuntimeError(
+        f"unexpected chatkit-server result shape: {type(result).__name__}",
+    )
 
 
 # ---------------------------------------------------------------------------
