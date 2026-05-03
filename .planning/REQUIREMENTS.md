@@ -52,8 +52,8 @@ Requirements for initial release. Each maps to roadmap phases.
 
 - [x] **CHAT-01**: Backend mounts ChatKit's `ChatKitServer` (subclass `AgentKitServer`) as a single `POST /api/chatkit` endpoint per the official sample pattern
 - [x] **CHAT-02**: Backend implements a `PgChatKitStore` against Postgres as the only write path for ChatKit thread/item state
-- [x] **CHAT-03**: Backend exposes `POST /api/chatkit/session` that mints a ChatKit `client_secret` server-side, binding it to the user's name captured from the FE
-- [x] **CHAT-04**: Backend exposes `POST /api/chatkit/refresh` for ChatKit's near-expiry token refresh flow
+- [x] **CHAT-03**: Backend exposes `POST /api/chatkit/session` that establishes an authenticated chat session bound to the user's name captured from the FE — issues an HttpOnly signed-JWT user-session cookie scoped to `Path=/api/chatkit` and returns `{conversation_id}`. Per Pitfall #11, the cookie is the credential; self-hosted ChatKit needs no `client_secret`.
+- [x] **CHAT-04**: Backend implements sliding-TTL user-session cookie reissue on every successful `/api/chatkit*` request (FastAPI dep `get_user_session` mounted router-level). Idle ≥ 1h → cookie expired → 401 → FE re-prompts the name screen. Replaces the OpenAI-hosted `getClientSecret` refresh pattern (which doesn't apply to self-hosted ChatKit).
 - [x] **CHAT-05**: Backend supports image and document attachments via ChatKit's native attachment endpoints; uploads are validated by size + MIME sniff + type allowlist (only OpenAI-supported types)
 - [x] **CHAT-06**: Backend startup checks fail loudly if domain-key / public-key configuration is missing or wrong
 
