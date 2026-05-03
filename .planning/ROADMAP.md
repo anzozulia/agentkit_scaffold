@@ -126,7 +126,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 
 *Wave 3 (API surface + infra — parallel after Wave 2):*
 - [x] 04-08-PLAN.md — API routers: chatkit_session_router (public, NO cookie dep) + chatkit_protected_router (router-level Depends(get_user_session)); session endpoint returns {conversation_id} ONLY per D-19; attachment upload + content endpoints (CHAT-01, CHAT-03, CHAT-04, CHAT-05) *(completed 2026-05-03; SUMMARY: 04-08-SUMMARY.md)*
-- [ ] 04-09-PLAN.md — main.py wiring: CORSMiddleware (allow_credentials=True; explicit origins) + lifespan augmentation + 2 router includes; SC5 row-count smoke test with monkeypatched Runner.run_streamed (CHAT-01, CHAT-02)
+- [x] 04-09-PLAN.md — main.py wiring: CORSMiddleware (allow_credentials=True; explicit origins) + lifespan augmentation + 2 router includes; SC5 row-count smoke test with monkeypatched Runner.run_streamed (CHAT-01, CHAT-02)
 - [ ] 04-10-PLAN.md — Docker volume backend_attachments + .env.example [Phase 4] group (USER_SESSION_SECRET, USER_SESSION_TTL_SECONDS, FRONTEND_ORIGINS, optional MAX_ATTACHMENT_BYTES, ECHO_STUB_MODEL) (CHAT-05)
 
 *Wave 4 (spec reconciliation per CONTEXT.md `<post_research_reconciliation>` D-19 LOCKED):*

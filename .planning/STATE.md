@@ -3,15 +3,15 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: executing
-stopped_at: Phase 4 plan 08 (Wave 3 — ChatKit API two-router layer + 9 integration tests for POST /chatkit/session) complete; CHAT-01 + CHAT-03 + CHAT-04 + CHAT-05 marked complete
-last_updated: "2026-05-03T21:02:47Z"
+stopped_at: Phase 4 plan 08 (Wave 3 — ChatKit API two-router layer + 9 integration tests for POST /chatkit/session) complete; CHAT-01 + CHAT-03 + CHAT-04 + CHAT-05 marked complete in REQUIREMENTS.md
+last_updated: "2026-05-03T21:20:44.430Z"
 last_activity: 2026-05-03
 progress:
   total_phases: 8
   completed_phases: 3
   total_plans: 44
-  completed_plans: 41
-  percent: 93
+  completed_plans: 42
+  percent: 95
 ---
 
 # Project State
@@ -26,11 +26,11 @@ See: .planning/PROJECT.md (updated 2026-05-02)
 ## Current Position
 
 Phase: 04 (chatkit-integration) — EXECUTING
-Plan: 9 of 11 (Wave 3 partial — 04-08 chatkit API two-router layer landed; 04-09 main.py wiring + 04-10 docker volume next; Wave 4 04-11 spec reconciliation)
+Plan: 10 of 11 (Wave 3 partial — 04-08 chatkit API two-router layer landed; 04-09 main.py wiring + 04-10 docker volume next; Wave 4 04-11 spec reconciliation)
 Status: Ready to execute
 Last activity: 2026-05-03
 
-Progress: [█████████░] 93%
+Progress: [██████████] 95%
 
 ## Performance Metrics
 
@@ -63,6 +63,7 @@ Progress: [█████████░] 93%
 | Phase 04 P06 | 8min | 2 tasks | 4 files |
 | Phase 04 P07 | 6min | 1 tasks | 2 files |
 | Phase 04 P08 | 7min | 2 tasks | 2 files |
+| Phase 04 P09 | 9min | 2 tasks | 3 files |
 
 ## Accumulated Context
 
@@ -127,6 +128,10 @@ Recent decisions affecting current work:
 - [Phase 04]: Plan 04-08: Test file POST URLs INLINED on a single line (not multi-line) to satisfy the plan's strict literal grep gate `await client.post("/api/chatkit/session"`. The plan-spec's example test code itself had multi-line formatting that would have failed the gate. Future plan-spec drafts should write test code with inline-URL formatting OR loosen literal greps to multi-line regex.
 - [Phase 04]: Plan 04-08: Wave-3 dep ordering: tests in test_chatkit_session.py FAIL with 404 until plan 04-09 mounts the routers on app.main.app via app.include_router. Captured in plan's verification block §5; plan 04-09's verification re-runs the test file. Same pattern as plans 04-05/04-06's plan_05_swap_point pre-commit gate that documents Wave-3 ordering at the test-file level.
 - [Phase 04]: Plan 04-08: CHAT-01 + CHAT-03 + CHAT-04 + CHAT-05 marked complete in REQUIREMENTS.md. CHAT-01 spans plans 04-07 (server-side AgentKitServer subclass) + 04-08 (endpoint-side POST /api/chatkit) — plan 04-07 explicitly deferred completion to this plan. CHAT-03 reconciled by D-19 LOCKED to mint a sliding-TTL cookie instead of an opaque short-lived token; CHAT-04 reconciled to be the sliding-cookie reissue inside get_user_session (no separate refresh endpoint). Wave 4 plan 04-11 will reconcile the descriptive text in REQUIREMENTS.md.
+- [Phase ?]: [Phase 04]: Plan 04-09: Production lifespan-bound app.state attrs MUST also be set in tests/conftest.py's client fixture — ASGITransport(app=app) does NOT run the FastAPI lifespan. Phase 5+ planners adding lifespan-bound singletons MUST extend the conftest client fixture in lockstep.
+- [Phase ?]: [Phase 04]: Plan 04-09: SC5 smoke uses synthetic openai.types.responses.RawResponsesStreamEvent wrapping ResponseOutputItemDoneEvent → chatkit/agents.py L743 → ThreadItemDoneEvent → chatkit/server.py L783-L786 calls Store.add_thread_item for the assistant; user-message INSERT happens at chatkit/server.py L744 before respond() runs. Net: 1 chatkit_threads + 2 chatkit_items per POST. Monkeypatch level agents.Runner.run_streamed (RESEARCH §11.2).
+- [Phase ?]: [Phase 04]: Plan 04-09: CORSMiddleware MUST be registered at module level (Starlette refuses add_middleware once app is started). Order: AFTER register_metrics(app), BEFORE correlation-ID middleware. allow_credentials=True mandatory for cookie cross-origin (incompatible with allow_origins=['*']); explicit settings.frontend_origins allowlist required.
+- [Phase ?]: [Phase 04]: Plan 04-09: Plan 04-08's previously-404 9 session tests flip RED→GREEN on plan 04-09's main.py router-mount wiring (full backend suite: 126 passed, 1 skipped post-plan). The plan's success_criteria 'Plan 04-08's tests/test_chatkit_session.py now passes end-to-end' is met.
 
 ### Pending Todos
 
@@ -163,7 +168,7 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-05-03T21:02:47Z
+Last session: 2026-05-03T21:20:02.471Z
 Stopped at: Phase 4 plan 08 (Wave 3 — ChatKit API two-router layer + 9 integration tests for POST /chatkit/session) complete; CHAT-01 + CHAT-03 + CHAT-04 + CHAT-05 marked complete in REQUIREMENTS.md
-Resume file: .planning/phases/04-chatkit-integration/04-08-SUMMARY.md
+Resume file: None
 Next action: execute Phase 4 Wave 3 sibling plans (04-09 main.py + lifespan + CORSMiddleware + 2 app.include_router calls; 04-10 docker-compose volume + .env.example [Phase 4] group) via /gsd-execute-phase. Plan 04-09's verification re-runs tests/test_chatkit_session.py — the 9 integration tests will PASS once the routers mount on app.main.app.
