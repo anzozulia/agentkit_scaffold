@@ -125,7 +125,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] 04-07-PLAN.md — AgentKitServer subclass + echo-stub respond() running through chatkit.agents.stream_agent_response (Phase 5 swap is one-line) (CHAT-01)
 
 *Wave 3 (API surface + infra — parallel after Wave 2):*
-- [ ] 04-08-PLAN.md — API routers: chatkit_session_router (public, NO cookie dep) + chatkit_protected_router (router-level Depends(get_user_session)); session endpoint returns {conversation_id} ONLY per D-19; attachment upload + content endpoints (CHAT-01, CHAT-03, CHAT-04, CHAT-05)
+- [x] 04-08-PLAN.md — API routers: chatkit_session_router (public, NO cookie dep) + chatkit_protected_router (router-level Depends(get_user_session)); session endpoint returns {conversation_id} ONLY per D-19; attachment upload + content endpoints (CHAT-01, CHAT-03, CHAT-04, CHAT-05) *(completed 2026-05-03; SUMMARY: 04-08-SUMMARY.md)*
 - [ ] 04-09-PLAN.md — main.py wiring: CORSMiddleware (allow_credentials=True; explicit origins) + lifespan augmentation + 2 router includes; SC5 row-count smoke test with monkeypatched Runner.run_streamed (CHAT-01, CHAT-02)
 - [ ] 04-10-PLAN.md — Docker volume backend_attachments + .env.example [Phase 4] group (USER_SESSION_SECRET, USER_SESSION_TTL_SECONDS, FRONTEND_ORIGINS, optional MAX_ATTACHMENT_BYTES, ECHO_STUB_MODEL) (CHAT-05)
 
@@ -240,7 +240,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8
 | 1. Foundation & Build Harness | 11/11 | Complete   | 2026-05-02 |
 | 2. Dummy CRM Service + Seed | 11/11 | Complete   | 2026-05-02 |
 | 3. Backend Foundations + Admin Auth | 11/11 | Complete   | 2026-05-03 |
-| 4. ChatKit Integration | 6/11 | Executing (Waves 0-2 partial: 04-01..04-06 complete; 04-07 next) | - |
+| 4. ChatKit Integration | 8/11 | Executing (Waves 0-2 complete + Wave 3 partial: 04-01..04-08 complete; 04-09 + 04-10 + 04-11 next) | - |
 | 5. Multi-Agent AI Core + Persist Observability | 0/TBD | Not started | - |
 | 6. Admin REST + WebSocket Live Stream | 0/TBD | Not started | - |
 | 7. Frontends — User Chat + Admin Panel | 0/TBD | Not started | - |

@@ -3,15 +3,15 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: executing
-stopped_at: Phase 4 plan 07 (Wave 2 — AgentKitServer subclass + echo-stub respond() for CHAT-01 server-side) complete; Wave 2 of Phase 4 done
-last_updated: "2026-05-03T20:48:53.780Z"
+stopped_at: Phase 4 plan 08 (Wave 3 — ChatKit API two-router layer + 9 integration tests for POST /chatkit/session) complete; CHAT-01 + CHAT-03 + CHAT-04 + CHAT-05 marked complete
+last_updated: "2026-05-03T21:02:47Z"
 last_activity: 2026-05-03
 progress:
   total_phases: 8
   completed_phases: 3
   total_plans: 44
-  completed_plans: 40
-  percent: 91
+  completed_plans: 41
+  percent: 93
 ---
 
 # Project State
@@ -26,11 +26,11 @@ See: .planning/PROJECT.md (updated 2026-05-02)
 ## Current Position
 
 Phase: 04 (chatkit-integration) — EXECUTING
-Plan: 8 of 11 (Wave 2 complete — 04-05 + 04-06 + 04-07 landed; Wave 3 next: 04-08 chatkit endpoints + 04-09 main.py wiring + 04-10 docker volume)
+Plan: 9 of 11 (Wave 3 partial — 04-08 chatkit API two-router layer landed; 04-09 main.py wiring + 04-10 docker volume next; Wave 4 04-11 spec reconciliation)
 Status: Ready to execute
 Last activity: 2026-05-03
 
-Progress: [█████████░] 91%
+Progress: [█████████░] 93%
 
 ## Performance Metrics
 
@@ -62,6 +62,7 @@ Progress: [█████████░] 91%
 | Phase 04 P05 | 8min | 2 tasks | 4 files |
 | Phase 04 P06 | 8min | 2 tasks | 4 files |
 | Phase 04 P07 | 6min | 1 tasks | 2 files |
+| Phase 04 P08 | 7min | 2 tasks | 2 files |
 
 ## Accumulated Context
 
@@ -121,6 +122,11 @@ Recent decisions affecting current work:
 - [Phase 04]: Plan 04-07: anti-pattern grep gates fire on docstring prose too — when locking out names like PersistRunHooks/MyAgent/sessions.create, write higher-level prose ('the Phase-5 observability hook class', 'an Agent subclass for custom behavior') instead of literal forbidden tokens. Same bug class plan 04-06 hit; preempt on future plans.
 - [Phase 04]: Plan 04-07: CHAT-01 spans plans 04-07 (server-side AgentKitServer subclass) and 04-08 (endpoint-side POST /api/chatkit route). Plan 04-07 does NOT mark CHAT-01 complete in REQUIREMENTS.md — plan 04-08 owns that flip once the endpoint mount lands.
 - [Phase 04]: Plan 04-07: Phase 5 swap point preserved as exactly two lines inside respond() — codified by test_phase_5_swap_point_is_two_lines asserting Runner.run_streamed( count == 1 AND stream_agent_response( count == 1. Plan 05-XX must keep both at 1 after the swap.
+- [Phase 04]: Plan 04-08: Sibling-mount two-router pattern (NOT parent-with-children). Phase 3 admin used parent admin_router(prefix='/admin') wrapping sub-routers under /auth; Phase 4 uses TWO routers BOTH with prefix='/chatkit' mounted as siblings. Plan 04-09 will mount via two app.include_router(..., prefix='/api') calls — the only distinguishing axis is the cookie-dep boundary.
+- [Phase 04]: Plan 04-08: ChatKitServer.attachment_store is typed as Optional on the SDK base class but write_file/read_file are custom methods only on AttachmentStoreImpl — used `assert isinstance(server.attachment_store, AttachmentStoreImpl)` runtime narrow inside upload + download handlers. Cleaner than cast() because it's a real runtime check that fires loud if the contract breaks.
+- [Phase 04]: Plan 04-08: Test file POST URLs INLINED on a single line (not multi-line) to satisfy the plan's strict literal grep gate `await client.post("/api/chatkit/session"`. The plan-spec's example test code itself had multi-line formatting that would have failed the gate. Future plan-spec drafts should write test code with inline-URL formatting OR loosen literal greps to multi-line regex.
+- [Phase 04]: Plan 04-08: Wave-3 dep ordering: tests in test_chatkit_session.py FAIL with 404 until plan 04-09 mounts the routers on app.main.app via app.include_router. Captured in plan's verification block §5; plan 04-09's verification re-runs the test file. Same pattern as plans 04-05/04-06's plan_05_swap_point pre-commit gate that documents Wave-3 ordering at the test-file level.
+- [Phase 04]: Plan 04-08: CHAT-01 + CHAT-03 + CHAT-04 + CHAT-05 marked complete in REQUIREMENTS.md. CHAT-01 spans plans 04-07 (server-side AgentKitServer subclass) + 04-08 (endpoint-side POST /api/chatkit) — plan 04-07 explicitly deferred completion to this plan. CHAT-03 reconciled by D-19 LOCKED to mint a sliding-TTL cookie instead of an opaque short-lived token; CHAT-04 reconciled to be the sliding-cookie reissue inside get_user_session (no separate refresh endpoint). Wave 4 plan 04-11 will reconcile the descriptive text in REQUIREMENTS.md.
 
 ### Pending Todos
 
@@ -157,7 +163,7 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-05-03T20:48:53.774Z
-Stopped at: Phase 4 plan 07 (Wave 2 — AgentKitServer subclass + echo-stub respond() for CHAT-01 server-side) complete; Wave 2 of Phase 4 done
-Resume file: .planning/phases/04-chatkit-integration/04-07-SUMMARY.md
-Next action: execute Phase 4 Wave 2 sibling plans (04-06 AttachmentStoreImpl + 04-07 AgentKitServer — parallelizable; both depend on 04-05's PgChatKitStore being on disk) via /gsd-execute-phase
+Last session: 2026-05-03T21:02:47Z
+Stopped at: Phase 4 plan 08 (Wave 3 — ChatKit API two-router layer + 9 integration tests for POST /chatkit/session) complete; CHAT-01 + CHAT-03 + CHAT-04 + CHAT-05 marked complete in REQUIREMENTS.md
+Resume file: .planning/phases/04-chatkit-integration/04-08-SUMMARY.md
+Next action: execute Phase 4 Wave 3 sibling plans (04-09 main.py + lifespan + CORSMiddleware + 2 app.include_router calls; 04-10 docker-compose volume + .env.example [Phase 4] group) via /gsd-execute-phase. Plan 04-09's verification re-runs tests/test_chatkit_session.py — the 9 integration tests will PASS once the routers mount on app.main.app.
