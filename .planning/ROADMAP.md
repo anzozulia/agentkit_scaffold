@@ -89,8 +89,8 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] 03-05-PLAN.md — Auth utilities: argon2-cffi password hashing + PyJWT HS256 with algorithms=["HS256"] list defense (D-09)
 - [x] 03-06-PLAN.md — Admin auth router: public_router (/login) + protected_router (/logout, /me) with router-level Depends(get_current_admin) (D-10)
 - [x] 03-07-PLAN.md — Observability: structlog with 3 contextvars + 6 Prometheus collectors registered with zero values (Pitfall #18)
-- [ ] 03-08-PLAN.md — main.py: lifespan + engine + middleware + /health + /ready (SELECT 1) + /metrics; Makefile backend-up target (SC1 entry point)
-- [ ] 03-09-PLAN.md — Admin seed: upsert_admin with .lower() email normalisation (T-03-09-07 cross-plan invariant); Makefile seed-admin filled
+- [x] 03-08-PLAN.md — main.py: lifespan + engine + middleware + /health + /ready (SELECT 1) + /metrics; Makefile backend-up target (SC1 entry point)
+- [x] 03-09-PLAN.md — Admin seed: upsert_admin with .lower() email normalisation (T-03-09-07 cross-plan invariant); Makefile seed-admin filled
 - [ ] 03-10-PLAN.md — Test bucket (D-16): conftest + 8 tests (test_health extension, test_passwords, test_jwt, test_auth_login, test_auth_me, test_seed_admin, test_no_crm_import, test_migration_schema)
 **Guardrails (from PITFALLS.md)**:
   - Pitfall #8 (SQLAlchemy session lifecycle) — `async def` deps with `async with AsyncSession(...) as session: yield`; pool size tuned; no session passed to background tasks
