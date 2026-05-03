@@ -46,6 +46,12 @@ COPY --from=builder --chown=app:app /app/uv.lock /app/uv.lock
 # `alembic upgrade head` inside the running container. Mirrors CRM precedent.
 COPY --from=builder --chown=app:app /app/alembic.ini /app/alembic.ini
 COPY --from=builder --chown=app:app /app/alembic /app/alembic
+# Phase 4 D-05: pre-create the runtime_attachments mount-point with `app:app`
+# ownership so the named volume mounted at /app/runtime_attachments inherits
+# this ownership (Docker copies the underlying dir's ownership to the new
+# volume on first creation). Mirrors Phase 2 services/crm/Dockerfile's
+# `mkdir -p /app/runtime_images && chown app:app /app/runtime_images` precedent.
+RUN mkdir -p /app/runtime_attachments && chown app:app /app/runtime_attachments
 USER app
 EXPOSE 8000
 # D-19 (Phase 3): probe /ready once Postgres is wired. INTENTIONALLY diverges from
