@@ -45,7 +45,12 @@ class ChatKitAttachment(Base):
         nullable=False, default=SINGLE_TENANT_ORG_ID, index=True,
     )
     conversation_id: Mapped[uuid.UUID] = mapped_column(
-        ForeignKey("conversations.id"), nullable=False, index=True,
+        # WR-05: ondelete='CASCADE' so deleting a Conversation row cascades to
+        # its chatkit_attachments rows (otherwise the constraint blocks the
+        # delete). Combined with CR-04 (delete_thread also wipes attachments
+        # rows + on-disk bytes), the cleanup story is now end-to-end.
+        ForeignKey("conversations.id", ondelete="CASCADE"),
+        nullable=False, index=True,
     )
     filename: Mapped[str] = mapped_column(String(512), nullable=False)
     sniffed_mime: Mapped[str] = mapped_column(String(64), nullable=False)
