@@ -138,6 +138,24 @@ def set_user_session_cookie(response: Response, token: str) -> None:
     ``/api/admin/*`` (Pitfall: cookie path bleed). The Set-Cookie path is exact-match
     by browsers — only requests whose URL starts with ``/api/chatkit`` will send this
     cookie.
+
+    WR-01 — security register / Phase 7 deferral:
+
+    - ``SameSite=Lax`` is intentional for Phase 4. ``Strict`` was rejected in this
+      phase on the grounds that it might break the pre-chat → chat redirect, but
+      that redirect is a same-origin GET so ``Strict`` *should* work. The
+      definitive choice is deferred to Phase 7 wiring (when the FE actually
+      exercises the redirect flow). Phase 7 MUST re-evaluate ``Strict`` here and
+      flip the value once the redirect is verified to survive it.
+    - ``domain=`` is intentionally NOT pinned in v1 — host-only cookie semantics
+      (default) keep the dev surface predictable on localhost. Phase 7 / 8 forks
+      that deploy on a parent domain (``api.example.com``) MUST decide whether
+      to set ``domain=example.com`` (cross-subdomain auth share) or keep
+      host-only. Sibling-host takeover risk on the parent domain is the open
+      question this defers.
+    - ``allow_credentials=True`` in CORS combined with ``SameSite=Lax`` makes a
+      narrow CSRF surface possible on the chat endpoints. The mitigation owner
+      is Phase 7 (CSRF token or Strict flip — pick one).
     """
     response.set_cookie(
         key=COOKIE_NAME,
