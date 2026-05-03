@@ -36,11 +36,12 @@ async def get_current_admin(
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED)
     try:
         payload = decode_token(creds.credentials)
-    except jwt.InvalidTokenError as e:  # noqa: F841 — caught for the 401, never re-raised
+        admin_uuid = uuid.UUID(payload.sub)
+    except (jwt.InvalidTokenError, ValueError):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED) from None
     admin = (
         await session.execute(
-            select(AdminUser).where(AdminUser.id == uuid.UUID(payload.sub)),
+            select(AdminUser).where(AdminUser.id == admin_uuid),
         )
     ).scalar_one_or_none()
     if admin is None:

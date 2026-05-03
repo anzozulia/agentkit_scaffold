@@ -34,7 +34,10 @@ class JwtPayload:
 
 
 def encode_token(admin_id: uuid.UUID, email: str) -> tuple[str, int]:
-    """Returns (jwt_string, exp_unix_seconds). Caller persists last_login_at separately (Plan 06)."""
+    """Returns (jwt_string, exp_unix_seconds).
+
+    Caller persists last_login_at separately (Plan 06).
+    """
     iat = int(time.time())
     exp = iat + settings.jwt_ttl_seconds
     payload = {"sub": str(admin_id), "email": email, "iat": iat, "exp": exp}
@@ -46,5 +49,10 @@ def decode_token(token: str) -> JwtPayload:
     """Raises jwt.InvalidTokenError (or subclasses: ExpiredSignatureError,
     InvalidSignatureError) on any failure. The dependency layer (Plan 06
     auth/dependencies.py) catches and returns 401."""
-    raw = jwt.decode(token, settings.jwt_secret.get_secret_value(), algorithms=["HS256"])
+    raw = jwt.decode(
+        token,
+        settings.jwt_secret.get_secret_value(),
+        algorithms=["HS256"],
+        options={"require": ["sub", "email", "iat", "exp"]},
+    )
     return JwtPayload(sub=raw["sub"], email=raw["email"], iat=raw["iat"], exp=raw["exp"])
