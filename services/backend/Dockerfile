@@ -12,6 +12,11 @@ COPY pyproject.toml uv.lock ./
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --no-dev
 COPY app ./app
+# Alembic config + migrations needed by `make migrate-backend` (Plan 04)
+# which runs `docker compose exec -T backend uv run alembic upgrade head`
+# inside the running container. Mirrors services/crm/Dockerfile precedent.
+COPY alembic.ini ./alembic.ini
+COPY alembic ./alembic
 
 FROM python:3.13-slim-bookworm AS runtime
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -37,6 +42,10 @@ COPY --from=builder --chown=app:app /app/app /app/app
 # nothing reads them unless `uv sync` is invoked.
 COPY --from=builder --chown=app:app /app/pyproject.toml /app/pyproject.toml
 COPY --from=builder --chown=app:app /app/uv.lock /app/uv.lock
+# Alembic config + migrations: needed by `make migrate-backend` which execs
+# `alembic upgrade head` inside the running container. Mirrors CRM precedent.
+COPY --from=builder --chown=app:app /app/alembic.ini /app/alembic.ini
+COPY --from=builder --chown=app:app /app/alembic /app/alembic
 USER app
 EXPOSE 8000
 # D-19 (Phase 3): probe /ready once Postgres is wired. INTENTIONALLY diverges from
