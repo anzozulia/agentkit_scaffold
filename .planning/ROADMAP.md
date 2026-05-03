@@ -81,7 +81,7 @@ Decimal phases appear between their surrounding integers in numeric order.
   3. On first startup the backend seeds a single admin user from env-provided credentials (idempotent — re-runs do not create duplicates); the password is hashed with argon2 and verified on login
   4. `POST /api/admin/auth/login` with valid credentials returns a JWT; every `/api/admin/*` route returns 401 without a valid `Authorization: Bearer ...` header
   5. The backend refuses to start when `ENVIRONMENT=production` and any dev secret (JWT secret, admin password) still equals its dev default
-**Plans:** 10 plans
+**Plans:** 11 plans
 - [x] 03-01-PLAN.md — Phase 3 prerequisites: pyproject.toml deps + .env.example activations + init.sql agentkit_test + Dockerfile HEALTHCHECK /ready + CMD --workers 1 (BEND-07)
 - [x] 03-02-PLAN.md — Settings module + prod-secret validator (D-04..D-07) + 7-case unit test using direct Settings(_env_file=None, ...) instantiation
 - [x] 03-03-PLAN.md — Persistence layer: 7 SQLAlchemy 2.0 models with org_id (ADR 0001), Base, db.py session deps (D-14)
@@ -92,6 +92,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] 03-08-PLAN.md — main.py: lifespan + engine + middleware + /health + /ready (SELECT 1) + /metrics; Makefile backend-up target (SC1 entry point)
 - [x] 03-09-PLAN.md — Admin seed: upsert_admin with .lower() email normalisation (T-03-09-07 cross-plan invariant); Makefile seed-admin filled
 - [x] 03-10-PLAN.md — Test bucket (D-16): conftest + 8 tests (test_health extension, test_passwords, test_jwt, test_auth_login, test_auth_me, test_seed_admin, test_no_crm_import, test_migration_schema)
+- [ ] 03-11-PLAN.md — Gap closure (CR-01 + CR-02): jwt.py options={"require": [...]} + dependencies.py (jwt.InvalidTokenError, ValueError) catch + uuid.UUID hoist + 2 regression tests; restores SC4 / unblocks AUTH-04
 **Guardrails (from PITFALLS.md)**:
   - Pitfall #8 (SQLAlchemy session lifecycle) — `async def` deps with `async with AsyncSession(...) as session: yield`; pool size tuned; no session passed to background tasks
   - Pitfall #9 (Alembic gotchas) — explicit model imports in `env.py`, `NullPool`, `%` escaping, asserts `len(target_metadata.tables) > 0` in CI
