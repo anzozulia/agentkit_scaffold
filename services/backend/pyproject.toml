@@ -67,8 +67,9 @@ files = ["app"]
 # Phase 3 (BEND-* / AUTH-*) — libs without bundled stubs.
 # Add new entries here in the same shape as more libs land in later phases.
 # fastapi.testclient, pytest, httpx already ship stubs and need no override.
+# Phase 4 (CHAT-*): filetype.py 1.2.0 ships no py.typed marker.
 [[tool.mypy.overrides]]
-module = ["asyncpg.*", "alembic.*", "prometheus_fastapi_instrumentator.*"]
+module = ["asyncpg.*", "alembic.*", "prometheus_fastapi_instrumentator.*", "filetype.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]
