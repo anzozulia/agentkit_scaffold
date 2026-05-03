@@ -3,15 +3,15 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: executing
-stopped_at: Phase 4 plan 03 (Wave 1 — user-session cookie helper for CHAT-04) complete
-last_updated: "2026-05-03T19:56:59.357Z"
+stopped_at: Phase 4 plan 04 (Wave 1 — chatkit_attachments table + migration for D-06) complete
+last_updated: "2026-05-03T20:05:34.147Z"
 last_activity: 2026-05-03
 progress:
   total_phases: 8
   completed_phases: 3
   total_plans: 44
-  completed_plans: 36
-  percent: 82
+  completed_plans: 37
+  percent: 84
 ---
 
 # Project State
@@ -26,11 +26,11 @@ See: .planning/PROJECT.md (updated 2026-05-02)
 ## Current Position
 
 Phase: 04 (chatkit-integration) — EXECUTING
-Plan: 4 of 11 (Wave 1 — 04-02, 04-03, 04-04 ready to execute in parallel after 04-01)
+Plan: 5 of 11 (Wave 1 — 04-02, 04-03, 04-04 ready to execute in parallel after 04-01)
 Status: Ready to execute
 Last activity: 2026-05-03
 
-Progress: [████████░░] 82%
+Progress: [████████░░] 84%
 
 ## Performance Metrics
 
@@ -58,6 +58,7 @@ Progress: [████████░░] 82%
 *Updated after each plan completion. Plan 11 verification run on 2026-05-02 (16/16 acceptance criteria green; see 01-VERIFICATION.md). Plan 04-01 SUMMARY: .planning/phases/04-chatkit-integration/04-01-SUMMARY.md (43 tests pass + 6 skipped post-plan).*
 | Phase 04 P02 | 6min | - tasks | - files |
 | Phase 04 P03 | 5min | 2 tasks | 2 files |
+| Phase 04 P04 | 4min | 2 tasks | 5 files |
 
 ## Accumulated Context
 
@@ -103,6 +104,9 @@ Recent decisions affecting current work:
 - [Phase 04]: Phase 4 Plan 03: Used UserSessionDep type alias in test fixtures (matches Phase 3 AdminDep pattern); sidesteps Ruff B008 cleanly without # noqa comments.
 - [Phase 04]: Phase 4 Plan 03: Sliding-TTL test asserts Set-Cookie presence on success, not strict exp monotonicity — same-wall-second encode calls produce identical exp; Max-Age in browser is what gives sliding-TTL teeth.
 - [Phase 04]: Phase 4 Plan 03: Ad-hoc test-router fixture pattern established (yield/finally with app.router.routes filter); reusable for any plan that dep-tests a router-level dep before its real consumers exist.
+- [Phase 04]: Plan 04-04: Updated test_migration_schema.py table-count assertion (7 to 8) in lockstep with chatkit_attachments. Mirrors plan 04-02's test_settings.py cross-suite-lockstep pattern.
+- [Phase 04]: Plan 04-04: docker-compose.override.yml does NOT bind-mount alembic/versions/; autogen-produced migrations live only inside the backend container. Used 'docker compose cp backend:/app/alembic/versions/<file> services/backend/alembic/versions/' to copy out. Phase 8 docker-hardening should add ./services/backend/alembic:/app/alembic to the override.
+- [Phase 04]: Plan 04-04: Auto-generated alembic migration left untouched despite Ruff E501/I001 noise (per plan instruction). Phase 3's initial migration has the same noise; Phase 8 should add 'extend-exclude = ["alembic/versions"]' to ruff config.
 
 ### Pending Todos
 
@@ -139,7 +143,7 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-05-03T19:56:59.351Z
-Stopped at: Phase 4 plan 03 (Wave 1 — user-session cookie helper for CHAT-04) complete
-Resume file: .planning/phases/04-chatkit-integration/04-03-SUMMARY.md
+Last session: 2026-05-03T20:05:34.141Z
+Stopped at: Phase 4 plan 04 (Wave 1 — chatkit_attachments table + migration for D-06) complete
+Resume file: .planning/phases/04-chatkit-integration/04-04-SUMMARY.md
 Next action: execute Phase 4 Wave 1 plans (04-02, 04-03, 04-04 — parallelizable after 04-01) via /gsd-execute-phase

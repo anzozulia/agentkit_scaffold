@@ -117,7 +117,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 *Wave 1 (foundations — parallel after 04-01):*
 - [x] 04-02-PLAN.md — Settings extension: 5 new fields + 2 _DEV_DEFAULTS entries (chatkit_domain_key, user_session_secret) + 2 new prod-gate test cases (CHAT-06)
 - [x] 04-03-PLAN.md — User-session auth: app/auth/user_session.py mirroring Phase 3 D-09 + 03-11 defense-in-depth (HS256 list defense + required-claims + (jwt.InvalidTokenError, ValueError) catch); Path=/api/chatkit; sliding-TTL reissue (CHAT-04)
-- [ ] 04-04-PLAN.md — chatkit_attachments model + Alembic migration (D-06 schema; FK to conversations.id; ADR 0001 org_id) (CHAT-05)
+- [x] 04-04-PLAN.md — chatkit_attachments model + Alembic migration (D-06 schema; FK to conversations.id; ADR 0001 org_id) (CHAT-05)
 
 *Wave 2 (ChatKit subclasses — parallel after Wave 1):*
 - [ ] 04-05-PLAN.md — PgChatKitStore: 13 abstract Store methods + generate_thread_id override (single ID, two views per ARCHITECTURE §3.5); the ONLY thread-state write path (CHAT-02 / SC1 / SC5)
