@@ -64,4 +64,15 @@ HEALTHCHECK --interval=10s --timeout=3s --start-period=15s --retries=3 \
 # from subscribers across processes and silently drop admin WS events.
 # Documented swap path: replace ConversationBus with Redis pub/sub through
 # the same interface to scale workers (FORK_CHECKLIST §"scaling beyond v1").
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1"]
+#
+# WR-03: --proxy-headers + --forwarded-allow-ips=* lets uvicorn trust
+# X-Forwarded-Proto / X-Forwarded-Host / X-Forwarded-For when behind a
+# reverse proxy (nginx in Phase 7/8 demo + prod forks). Without these,
+# Starlette's request.url_for() (used by AttachmentStoreImpl.create_attachment
+# to mint per-attachment upload URLs) returns the inner http://backend:8000
+# scheme/host instead of the public https://example.com — and the FE then
+# cannot reach the upload URL. Trusting all source IPs is acceptable for v1
+# because the container only exposes :8000 to the docker network behind nginx;
+# commercial forks that expose the container directly to the internet should
+# narrow this to the proxy's IP range.
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1", "--proxy-headers", "--forwarded-allow-ips=*"]
