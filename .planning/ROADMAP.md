@@ -92,7 +92,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] 03-08-PLAN.md — main.py: lifespan + engine + middleware + /health + /ready (SELECT 1) + /metrics; Makefile backend-up target (SC1 entry point)
 - [x] 03-09-PLAN.md — Admin seed: upsert_admin with .lower() email normalisation (T-03-09-07 cross-plan invariant); Makefile seed-admin filled
 - [x] 03-10-PLAN.md — Test bucket (D-16): conftest + 8 tests (test_health extension, test_passwords, test_jwt, test_auth_login, test_auth_me, test_seed_admin, test_no_crm_import, test_migration_schema)
-- [ ] 03-11-PLAN.md — Gap closure (CR-01 + CR-02): jwt.py options={"require": [...]} + dependencies.py (jwt.InvalidTokenError, ValueError) catch + uuid.UUID hoist + 2 regression tests; restores SC4 / unblocks AUTH-04
+- [x] 03-11-PLAN.md — Gap closure (CR-01 + CR-02): jwt.py options={"require": [...]} + dependencies.py (jwt.InvalidTokenError, ValueError) catch + uuid.UUID hoist + 2 regression tests; restores SC4 / unblocks AUTH-04
 **Guardrails (from PITFALLS.md)**:
   - Pitfall #8 (SQLAlchemy session lifecycle) — `async def` deps with `async with AsyncSession(...) as session: yield`; pool size tuned; no session passed to background tasks
   - Pitfall #9 (Alembic gotchas) — explicit model imports in `env.py`, `NullPool`, `%` escaping, asserts `len(target_metadata.tables) > 0` in CI
