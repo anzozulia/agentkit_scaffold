@@ -15,8 +15,8 @@ The dependency graph is linear at the spine with one parallel arm (Phase 7 front
 Decimal phases appear between their surrounding integers in numeric order.
 
 - [x] **Phase 1: Foundation & Build Harness** - Monorepo layout, Make/Compose/.env hygiene, lint, fork posture, `org_id` convention (completed 2026-05-02)
-- [ ] **Phase 2: Dummy CRM Service + Seed** - Isolated FastAPI CRM with own DB schema, catalog/orders/returns endpoints, deterministic seed
-- [ ] **Phase 3: Backend Foundations + Admin Auth** - FastAPI app factory, persistence models with `org_id`, structlog, JWT-protected admin auth seeded from env
+- [x] **Phase 2: Dummy CRM Service + Seed** - Isolated FastAPI CRM with own DB schema, catalog/orders/returns endpoints, deterministic seed (completed 2026-05-02)
+- [x] **Phase 3: Backend Foundations + Admin Auth** - FastAPI app factory, persistence models with `org_id`, structlog, JWT-protected admin auth seeded from env (completed 2026-05-03)
 - [ ] **Phase 4: ChatKit Integration** - `PgChatKitStore` as the single thread-persistence seam, ChatKit endpoints, attachment validation
 - [ ] **Phase 5: Multi-Agent AI Core + Persist Observability** - Triage + 3 subagents with native handoffs, dynamic models, `PersistRunHooks` writing turns/tool calls + emitting metrics + publishing to bus
 - [ ] **Phase 6: Admin REST + WebSocket Live Stream** - Admin REST surface (conversations, agents, stats) and the single sanctioned WS for live-conversation streaming
@@ -238,9 +238,9 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 1. Foundation & Build Harness | 11/11 | Complete   | 2026-05-02 |
-| 2. Dummy CRM Service + Seed | 0/TBD | Not started | - |
-| 3. Backend Foundations + Admin Auth | 0/TBD | Not started | - |
-| 4. ChatKit Integration | 0/TBD | Not started | - |
+| 2. Dummy CRM Service + Seed | 11/11 | Complete   | 2026-05-02 |
+| 3. Backend Foundations + Admin Auth | 11/11 | Complete   | 2026-05-03 |
+| 4. ChatKit Integration | 0/11 | Planned (ready to execute) | - |
 | 5. Multi-Agent AI Core + Persist Observability | 0/TBD | Not started | - |
 | 6. Admin REST + WebSocket Live Stream | 0/TBD | Not started | - |
 | 7. Frontends — User Chat + Admin Panel | 0/TBD | Not started | - |

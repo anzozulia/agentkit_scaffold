@@ -4,8 +4,8 @@ milestone: v1.0
 milestone_name: milestone
 status: executing
 stopped_at: Phase 4 context gathered
-last_updated: "2026-05-03T15:30:32.211Z"
-last_activity: 2026-05-03 -- Phase 04 planning complete
+last_updated: "2026-05-03T19:28:22.369Z"
+last_activity: 2026-05-03 -- Phase 04 execution started
 progress:
   total_phases: 8
   completed_phases: 3
@@ -21,14 +21,14 @@ progress:
 See: .planning/PROJECT.md (updated 2026-05-02)
 
 **Core value:** Show clients a working, polished AI customer-support solution that proves we can ship real agentic systems — and give our own team a clean foundation to fork from when starting commercial projects.
-**Current focus:** Phase 03 — backend-foundations-admin-auth
+**Current focus:** Phase 04 — chatkit-integration
 
 ## Current Position
 
-Phase: 4
-Plan: Not started
-Status: Ready to execute
-Last activity: 2026-05-03 -- Phase 04 planning complete
+Phase: 04 (chatkit-integration) — EXECUTING
+Plan: 1 of 11
+Status: Executing Phase 04
+Last activity: 2026-05-03 -- Phase 04 execution started
 
 Progress: [██████████] 100%
 
@@ -105,6 +105,17 @@ None yet.
 - Phase 4 research flag: ChatKit token-refresh mechanics + attachment storage convention need verification against current SDK at start of phase
 - Phase 5 research flag: Agents SDK 0.15 hook semantics for cancellation, errors mid-tool, handoff token attribution need cookbook-level investigation
 - Phase 7 research flag: WS reconnection UX, snapshot-replay merge protocol, sequence-number resync deserves a focused planning pass for the admin Conversation Detail live mode
+
+## Outstanding Gates (Phases 1-3)
+
+Reconciliation pass on 2026-05-03 confirmed all VERIFICATION reports for phases 1, 2, and 3 are accepted/verified. Two gates from `.planning/config.json` were not exercised before phase 4 planning began — captured here so they don't get lost:
+
+| Gate | Phases | Owner action | Why not blocking now |
+|------|--------|--------------|----------------------|
+| `/gsd-secure-phase {N}` (config: `security_enforcement: true`) | 1, 2, 3 | Run before milestone v1.0 close, or before any prod-shaped deployment | Phase 4+ depends on the spine being functional; security review can be retroactive on these foundational phases |
+| Phase 1 `01-HUMAN-UAT.md` (status: `partial`, 3 manual items pending: README quick-start, doc coherence, editor on-save lint) | 1 | Run `/gsd-verify-work 1` to flip the 3 items to pass (or log issues) | User explicitly approved Phase 1 at plan 01-11's checkpoint; items are documentation/editor polish, not code correctness |
+
+These do **not** block Phase 4 execution but **do** block milestone v1.0 acceptance.
 
 ## Deferred Items
 
