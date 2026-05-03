@@ -120,7 +120,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] 04-04-PLAN.md — chatkit_attachments model + Alembic migration (D-06 schema; FK to conversations.id; ADR 0001 org_id) (CHAT-05)
 
 *Wave 2 (ChatKit subclasses — parallel after Wave 1):*
-- [ ] 04-05-PLAN.md — PgChatKitStore: 13 abstract Store methods + generate_thread_id override (single ID, two views per ARCHITECTURE §3.5); the ONLY thread-state write path (CHAT-02 / SC1 / SC5)
+- [x] 04-05-PLAN.md — PgChatKitStore: 13 abstract Store methods + generate_thread_id override (single ID, two views per ARCHITECTURE §3.5); the ONLY thread-state write path (CHAT-02 / SC1 / SC5) *(completed 2026-05-03; SUMMARY: 04-05-SUMMARY.md)*
 - [ ] 04-06-PLAN.md — AttachmentStoreImpl: filetype.py 4-reject pipeline (413 oversize / 415 allowlist / 415 mime-mismatch / accept) + D-17 per-conversation auth check (CHAT-05 / SC3)
 - [ ] 04-07-PLAN.md — AgentKitServer subclass + echo-stub respond() running through chatkit.agents.stream_agent_response (Phase 5 swap is one-line) (CHAT-01)
 

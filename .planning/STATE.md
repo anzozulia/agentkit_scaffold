@@ -3,15 +3,15 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: executing
-stopped_at: Phase 4 plan 04 (Wave 1 — chatkit_attachments table + migration for D-06) complete
-last_updated: "2026-05-03T20:05:34.147Z"
+stopped_at: Phase 4 plan 05 (Wave 2 — AgentKitContext dataclass + PgChatKitStore for CHAT-02) complete
+last_updated: "2026-05-03T20:16:22Z"
 last_activity: 2026-05-03
 progress:
   total_phases: 8
   completed_phases: 3
   total_plans: 44
-  completed_plans: 37
-  percent: 84
+  completed_plans: 38
+  percent: 86
 ---
 
 # Project State
@@ -26,11 +26,11 @@ See: .planning/PROJECT.md (updated 2026-05-02)
 ## Current Position
 
 Phase: 04 (chatkit-integration) — EXECUTING
-Plan: 5 of 11 (Wave 1 — 04-02, 04-03, 04-04 ready to execute in parallel after 04-01)
+Plan: 6 of 11 (Wave 2 — 04-05 complete; 04-06 + 04-07 next, parallelizable)
 Status: Ready to execute
 Last activity: 2026-05-03
 
-Progress: [████████░░] 84%
+Progress: [████████▌░] 86%
 
 ## Performance Metrics
 
@@ -59,6 +59,7 @@ Progress: [████████░░] 84%
 | Phase 04 P02 | 6min | - tasks | - files |
 | Phase 04 P03 | 5min | 2 tasks | 2 files |
 | Phase 04 P04 | 4min | 2 tasks | 5 files |
+| Phase 04 P05 | 8min | 2 tasks | 4 files |
 
 ## Accumulated Context
 
@@ -107,6 +108,9 @@ Recent decisions affecting current work:
 - [Phase 04]: Plan 04-04: Updated test_migration_schema.py table-count assertion (7 to 8) in lockstep with chatkit_attachments. Mirrors plan 04-02's test_settings.py cross-suite-lockstep pattern.
 - [Phase 04]: Plan 04-04: docker-compose.override.yml does NOT bind-mount alembic/versions/; autogen-produced migrations live only inside the backend container. Used 'docker compose cp backend:/app/alembic/versions/<file> services/backend/alembic/versions/' to copy out. Phase 8 docker-hardening should add ./services/backend/alembic:/app/alembic to the override.
 - [Phase 04]: Plan 04-04: Auto-generated alembic migration left untouched despite Ruff E501/I001 noise (per plan instruction). Phase 3's initial migration has the same noise; Phase 8 should add 'extend-exclude = ["alembic/versions"]' to ruff config.
+- [Phase 04]: Plan 04-05: Used pydantic.TypeAdapter cached at import time for ThreadItem/Attachment discriminated-union deserialization. ChatKit's chatkit.types exposes ThreadItem and Attachment as typing.Annotated[Union[...], Discriminator] tag-unions, NOT as concrete BaseModel classes — so .model_validate() doesn't exist on the union itself. TypeAdapter is the standard pydantic v2 idiom for this; cached at module level so each store call pays only the validate-Python cost.
+- [Phase 04]: Plan 04-05: Test conftest.py extended in lockstep — added chatkit_attachment to the imports tuple so Base.metadata.create_all picks it up, AND added chatkit_attachments to the TRUNCATE list (FK-reverse before conversations). Same lockstep pattern plan 04-04 used for test_migration_schema.py — when adding a new model, the same plan that uses the model in tests must also update conftest.
+- [Phase 04]: Plan 04-05: load_attachment reconstructs as FileAttachment (the discriminated-union default with id/name/mime_type slots). Plan 04-06 may upgrade to branch on sniffed_mime ("image/*" → ImageAttachment with preview_url). FileAttachment is the safe Phase-4 default since the demo serves attachments via download URL not inline preview.
 
 ### Pending Todos
 
@@ -143,7 +147,7 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-05-03T20:05:34.141Z
-Stopped at: Phase 4 plan 04 (Wave 1 — chatkit_attachments table + migration for D-06) complete
-Resume file: .planning/phases/04-chatkit-integration/04-04-SUMMARY.md
-Next action: execute Phase 4 Wave 1 plans (04-02, 04-03, 04-04 — parallelizable after 04-01) via /gsd-execute-phase
+Last session: 2026-05-03T20:16:22Z
+Stopped at: Phase 4 plan 05 (Wave 2 — AgentKitContext dataclass + PgChatKitStore for CHAT-02) complete
+Resume file: .planning/phases/04-chatkit-integration/04-05-SUMMARY.md
+Next action: execute Phase 4 Wave 2 sibling plans (04-06 AttachmentStoreImpl + 04-07 AgentKitServer — parallelizable; both depend on 04-05's PgChatKitStore being on disk) via /gsd-execute-phase
