@@ -44,7 +44,9 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 import uuid
+from collections import OrderedDict
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -100,12 +102,53 @@ class AttachmentStoreImpl(AttachmentStore[AgentKitContext]):
     Stateless w.r.t. the database (session arrives via ``context.db_session``);
     the in-memory ``_pending_claims`` dict is per-process state for the
     create -> write handshake (see module docstring).
+
+    WR-04 — ``_pending_claims`` is TTL- + capacity-bounded:
+
+    - ``_PENDING_TTL_S`` (300s): entries older than this are evicted on every
+      ``create_attachment`` call. Closes the abandoned-upload leak (client
+      mints a claim then never follows up with ``write_file`` — without the
+      TTL the entry would live for the lifetime of the process).
+    - ``_MAX_PENDING`` (1000): if the dict grows beyond this even after TTL
+      sweep (e.g. an attacker faster than the TTL), the oldest entry is
+      evicted in FIFO order. ``OrderedDict`` lets us pop the oldest in O(1).
+    - Cleanup runs in ``_gc_pending`` once per insert. Cost is O(N) over the
+      pending dict, which is bounded by ``_MAX_PENDING`` — i.e. O(1) amortised.
     """
+
+    # WR-04 bounds — 5min TTL is comfortably longer than the typical
+    # create→write window (TTFB on a 25MB upload over a 1Mbps link is ~3.5min;
+    # add headroom for intermittent stalls). 1000 entries × ~150 bytes =
+    # ~150KB worst case, well under any sensible per-process budget.
+    _PENDING_TTL_S = 300
+    _MAX_PENDING = 1000
 
     def __init__(self) -> None:
         # Pending claims keyed by attachment_id. Populated by create_attachment,
-        # consumed (and cleared) by write_file or delete_attachment.
-        self._pending_claims: dict[str, _PendingClaim] = {}
+        # consumed (and cleared) by write_file or delete_attachment. Each
+        # value is (timestamp, claim) so the GC can evict by age. OrderedDict
+        # preserves insert order so popitem(last=False) drops the oldest.
+        self._pending_claims: OrderedDict[str, tuple[float, _PendingClaim]] = OrderedDict()
+
+    def _gc_pending(self) -> None:
+        """Evict expired + over-capacity pending claims. Runs on every insert.
+
+        Order matters: TTL eviction first (frees space for the new entry),
+        then FIFO eviction if still above the cap. ``time.monotonic()``
+        protects against wall-clock skew (NTP adjustments would otherwise
+        confuse the TTL math).
+        """
+        now = time.monotonic()
+        # TTL sweep — collect first, mutate second so we don't iterate-and-mutate.
+        expired = [
+            k for k, (ts, _) in self._pending_claims.items()
+            if now - ts > self._PENDING_TTL_S
+        ]
+        for k in expired:
+            self._pending_claims.pop(k, None)
+        # Capacity sweep — popitem(last=False) drops oldest insert order.
+        while len(self._pending_claims) >= self._MAX_PENDING:
+            self._pending_claims.popitem(last=False)
 
     # ------------------------------------------------------------------
     # ABC method 1/3: generate_attachment_id
@@ -159,11 +202,19 @@ class AttachmentStoreImpl(AttachmentStore[AgentKitContext]):
             ),
         )
 
+        # WR-04: GC stale + overflow before insert so abandoned uploads can
+        # never accumulate beyond _MAX_PENDING.
+        self._gc_pending()
+
         # Stash the pending claim for write_file's cross-check (Reject 4).
-        self._pending_claims[attachment_id] = _PendingClaim(
-            name=input.name,
-            mime_type=input.mime_type,
-            size=input.size,
+        # WR-04: stored as (timestamp, claim) for the TTL sweep above.
+        self._pending_claims[attachment_id] = (
+            time.monotonic(),
+            _PendingClaim(
+                name=input.name,
+                mime_type=input.mime_type,
+                size=input.size,
+            ),
         )
 
         attachment = FileAttachment(
@@ -272,8 +323,10 @@ class AttachmentStoreImpl(AttachmentStore[AgentKitContext]):
 
         # Reject 4: claim-vs-sniff mismatch (Pitfall #10)
         # Pop the pending claim — whether validation passes or fails below,
-        # this entry is consumed exactly once.
-        pending = self._pending_claims.pop(attachment_id, None)
+        # this entry is consumed exactly once. WR-04: tuple unpack drops the
+        # stored timestamp; only the _PendingClaim is needed downstream.
+        pending_entry = self._pending_claims.pop(attachment_id, None)
+        pending = pending_entry[1] if pending_entry is not None else None
         if pending is not None and pending.mime_type != guess.mime:
             raise HTTPException(
                 status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,

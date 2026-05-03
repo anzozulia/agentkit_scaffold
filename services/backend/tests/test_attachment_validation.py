@@ -236,11 +236,18 @@ async def test_claim_vs_sniff_mismatch_rejected_415(
     the FastAPI url_for -> route plumbing (plan 04-08).
     """
     # Stash a CLAIM of image/jpeg under att_id "att_mismatch_test".
+    # WR-04: _pending_claims now stores (timestamp, _PendingClaim) tuples so
+    # the TTL-based GC can evict stale entries; mirror that shape here.
+    import time
+
     from app.chatkit.attachments import _PendingClaim
-    attachment_store._pending_claims["att_mismatch_test"] = _PendingClaim(
-        name="lying_filename.jpg",
-        mime_type="image/jpeg",
-        size=67,
+    attachment_store._pending_claims["att_mismatch_test"] = (
+        time.monotonic(),
+        _PendingClaim(
+            name="lying_filename.jpg",
+            mime_type="image/jpeg",
+            size=67,
+        ),
     )
     ctx = AgentKitContext(
         request=_make_request(),
