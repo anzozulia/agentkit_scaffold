@@ -6,6 +6,17 @@ requires-python = ">=3.13,<3.14"
 dependencies = [
   "fastapi>=0.136,<0.137",
   "uvicorn[standard]>=0.46,<0.47",
+  # Phase 3 (BEND-* / AUTH-*) — DB layer, auth, observability per D-17.
+  "sqlalchemy[asyncio]>=2.0.49,<2.1",   # async ORM; [asyncio] extra brings greenlet
+  "asyncpg>=0.31,<0.32",                # Postgres async driver (URL shape: postgresql+asyncpg://)
+  "alembic>=1.18,<2",                   # DB migrations (Pitfall #9 mitigations live in alembic/env.py)
+  "pydantic-settings>=2.10",            # .env config reading via BaseSettings
+  "argon2-cffi>=23",                    # NOT passlib (CLAUDE.md / STACK.md "What NOT to Use")
+  "pyjwt>=2.10",                        # NOT python-jose (CLAUDE.md / STACK.md "What NOT to Use")
+  "structlog>=25",                      # Structured JSON logging with contextvar request scoping
+  "prometheus-client>=0.21",            # Custom collectors (DB pool gauge, AI turn/tool histograms)
+  "prometheus-fastapi-instrumentator>=7", # Stock HTTP metrics (request count, duration, in-progress)
+  "email-validator>=2.0,<3",            # required by pydantic.EmailStr in admin schemas
 ]
 
 [project.optional-dependencies]
@@ -47,12 +58,12 @@ files = ["app"]
 # is functional. As Phase 3+ adds modules, dependencies that ship without
 # bundled stubs land in the override block below — see template.
 
-# Pre-staged forward-looking override block (empty in Phase 1).
-# Phase 3+ adds entries here for libs without bundled stubs, e.g.:
-#   [[tool.mypy.overrides]]
-#   module = ["some_third_party_lib.*"]
-#   ignore_missing_imports = true
+# Phase 3 (BEND-* / AUTH-*) — libs without bundled stubs.
+# Add new entries here in the same shape as more libs land in later phases.
 # fastapi.testclient, pytest, httpx already ship stubs and need no override.
+[[tool.mypy.overrides]]
+module = ["asyncpg.*", "alembic.*", "prometheus_fastapi_instrumentator.*"]
+ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
