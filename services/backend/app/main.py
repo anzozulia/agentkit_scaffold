@@ -1,37 +1,167 @@
+"""AgentKit Backend — Phase 3.
+
+Module-level FastAPI factory (D-13 — no create_app() factory function;
+TestClient(app) works directly). Lifespan-managed engine + sessionmaker +
+Prometheus collector registration + db-pool tick task.
+
+Routes:
+- /health (liveness; no DB probe — Phase 1 WR-09 / D-02 split)
+- /ready (readiness; SELECT 1 against the Postgres pool — D-19)
+- /metrics (Prometheus exposition; Plan 07 obs.metrics mounts it)
+- /api/admin/auth/login (public; Plan 06)
+- /api/admin/auth/{logout,me} (bearer-protected via router-level dep; Plan 06)
+
+BEND-07 single-worker note: in-process pubsub (Phase 5 ConversationBus,
+Phase 6 admin WS) depends on a single uvicorn worker. The Dockerfile CMD
+(Plan 01) pins --workers 1; documented swap path = ConversationBus interface
+for Redis pubsub. This module assumes single-worker semantics for app.state
+fan-out (engine, sessionmaker bound once at startup).
+
+Pitfall mitigations:
+- Pattern 7 (CRM main.py): atomic startup; engine.dispose() best-effort on shutdown (WR-08)
+- Pitfall #8 (session lifecycle): get_session is yielded inside `async with` (db.py)
+- Pitfall #18 (Grafana cold-start): all 6 obs collectors registered (Plan 07)
 """
-Phase 1 stub. The real app factory + lifespan + persistence + ChatKit + agents
-land in Phase 3 (BEND-01..BEND-08), Phase 4 (CHAT-*), Phase 5 (AI-*).
+from __future__ import annotations
 
-Do NOT add pydantic-settings, structlog, or /metrics here in Phase 1 — those
-are explicit deferrals (D-02 in CONTEXT.md). The only purpose of this file
-is to keep the Dockerfile HEALTHCHECK green.
+import asyncio
+import contextlib
+import logging
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from typing import Any
 
-WR-09 fix: stage `/health` (liveness — process up) and `/ready` (readiness —
-dependencies reachable) from day one. Phase 3+ will probe Postgres + Redis
-inside `/ready` so a degraded backend reports itself non-ready instead of
-silently returning 200 forever. The Dockerfile HEALTHCHECK still targets
-`/health` in Phase 1 because no dependencies exist yet; downstream phases
-should switch the HEALTHCHECK to `/ready` once the readiness probe has
-real signal.
-"""
+from fastapi import FastAPI, Request, Response, status
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker, create_async_engine
 
-from fastapi import FastAPI
+# Side-effect imports: the persistence models package has to be imported so
+# all 7 model modules register into Base.metadata at process start. This is
+# also done by alembic/env.py at migration time; doing it here too means
+# TestClient(app) sees the full metadata without needing alembic.
+#
+# Use the `... as _models` form (binds only `_models`, not `app`) so mypy
+# doesn't see a bare side-effect-import line that would bind `app` as a
+# module in the local namespace — which would then flag the subsequent
+# module-level FastAPI instance as Incompatible-types Module vs FastAPI.
+import app.persistence.models as _models  # noqa: F401
+from app.api.admin import admin_router
+from app.obs.logging import configure_structlog, make_correlation_id_middleware
+from app.obs.metrics import db_pool_in_use
+from app.obs.metrics import register as register_metrics
+from app.settings import settings
 
-app = FastAPI(title="AgentKit Backend (Phase 1 stub)")
+logger = logging.getLogger(__name__)
+
+
+async def _db_pool_tick(engine: AsyncEngine, interval_seconds: float = 5.0) -> None:
+    """Background task: tick db_pool_in_use to the pool's checked-out count.
+
+    Polls every `interval_seconds`. Runs for the lifetime of the app and is
+    cancelled on shutdown via the lifespan finally block.
+    """
+    while True:  # pragma: no cover — loop body exercised; loop condition not testable
+        try:
+            db_pool_in_use.set(engine.pool.checkedout())  # type: ignore[attr-defined]
+        except Exception:
+            logger.warning("db_pool_in_use update failed", exc_info=True)
+        await asyncio.sleep(interval_seconds)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    # ---- Startup ----
+    # 1. Structlog FIRST so subsequent startup logs are structured.
+    configure_structlog(settings)
+
+    # 2. Engine + sessionmaker; pool params match CRM precedent (D-14).
+    engine: AsyncEngine = create_async_engine(
+        str(settings.backend_database_url),
+        echo=False,
+        pool_pre_ping=True,
+        pool_size=10,
+        max_overflow=5,
+    )
+    app.state.engine = engine
+    app.state.sessionmaker = async_sessionmaker(engine, expire_on_commit=False)
+
+    # 3. Spawn the db_pool gauge tick task. (register_metrics is invoked at
+    #    module level below — Starlette forbids add_middleware() once the
+    #    app has started, and Instrumentator() calls app.add_middleware().)
+    db_pool_task = asyncio.create_task(_db_pool_tick(engine))
+
+    # ---- Run ----
+    try:
+        yield
+    finally:
+        # ---- Shutdown ----
+        # Cancel the db_pool tick task (allow up to 1s for clean cancel).
+        db_pool_task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await db_pool_task
+
+        # WR-08: best-effort dispose. If Postgres dies during shutdown (common
+        # during `make clean`), engine.dispose() can raise and FastAPI then
+        # prints a noisy traceback. The process is exiting anyway — log a
+        # warning and move on.
+        try:
+            await engine.dispose()
+        except Exception:
+            logger.warning("engine.dispose failed during shutdown", exc_info=True)
+
+
+# D-13 — module-level FastAPI app, no factory function.
+app = FastAPI(title="AgentKit Backend", lifespan=lifespan)
+
+
+# Mount /metrics + Instrumentator (Plan 07 register_metrics).
+# MUST run at module level (before any request is served) — Starlette raises
+# `RuntimeError: Cannot add middleware after an application has started` if
+# Instrumentator().instrument(app) (which calls app.add_middleware()) is
+# invoked from inside the lifespan startup. The custom collectors are module-
+# level globals registered at import time, so /metrics surfaces them whether
+# this is wired in lifespan or at module scope; moving the wiring out of
+# lifespan is the correctness fix. (Rule 1 deviation — see SUMMARY.md.)
+register_metrics(app)
+
+
+# Correlation-ID ASGI middleware (D-11). Sets request_id contextvar on each
+# request; structlog processor in app.obs.logging picks it up automatically.
+app.middleware("http")(make_correlation_id_middleware())
+
+
+# ---- Top-level routes (NOT under /api/admin) ----
 
 
 @app.get("/health")
-def health() -> dict[str, bool]:
-    """Liveness probe: returns 200 as long as the process is up."""
+async def health() -> dict[str, bool]:
+    """Liveness probe — process is up. NO DB probe (Pitfall: DB outage should
+    not cause Docker to flap the container).
+
+    Mirrors services/crm/app/routers/health.py /health contract.
+    """
     return {"ok": True}
 
 
 @app.get("/ready")
-def ready() -> dict[str, bool]:
-    """Readiness probe: Phase 3+ probes Postgres + Redis here.
+async def ready(request: Request, response: Response) -> dict[str, bool]:
+    """Readiness probe — Postgres reachable via the async pool (D-19).
 
-    Phase 1 has no dependencies, so the stub returns the same shape as
-    /health. Once a real probe lands, this should return {"ok": False}
-    with HTTP 503 when any dependency is unreachable.
+    Returns 503 if not. Plan 01's Dockerfile HEALTHCHECK probes /ready.
+    Mirrors services/crm/app/routers/health.py /ready contract.
     """
-    return {"ok": True}
+    sessionmaker: Any = request.app.state.sessionmaker
+    try:
+        async with sessionmaker() as session:
+            await session.execute(text("SELECT 1"))
+        return {"ok": True}
+    except Exception:
+        response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+        return {"ok": False}
+
+
+# ---- Routers ----
+
+# /api/admin/* (Plan 06). The admin_router applies router-level
+# Depends(get_current_admin) to everything except /auth/login.
+app.include_router(admin_router, prefix="/api")
