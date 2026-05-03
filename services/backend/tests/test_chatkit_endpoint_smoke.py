@@ -73,9 +73,11 @@ class _FakeRunStreamedResult:
     ``item.type == "message"`` branch) to fire the assistant ThreadItemDoneEvent.
     """
 
-    last_response_id: str | None = None
-
+    # IN-02: instance attribute (was class-level), so concurrent test
+    # instances don't share mutation state via the class. Today nothing
+    # mutates this; the fix is preventative.
     def __init__(self, assistant_text: str = "[Phase 4 echo] hi") -> None:
+        self.last_response_id: str | None = None
         self._assistant_text = assistant_text
 
     async def stream_events(self) -> AsyncIterator[Any]:
