@@ -39,7 +39,55 @@ findings:
   warning: 8
   info: 5
   total: 17
-status: issues_found
+status: resolved
+fixes_applied: 2026-05-03
+fixes_commits:
+  CR-01: 3527e2f
+  CR-02: c26a032
+  CR-03: 6cdcf6a, bfc38bd
+  CR-04: 3f0323a
+  WR-01: 7caff95
+  WR-02: 6665f5b
+  WR-03: ca25359
+  WR-04: 5b42085
+  WR-05: e7b86d9
+  WR-06: e043842
+  WR-07: 1cca17d
+  WR-08: ca934cf
+  IN-01: ced6d63
+  IN-02: dd99872
+  IN-03: 4a379e9
+  IN-04: 3133667
+  IN-05: d5c84c6
+post_fix_test_count: "127 passed, 1 skipped"
+---
+
+## Resolution Log (2026-05-03)
+
+All 17 findings resolved across 18 atomic fix commits (`3527e2f..bfc38bd`). Backend
+test suite: **127 passed, 1 skipped** (baseline 126; +1 from new CR-02 regression
+test `test_load_thread_rejects_cross_conversation_thread_id`).
+
+| ID | Fix | Commit |
+|----|-----|--------|
+| CR-01 | RFC 6266 `filename*=UTF-8''` Content-Disposition | `3527e2f` |
+| CR-02 | `_enforce_thread_owner` guard on 8 PgChatKitStore methods + regression test | `c26a032` |
+| CR-03 | `gpt-5.4-mini` → `gpt-4o-mini`; `openai>=2.33,<3` | `6cdcf6a` + `bfc38bd` |
+| CR-04 | `delete_thread` wipes `chatkit_attachments` rows + on-disk bytes | `3f0323a` |
+| WR-01 | Phase-7 deferral note in cookie helper docstring (SameSite=Lax kept) | `7caff95` |
+| WR-02 | `iat` preserved across sliding-TTL reissue | `6665f5b` |
+| WR-03 | Dockerfile CMD adds `--proxy-headers --forwarded-allow-ips=*` | `ca25359` |
+| WR-04 | `_pending_claims` TTL=300s, MAX=1000, FIFO eviction on insert | `5b42085` |
+| WR-05 | `chatkit_attachments.conversation_id` FK now `ON DELETE CASCADE` (model + new migration `6e31ce6ff11f`) | `e7b86d9` |
+| WR-06 | Route-level `att_[a-f0-9]{32}` pattern; `mimetypes.guess_extension` for deterministic path | `e043842` |
+| WR-07 | `(created_at, id)` composite cursor in `load_threads` + `load_thread_items` | `1cca17d` |
+| WR-08 | `RuntimeError` on unexpected ChatKit-server result shape | `ca934cf` |
+| IN-01 | Explicit `isinstance` + `raise` (survives `python -O`) | `ced6d63` |
+| IN-02 | `_FakeRunStreamedResult.last_response_id` is instance attribute | `dd99872` |
+| IN-03 | Distinct router `tags=` for OpenAPI grouping | `4a379e9` |
+| IN-04 | Fixtures `__init__.py` documented | `3133667` |
+| IN-05 | `session.commit()` mid-test comment expanded to session-isolation note | `d5c84c6` |
+
 ---
 
 # Phase 4: Code Review Report
