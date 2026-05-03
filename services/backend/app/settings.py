@@ -77,7 +77,7 @@ class Settings(BaseSettings):
     # Defaults — env-driven for fork flexibility (RESEARCH §9.2 table).
     user_session_ttl_seconds: int = 3600  # D-04 — 1h sliding TTL for the user-session cookie
     frontend_origins: list[str] = ["http://localhost:5173"]  # D-10 — CORS allowlist (CSV-parsed)
-    echo_stub_model: str = "gpt-5.4-mini"  # D-09 — Phase 4 echo; Phase 5 deletes (admin DB-driven)
+    echo_stub_model: str = "gpt-4o-mini"  # D-09 — Phase 4 echo; Phase 5 deletes (admin DB-driven). CR-03: real OpenAI model ID (was fictional gpt-5.4-mini).
     max_attachment_bytes: int = 26_214_400  # D-08 — 25MB cap (advisory client; server enforces)
 
     @field_validator("frontend_origins", mode="before")

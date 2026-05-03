@@ -20,7 +20,7 @@ dependencies = [
   # Phase 4 (CHAT-* / ChatKit Integration) — D-14
   "openai-chatkit>=1.6,<2",         # ChatKitServer + Store + AttachmentStore + chatkit.agents
   "openai-agents>=0.15,<1",         # Agent + Runner.run_streamed (echo stub Phase 4; full triage Phase 5)
-  "openai>=2.33",                   # transitive dep; floor pinned for GPT-5 model literals
+  "openai>=2.33,<3",                # transitive dep; floor pinned for GPT-5 model literals; upper bound per project's <N+1 convention (CR-03)
   "filetype>=1.2,<2",               # pure-Python MIME sniff (NO libmagic — D-07 LOCKED)
   "python-multipart>=0.0.20",       # multipart/form-data for attachment upload (verify presence)
 ]

@@ -99,7 +99,7 @@ def test_production_with_all_rotated_succeeds_phase_4() -> None:
     # Confirm the new defaults (D-04, D-08, D-09, D-10) are accessible
     assert s.user_session_ttl_seconds == 3600
     assert s.max_attachment_bytes == 26_214_400
-    assert s.echo_stub_model == "gpt-5.4-mini"
+    assert s.echo_stub_model == "gpt-4o-mini"
     assert s.frontend_origins == ["http://localhost:5173"]
 
 
