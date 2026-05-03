@@ -46,9 +46,11 @@ from app.main import app
 from app.persistence.base import Base
 
 # Import all models so Base.metadata picks them up before create_all (Plan 03 + Pitfall #9).
+# Plan 04-04 added chatkit_attachment; plan 04-05 needs it for store round-trip tests.
 from app.persistence.models import (  # noqa: F401
     admin_user,
     agent_config,
+    chatkit_attachment,
     chatkit_item,
     chatkit_thread,
     conversation,
@@ -95,13 +97,14 @@ async def engine() -> AsyncIterator[AsyncEngine]:
 
 
 async def _truncate_all(engine: AsyncEngine) -> None:
-    """Wipe all 7 backend tables — used by both session and client fixtures so
+    """Wipe all 8 backend tables — used by both session and client fixtures so
     every test (whether it uses a direct session or only the HTTP client)
     starts against a clean DB. CRM Plan 10 deviation Rule 1: without this in
     the client fixture, tests leak state between runs.
 
     Order matters: child tables before parents (FK reverse) to satisfy
-    CASCADE constraints.
+    CASCADE constraints. ``chatkit_attachments`` (plan 04-04) holds an FK to
+    ``conversations.id`` — must wipe before conversations.
 
     Plan 10 deviation Rule 1: use engine.begin() (not a sessionmaker) — same
     asyncpg-pool-teardown reasoning as in the `session` fixture; engine.begin()
@@ -111,8 +114,8 @@ async def _truncate_all(engine: AsyncEngine) -> None:
     """
     async with engine.begin() as conn:
         await conn.execute(text(
-            "TRUNCATE TABLE chatkit_items, chatkit_threads, tool_calls, "
-            "turns, conversations, agent_configs, admin_users "
+            "TRUNCATE TABLE chatkit_attachments, chatkit_items, chatkit_threads, "
+            "tool_calls, turns, conversations, agent_configs, admin_users "
             "RESTART IDENTITY CASCADE"
         ))
 
