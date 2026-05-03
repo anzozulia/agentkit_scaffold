@@ -56,6 +56,8 @@ services:
     depends_on:
       postgres: { condition: service_healthy }
       redis: { condition: service_started }
+    volumes:
+      - backend_attachments:/app/runtime_attachments    # Phase 4 D-05 — user-uploaded attachment bytes (mirrors Phase 2 CRM /api/images/ runtime-volume pattern)
     ports:
       - "8000:8000"
     networks:
@@ -99,3 +101,4 @@ services:
 
 volumes:
   pg_data:
+  backend_attachments:
