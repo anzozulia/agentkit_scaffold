@@ -494,7 +494,79 @@ None — no pending todos matched this phase (`gsd-sdk query todo.match-phase 4`
 
 </deferred>
 
+<post_research_reconciliation>
+## Post-Research Reconciliation (added 2026-05-03 at plan-write time)
+
+The Phase 4 researcher (04-RESEARCH.md §6) flagged that **self-hosted ChatKit and OpenAI-hosted ChatKit are two different architectural patterns**, and CONTEXT.md's original D-02/D-11/D-13 wording (and REQUIREMENTS.md CHAT-03/CHAT-04) inherited the **OpenAI-hosted** vocabulary (`client_secret`, `getClientSecret`, `sessions.create`/`sessions.refresh`) while every other locked architectural decision (PgChatKitStore, AgentKitServer subclass, native chatkit-python mount, customer-support sample as the canonical reference) is **self-hosted**.
+
+The two patterns do not co-exist; picking one closes a door on the other. The user reconciled at plan-write time:
+
+### D-19: Self-hosted ChatKit, cookie-only auth (LOCKED at plan-write — supersedes D-02 + D-11 + the `client_secret` references in D-13)
+
+**Selected: Option A (cookie-only).** The HttpOnly signed-JWT user-session cookie (D-01..D-04) is the **only** credential. There is no `client_secret`, no `openai.beta.chatkit.sessions.create()` call, no Agent Builder workflow ID, and no `/api/chatkit/refresh` endpoint.
+
+#### Endpoint contract changes (supersedes D-02 + D-11)
+
+- **`POST /api/chatkit/session`** (sibling router; NO cookie dep on entry):
+  1. Validate body `{user_name: str}` (length 1..255, stripped, non-empty).
+  2. INSERT a `Conversation` row with `user_name` + freshly-generated `conversation_id` (UUID v4).
+  3. Issue `Set-Cookie: agentkit_user_session=<HS256-JWT>` (HttpOnly + scoped attrs per D-04).
+  4. Return JSON `{conversation_id: str}` ONLY. **No `client_secret` field. No call to OpenAI.**
+
+- **`POST /api/chatkit/refresh` is REMOVED from the endpoint surface.** The frontend's `getClientSecret(currentToken)` helper is **not used** in self-hosted mode. CHAT-04's intent ("authenticated chat session that survives token rotation") is satisfied by the **sliding-TTL cookie reissue** that fires on every successful `/api/chatkit*` request (D-04), which the FE picks up automatically via the `Set-Cookie` response header.
+
+- **`POST /api/chatkit`** (cookie-protected; the ChatKit-protocol endpoint via `ChatKitServer.process()`):
+  - Same as before — router-level `Depends(get_user_session)`.
+  - The `get_user_session` dep also reissues the sliding cookie (D-04). This dep is the de facto refresh mechanism.
+
+- **`POST/PUT /api/chatkit/attachments/{id}/upload` + `GET /api/chatkit/attachments/{id}/content`**: unchanged — still cookie-protected; D-17 per-conversation auth check still applies.
+
+#### Frontend (Phase 7) wire shape that this implies
+
+Phase 7 user-FE will use:
+```javascript
+useChatKit({
+  api: {
+    url: "/api/chatkit",                 // self-hosted endpoint
+    domainKey: import.meta.env.VITE_CHATKIT_DOMAIN_KEY,
+    fetch: (url, init) => fetch(url, { ...init, credentials: "include" }),
+  },
+})
+```
+**No `getClientSecret` callback.** Cross-origin cookie traversal is enabled via `credentials: "include"` in the custom fetch, which pairs with backend `CORSMiddleware(allow_credentials=True, allow_origins=settings.frontend_origins)` (D-10 unchanged).
+
+#### Settings, secrets, and `_DEV_DEFAULTS` (refines D-12)
+
+- **`CHATKIT_DOMAIN_KEY`** still gated. Production startup still fails loudly if it's missing or equals `domain_pk_local_dev` while `ENVIRONMENT=production` (CHAT-06; SC4). Phase 4 still adds `chatkit_domain_key: "domain_pk_local_dev"` to `_DEV_DEFAULTS`.
+- **`USER_SESSION_SECRET`** still gated (D-03/D-12 unchanged).
+- **No `OPENAI_API_KEY` consumption at session-mint time** — Phase 4 only reads `OPENAI_API_KEY` at **echo-stub respond() time** (the openai-agents `Runner.run_streamed` path, mocked in tests). The session endpoint is pure DB + cookie + 200 OK.
+
+#### Test posture changes (refines D-13)
+
+- **`test_chatkit_session.py`** no longer mocks `openai.chatkit.sessions.create` (no such call exists in the handler). Asserts: name validation rules, Conversation row insert, Set-Cookie header (correct attrs), response shape `{conversation_id}`. **`test_chatkit_session_no_openai_call.py`** can be a tiny spy-style test that asserts no openai HTTP call happens during a session POST (using `respx` or fixture-injected client).
+- **No `test_chatkit_refresh.py`** because the endpoint doesn't exist. Sliding-TTL behaviour is fully covered by `test_user_session_cookie.py::test_sliding_refresh_emits_new_set_cookie`.
+- The `openai.chatkit.sessions` mocks in D-13 disappear from the Phase 4 test surface; only `Runner.run_streamed` (echo agent) is mocked.
+
+#### REQUIREMENTS.md edit (LOCKED — done in plan-write commit)
+
+CHAT-03 wording is updated in the same commit as plan write. New text (preserving the ID and the SC binding):
+
+> **CHAT-03**: Backend exposes `POST /api/chatkit/session` that establishes an authenticated chat session bound to the user's name captured from the FE — issues an HttpOnly signed-JWT user-session cookie scoped to `Path=/api/chatkit` and returns `{conversation_id}`. Per Pitfall #11, the cookie is the credential; self-hosted ChatKit needs no `client_secret`.
+
+CHAT-04 wording becomes:
+
+> **CHAT-04**: Backend implements sliding-TTL user-session cookie reissue on every successful `/api/chatkit*` request (FastAPI dep `get_user_session` mounted router-level). Idle ≥ 1h → cookie expired → 401 → FE re-prompts the name screen. Replaces the OpenAI-hosted `getClientSecret` refresh pattern (which doesn't apply to self-hosted ChatKit).
+
+The plan-write commit edits these two lines in REQUIREMENTS.md alongside the new PLAN.md files. ROADMAP.md SC2 stays as written (its phrasing — "session minting binds to a server-side identity ... handles near-expiry rotation" — is satisfied by the cookie posture without any wording change).
+
+#### ARCHITECTURE.md §3.8 amendment (LOCKED — done in plan-write commit)
+
+Add the small additive paragraph from RESEARCH.md §13 to ARCHITECTURE.md §3.8 in the same plan-write commit. The phrasing matches the self-hosted, no-`client_secret` posture.
+
+</post_research_reconciliation>
+
 ---
 
 *Phase: 04-chatkit-integration*
 *Context gathered: 2026-05-03*
+*Reconciliation locked: 2026-05-03 (post-research, pre-plan-write)*
