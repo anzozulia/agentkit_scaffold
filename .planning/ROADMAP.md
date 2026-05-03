@@ -115,7 +115,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] 04-01-PLAN.md — Test harness: pyproject.toml deps (openai-chatkit, openai-agents, openai, filetype) + 5 NEW skipped-test stubs + PNG/JPEG/WEBP/PDF byte fixtures *(completed 2026-05-03; SUMMARY: 04-01-SUMMARY.md)*
 
 *Wave 1 (foundations — parallel after 04-01):*
-- [ ] 04-02-PLAN.md — Settings extension: 5 new fields + 2 _DEV_DEFAULTS entries (chatkit_domain_key, user_session_secret) + 2 new prod-gate test cases (CHAT-06)
+- [x] 04-02-PLAN.md — Settings extension: 5 new fields + 2 _DEV_DEFAULTS entries (chatkit_domain_key, user_session_secret) + 2 new prod-gate test cases (CHAT-06)
 - [ ] 04-03-PLAN.md — User-session auth: app/auth/user_session.py mirroring Phase 3 D-09 + 03-11 defense-in-depth (HS256 list defense + required-claims + (jwt.InvalidTokenError, ValueError) catch); Path=/api/chatkit; sliding-TTL reissue (CHAT-04)
 - [ ] 04-04-PLAN.md — chatkit_attachments model + Alembic migration (D-06 schema; FK to conversations.id; ADR 0001 org_id) (CHAT-05)
 

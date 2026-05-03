@@ -3,15 +3,15 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: executing
-stopped_at: Phase 4 plan 01 (Wave 0 test harness) complete
-last_updated: "2026-05-03T19:34:33Z"
-last_activity: 2026-05-03 -- Phase 04 plan 01 (Wave 0 harness) complete
+stopped_at: Phase 4 plan 02 (Wave 1 — Settings extension for CHAT-06) complete
+last_updated: "2026-05-03T19:47:23.853Z"
+last_activity: 2026-05-03
 progress:
   total_phases: 8
   completed_phases: 3
   total_plans: 44
-  completed_plans: 34
-  percent: 77
+  completed_plans: 35
+  percent: 80
 ---
 
 # Project State
@@ -26,11 +26,11 @@ See: .planning/PROJECT.md (updated 2026-05-02)
 ## Current Position
 
 Phase: 04 (chatkit-integration) — EXECUTING
-Plan: 2 of 11 (Wave 1 — 04-02, 04-03, 04-04 ready to execute in parallel after 04-01)
-Status: Executing Phase 04 — plan 01 (Wave 0 harness) complete
-Last activity: 2026-05-03 -- Phase 04 plan 01 (Wave 0 test harness) complete
+Plan: 3 of 11 (Wave 1 — 04-02, 04-03, 04-04 ready to execute in parallel after 04-01)
+Status: Ready to execute
+Last activity: 2026-05-03
 
-Progress: [████████░░] 77%
+Progress: [████████░░] 80%
 
 ## Performance Metrics
 
@@ -56,6 +56,7 @@ Progress: [████████░░] 77%
 - Phase 4 plan 01 (Wave 0 harness) duration: ~4 min for 3 tasks + 12 files; well under the 15-min budget
 
 *Updated after each plan completion. Plan 11 verification run on 2026-05-02 (16/16 acceptance criteria green; see 01-VERIFICATION.md). Plan 04-01 SUMMARY: .planning/phases/04-chatkit-integration/04-01-SUMMARY.md (43 tests pass + 6 skipped post-plan).*
+| Phase 04 P02 | 6min | - tasks | - files |
 
 ## Accumulated Context
 
@@ -95,6 +96,9 @@ Recent decisions affecting current work:
 - Phase 4 Plan 01: dropped `--frozen` from `uv sync --extra dev` because Task 1 *adds* deps to pyproject.toml — the lockfile is intentionally stale at that moment and `--frozen` would error. Future Phase 4 lock-regeneration plans (none expected; 04-04 only adds a model + migration, no new deps) should follow the same pattern.
 - Phase 4 Plan 01: real magic-byte attachment fixtures (PNG/JPEG/WEBP/PDF, total <1 KB) committed at the repo level rather than generated per-test. filetype.py only reads the first 262 bytes; small valid files suffice and avoid per-test CPU cost.
 - Phase 4 Plan 01: Wave-0 stub format established — module docstring naming requirement + populating plan, single function with `pytest.skip("Wave 0 stub - populated in plan 04-XX")`. Wave 1+ plans replace the skip line in-place rather than rewriting the file.
+- [Phase ?]: Phase 4 Plan 02: USER_SESSION_SECRET added to .env.example + .env in this plan rather than 04-09 Task 3 — Settings module loads at import time, blocking Rule 3.
+- [Phase ?]: Phase 4 Plan 02: docker compose restart does NOT re-read env_file: declarations; only docker compose up -d (recreate) does. Documented for future plan executors editing .env.
+- [Phase ?]: Phase 4 Plan 02: pydantic-settings reads os.environ even with _env_file=None — adding 2 new dev-default env vars to running container forced Phase-3 test_settings.py _BASE_KWARGS to also include them (regression-fix bundled with Task 1).
 
 ### Pending Todos
 
@@ -131,7 +135,7 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-05-03T19:34:33Z
-Stopped at: Phase 4 plan 01 (Wave 0 test harness) complete; Wave 1 plans 04-02, 04-03, 04-04 ready to execute
-Resume file: .planning/phases/04-chatkit-integration/04-01-SUMMARY.md
+Last session: 2026-05-03T19:47:23.848Z
+Stopped at: Phase 4 plan 02 (Wave 1 — Settings extension for CHAT-06) complete
+Resume file: .planning/phases/04-chatkit-integration/04-02-SUMMARY.md
 Next action: execute Phase 4 Wave 1 plans (04-02, 04-03, 04-04 — parallelizable after 04-01) via /gsd-execute-phase
