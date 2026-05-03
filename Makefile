@@ -126,12 +126,20 @@ e2e: ## Run Playwright E2E suite (Phase 8)
 
 ##@ Data
 
-.PHONY: migrate seed migrate-backend migrate-crm migrate-crm-revision seed-crm seed-admin refresh-catalog verify-seam
+.PHONY: migrate seed migrate-backend migrate-backend-revision migrate-crm migrate-crm-revision seed-crm seed-admin refresh-catalog verify-seam
 
 migrate: migrate-backend migrate-crm ## Run all migrations (Phase 2/3)
 
 migrate-backend: ## Run Alembic migrations in the backend container (Phase 3)
-	@echo "[Phase 1] Placeholder — implementation lands in Phase 3 (BEND-02)"
+	@docker compose ps -q backend 2>/dev/null | grep -q . || \
+	 (echo "ERROR: backend container is not running. Run 'make demo' or 'make dev' first." && exit 1)
+	docker compose exec -T backend uv run alembic upgrade head
+
+migrate-backend-revision: ## Generate a new Alembic revision in the backend container; usage: make migrate-backend-revision MSG="..."
+	@test -n "$(MSG)" || (echo "Usage: make migrate-backend-revision MSG=\"description\"" && exit 1)
+	@docker compose ps -q backend 2>/dev/null | grep -q . || \
+	 (echo "ERROR: backend container is not running. Run 'make demo' or 'make dev' first." && exit 1)
+	docker compose exec -T backend uv run alembic revision --autogenerate -m "$(MSG)"
 
 migrate-crm: ## Run Alembic migrations in the crm container (Phase 2)
 	docker compose exec -T crm uv run alembic upgrade head
