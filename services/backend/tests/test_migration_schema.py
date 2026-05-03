@@ -1,9 +1,10 @@
 """Pitfall #9 mitigation #2 + D-08 verification: alembic upgrade head against a
-fresh DB succeeds and produces exactly 7 tables.
+fresh DB succeeds and produces exactly 8 tables (Phase 3 baseline 7 + Phase 4 D-06).
 
 This test is the LIVE verification of the assertion `len(target_metadata.tables) > 0`
 that Plan 04's alembic/env.py contains. The env.py assertion fires at autogenerate
-time; this test fires at test time, with a stricter == 7 (D-08).
+time; this test fires at test time, with a stricter == 8 (Phase 3 D-08 + Phase 4
+D-06: chatkit_attachments).
 
 Strategy: import the metadata via the production code path (mirrors what alembic/env.py
 does), assert table count + table names. We do NOT actually run `alembic upgrade head`
@@ -14,21 +15,22 @@ SC1 verification gate in Plan 08.
 """
 from __future__ import annotations
 
-import app.persistence.models  # noqa: F401  — side-effect: registers all 7 models
+import app.persistence.models  # noqa: F401  — side-effect: registers all 8 models
 from app.persistence.base import Base
 
 
-def test_target_metadata_has_exactly_seven_tables() -> None:
-    """D-08: the 7 backend tables — admin_users, agent_configs, conversations,
-    turns, tool_calls, chatkit_threads, chatkit_items.
+def test_target_metadata_has_exactly_eight_tables() -> None:
+    """Phase 3 D-08 + Phase 4 D-06: the 8 backend tables — admin_users, agent_configs,
+    conversations, turns, tool_calls, chatkit_threads, chatkit_items, chatkit_attachments.
 
     Plan 04's alembic/env.py asserts len(target_metadata.tables) > 0; this test
     pins the exact count to defend against regressions where a model is added
     or removed without coordination.
     """
     table_names = sorted(Base.metadata.tables.keys())
-    assert len(table_names) == 7, (
-        f"D-08 violation: expected 7 backend tables, got {len(table_names)}: {table_names}"
+    assert len(table_names) == 8, (
+        f"D-06/D-08 violation: expected 8 backend tables, got {len(table_names)}: "
+        f"{table_names}"
     )
     expected = sorted([
         "admin_users",
@@ -38,6 +40,7 @@ def test_target_metadata_has_exactly_seven_tables() -> None:
         "tool_calls",
         "chatkit_threads",
         "chatkit_items",
+        "chatkit_attachments",
     ])
     assert table_names == expected, (
         f"Unexpected table set:\n  expected: {expected}\n  got: {table_names}"
