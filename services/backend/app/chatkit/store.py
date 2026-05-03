@@ -4,6 +4,16 @@ THE single write path for ChatKit thread/item/attachment state. No code outside 
 module writes to chatkit_threads, chatkit_items, or chatkit_attachments. Pitfall #1
 enforces ChatKit-as-transport, Postgres-as-source-of-truth.
 
+CR-04 mitigation lives in ``delete_thread``: when a thread is deleted, all
+``chatkit_attachments`` rows for that conversation are removed AND best-effort
+on-disk byte cleanup runs against ``ATTACHMENT_DIR`` (D-05 local volume). This
+closes the orphan-rows + privacy-regression hole the standard-depth review
+identified — without it, a user who deletes their thread still has their
+uploaded PDFs/images on disk and orphaned in ``chatkit_attachments``. The
+on-disk wipe uses ``asyncio.to_thread(unlink, missing_ok=True)`` and is
+best-effort by design; a failed unlink should not block the row deletion (the
+DB is the source of truth for what is "live" — D-18 WRITE-only retention).
+
 SC5 satisfaction lives partly here (the actual ``add_thread_item`` INSERT) and partly
 in ``chatkit.agents.stream_agent_response`` (which calls ``add_thread_item`` exactly
 once per finalized ThreadItem). Together they guarantee "thread + item rows persist
@@ -35,6 +45,9 @@ Phase 5 only edits ``respond()`` inside ``AgentKitServer``.
 """
 from __future__ import annotations
 
+import asyncio
+import logging
+import uuid
 from typing import Any
 
 from chatkit.store import NotFoundError, Store
@@ -47,6 +60,8 @@ from app.chatkit.context import AgentKitContext
 from app.persistence.models.chatkit_attachment import ChatKitAttachment
 from app.persistence.models.chatkit_item import ChatKitItem
 from app.persistence.models.chatkit_thread import ChatKitThread
+
+logger = logging.getLogger(__name__)
 
 # Discriminated unions can't use ``.model_validate``; build TypeAdapters once at
 # import time so each call to load_item / load_thread_items pays only the
@@ -135,7 +150,60 @@ class PgChatKitStore(Store[AgentKitContext]):
     async def delete_thread(
         self, thread_id: str, context: AgentKitContext,
     ) -> None:
+        """Delete the thread + all associated state.
+
+        CR-04 mitigation: also wipes ``chatkit_attachments`` rows AND on-disk
+        bytes for the conversation. ``thread_id == str(conversation_id)``
+        (single ID, two views per ARCHITECTURE §3.5) so the attachments filter
+        is by ``conversation_id``.
+
+        On-disk byte deletion is best-effort: a failed unlink is logged but
+        does not block the row deletion (D-18 WRITE-only retention treats DB
+        as source of truth for "live" attachments). The lazy import of
+        ``ATTACHMENT_DIR`` avoids a circular import (``app.chatkit.attachments``
+        imports from ``app.chatkit.context``; this module also imports that
+        same context module).
+        """
         self._enforce_thread_owner(thread_id, context)
+
+        # CR-04: wipe attachments rows + on-disk bytes BEFORE deleting items/thread.
+        # thread_id IS str(conversation_id) per generate_thread_id contract.
+        from app.chatkit.attachments import ATTACHMENT_DIR  # lazy — no cycle
+
+        try:
+            conv_id = uuid.UUID(thread_id)
+        except ValueError:
+            # Defensive: if thread_id isn't a UUID we still need to clean up
+            # items + thread but skip the attachment wipe (no rows can match).
+            conv_id = None
+
+        if conv_id is not None:
+            att_rows = await context.db_session.execute(
+                select(ChatKitAttachment).where(
+                    ChatKitAttachment.conversation_id == conv_id,
+                ),
+            )
+            attachment_ids = [att.id for att in att_rows.scalars()]
+
+            # Best-effort on-disk byte cleanup. asyncio.to_thread + missing_ok=True
+            # keeps unlink off the event loop and tolerates already-removed files.
+            for attachment_id in attachment_ids:
+                for candidate in ATTACHMENT_DIR.glob(f"{attachment_id}.*"):
+                    try:
+                        await asyncio.to_thread(candidate.unlink, missing_ok=True)
+                    except OSError:
+                        logger.warning(
+                            "delete_thread: failed to unlink attachment bytes",
+                            extra={"attachment_id": attachment_id, "path": str(candidate)},
+                            exc_info=True,
+                        )
+
+            await context.db_session.execute(
+                delete(ChatKitAttachment).where(
+                    ChatKitAttachment.conversation_id == conv_id,
+                ),
+            )
+
         await context.db_session.execute(
             delete(ChatKitItem).where(ChatKitItem.thread_id == thread_id),
         )
