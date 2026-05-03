@@ -121,8 +121,9 @@ def _build_context(
 
 def test_pgchatkit_store_subclasses_chatkit_store() -> None:
     """Per plan must_haves: PgChatKitStore subclasses chatkit.server.Store[AgentKitContext]."""
-    from app.chatkit.store import PgChatKitStore
     from chatkit.store import Store
+
+    from app.chatkit.store import PgChatKitStore
 
     assert issubclass(PgChatKitStore, Store), (
         "PgChatKitStore must subclass chatkit.server.Store"
@@ -160,10 +161,9 @@ def test_pgchatkit_store_is_stateless_instantiable() -> None:
 
 def test_generate_thread_id_returns_conversation_id_string() -> None:
     """ARCHITECTURE §3.5 single-ID two-views: return str(user_session.conversation_id)."""
-    from app.chatkit.store import PgChatKitStore
-
     from app.auth.user_session import UserSession
     from app.chatkit.context import AgentKitContext
+    from app.chatkit.store import PgChatKitStore
 
     cid = uuid.uuid4()
     ctx = AgentKitContext(
@@ -253,8 +253,9 @@ def test_async_method_count_at_least_twelve() -> None:
 @pytest.mark.asyncio
 async def test_save_thread_then_load_thread_round_trip(session: AsyncSession) -> None:
     """save_thread persists JSONB blob; load_thread reconstructs ThreadMetadata."""
-    from app.chatkit.store import PgChatKitStore
     from chatkit.types import ThreadMetadata
+
+    from app.chatkit.store import PgChatKitStore
 
     store = PgChatKitStore()
     cid = uuid.uuid4()
@@ -273,8 +274,9 @@ async def test_save_thread_then_load_thread_round_trip(session: AsyncSession) ->
 @pytest.mark.asyncio
 async def test_load_thread_raises_notfound_when_missing(session: AsyncSession) -> None:
     """Missing row → chatkit.store.NotFoundError (NOT FastAPI HTTPException)."""
-    from app.chatkit.store import PgChatKitStore
     from chatkit.store import NotFoundError
+
+    from app.chatkit.store import PgChatKitStore
 
     store = PgChatKitStore()
     ctx = _build_context(session)
@@ -310,8 +312,9 @@ async def test_save_thread_is_upsert(session: AsyncSession) -> None:
 @pytest.mark.asyncio
 async def test_add_thread_item_then_load_item_round_trip(session: AsyncSession) -> None:
     """add_thread_item INSERTs; load_item retrieves + reconstructs ThreadItem."""
-    from app.chatkit.store import PgChatKitStore
     from chatkit.types import UserMessageItem
+
+    from app.chatkit.store import PgChatKitStore
 
     store = PgChatKitStore()
     cid = uuid.uuid4()
@@ -333,8 +336,9 @@ async def test_add_thread_item_then_load_item_round_trip(session: AsyncSession) 
 @pytest.mark.asyncio
 async def test_load_item_raises_notfound_when_missing(session: AsyncSession) -> None:
     """Missing item → NotFoundError."""
-    from app.chatkit.store import PgChatKitStore
     from chatkit.store import NotFoundError
+
+    from app.chatkit.store import PgChatKitStore
 
     store = PgChatKitStore()
     ctx = _build_context(session)
@@ -370,8 +374,9 @@ async def test_save_item_is_upsert(session: AsyncSession) -> None:
 @pytest.mark.asyncio
 async def test_delete_thread_removes_items_too(session: AsyncSession) -> None:
     """delete_thread cascade-deletes items in the same transaction."""
-    from app.chatkit.store import PgChatKitStore
     from chatkit.store import NotFoundError
+
+    from app.chatkit.store import PgChatKitStore
 
     store = PgChatKitStore()
     cid = uuid.uuid4()
@@ -399,8 +404,9 @@ async def test_load_attachment_returns_attachment_when_present(
 ) -> None:
     """ChatKit's Attachment is a FileAttachment | ImageAttachment union; load_attachment
     returns one of those concrete subclasses with id + name + mime_type populated."""
-    from app.chatkit.store import PgChatKitStore
     from chatkit.types import FileAttachment, ImageAttachment
+
+    from app.chatkit.store import PgChatKitStore
 
     store = PgChatKitStore()
     cid = uuid.uuid4()
@@ -422,8 +428,9 @@ async def test_load_attachment_returns_attachment_when_present(
 @pytest.mark.asyncio
 async def test_load_attachment_raises_notfound_when_missing(session: AsyncSession) -> None:
     """Missing attachment → NotFoundError."""
-    from app.chatkit.store import PgChatKitStore
     from chatkit.store import NotFoundError
+
+    from app.chatkit.store import PgChatKitStore
 
     store = PgChatKitStore()
     ctx = _build_context(session)
@@ -434,8 +441,9 @@ async def test_load_attachment_raises_notfound_when_missing(session: AsyncSessio
 @pytest.mark.asyncio
 async def test_delete_attachment_removes_row(session: AsyncSession) -> None:
     """delete_attachment removes the chatkit_attachments row."""
-    from app.chatkit.store import PgChatKitStore
     from chatkit.store import NotFoundError
+
+    from app.chatkit.store import PgChatKitStore
 
     store = PgChatKitStore()
     cid = uuid.uuid4()
