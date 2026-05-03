@@ -39,7 +39,7 @@ This phase locks in the **ChatKit-as-transport, Postgres-as-source-of-truth** co
 
   **Architectural contradiction resolved:** ARCHITECTURE.md §3.8 currently calls `/api/chatkit*` "public — protected only by ChatKit's own session token mechanism." Phase 4 explicitly resolves this in favor of Pitfall #11's stricter posture (cookie-protected). Researcher to consider a clarifying edit to ARCHITECTURE.md §3.8 at planning time.
 
-- **D-02:** **One-call mint at `/api/chatkit/session` — atomic.** Single FastAPI endpoint does:
+- **D-02 [informational]:** **One-call mint at `/api/chatkit/session` — atomic.** *Note: SUPERSEDED by D-19 in `<post_research_reconciliation>` below. The `client_secret` minting in step 4 + `client_secret` field in step 5's return body are no longer applicable; self-hosted ChatKit needs neither. Steps 1-3 still hold (body validation + Conversation row + Set-Cookie). Tagged informational so the decision-coverage gate skips it.* Original wording preserved as historical context: Single FastAPI endpoint does:
   1. Validate body `{user_name: str}` (length 1..255, stripped, non-empty).
   2. INSERT a `Conversation` row with `user_name` + freshly-generated `conversation_id` (UUID v4).
   3. Issue `Set-Cookie` carrying a signed JWT (HS256, `USER_SESSION_SECRET`, exp = now + 3600s).

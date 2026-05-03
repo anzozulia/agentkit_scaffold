@@ -109,14 +109,44 @@ Decimal phases appear between their surrounding integers in numeric order.
   3. Attachment uploads are rejected (413/415) when oversize, when claimed MIME doesn't match sniffed bytes, or when the type isn't in the OpenAI-supported allowlist (`image/png`, `image/jpeg`, `image/webp`, `application/pdf`)
   4. Backend startup fails loudly if `CHATKIT_DOMAIN_KEY` is missing or equals `domain_pk_local_dev` while `ENVIRONMENT=production`
   5. With `respond()` returning a stub echo, sending a message via the ChatKit protocol persists thread + item rows in Postgres exactly once (no parallel writes from other code paths)
-**Plans**: TBD
+**Plans:** 11 plans
+
+*Wave 0 (test harness):*
+- [ ] 04-01-PLAN.md — Test harness: pyproject.toml deps (openai-chatkit, openai-agents, openai, filetype) + 5 NEW skipped-test stubs + PNG/JPEG/WEBP/PDF byte fixtures
+
+*Wave 1 (foundations — parallel after 04-01):*
+- [ ] 04-02-PLAN.md — Settings extension: 5 new fields + 2 _DEV_DEFAULTS entries (chatkit_domain_key, user_session_secret) + 2 new prod-gate test cases (CHAT-06)
+- [ ] 04-03-PLAN.md — User-session auth: app/auth/user_session.py mirroring Phase 3 D-09 + 03-11 defense-in-depth (HS256 list defense + required-claims + (jwt.InvalidTokenError, ValueError) catch); Path=/api/chatkit; sliding-TTL reissue (CHAT-04)
+- [ ] 04-04-PLAN.md — chatkit_attachments model + Alembic migration (D-06 schema; FK to conversations.id; ADR 0001 org_id) (CHAT-05)
+
+*Wave 2 (ChatKit subclasses — parallel after Wave 1):*
+- [ ] 04-05-PLAN.md — PgChatKitStore: 13 abstract Store methods + generate_thread_id override (single ID, two views per ARCHITECTURE §3.5); the ONLY thread-state write path (CHAT-02 / SC1 / SC5)
+- [ ] 04-06-PLAN.md — AttachmentStoreImpl: filetype.py 4-reject pipeline (413 oversize / 415 allowlist / 415 mime-mismatch / accept) + D-17 per-conversation auth check (CHAT-05 / SC3)
+- [ ] 04-07-PLAN.md — AgentKitServer subclass + echo-stub respond() running through chatkit.agents.stream_agent_response (Phase 5 swap is one-line) (CHAT-01)
+
+*Wave 3 (API surface + infra — parallel after Wave 2):*
+- [ ] 04-08-PLAN.md — API routers: chatkit_session_router (public, NO cookie dep) + chatkit_protected_router (router-level Depends(get_user_session)); session endpoint returns {conversation_id} ONLY per D-19; attachment upload + content endpoints (CHAT-01, CHAT-03, CHAT-04, CHAT-05)
+- [ ] 04-09-PLAN.md — main.py wiring: CORSMiddleware (allow_credentials=True; explicit origins) + lifespan augmentation + 2 router includes; SC5 row-count smoke test with monkeypatched Runner.run_streamed (CHAT-01, CHAT-02)
+- [ ] 04-10-PLAN.md — Docker volume backend_attachments + .env.example [Phase 4] group (USER_SESSION_SECRET, USER_SESSION_TTL_SECONDS, FRONTEND_ORIGINS, optional MAX_ATTACHMENT_BYTES, ECHO_STUB_MODEL) (CHAT-05)
+
+*Wave 4 (spec reconciliation per CONTEXT.md `<post_research_reconciliation>` D-19 LOCKED):*
+- [ ] 04-11-PLAN.md — REQUIREMENTS.md CHAT-03/04 wording reconciliation (drops `client_secret` + `getClientSecret` references; aligns to self-hosted) + ARCHITECTURE.md §3.8 amendment paragraph (CHAT-03, CHAT-04)
+
+*Cross-cutting constraints (hold across all plans):*
+- PgChatKitStore is the ONLY thread-state write path (Pitfall #1)
+- No wrapper classes outside the allowed list (Pitfall #2): `AgentKitServer`, `PgChatKitStore`, `AttachmentStoreImpl`, `AgentKitContext` only
+- D-19 LOCKED: NO `client_secret`, NO `openai.beta.chatkit.sessions.create()`, NO `/api/chatkit/refresh` endpoint, NO `getClientSecret` callback (self-hosted ChatKit reconciliation)
+- gap closure 03-11 defensive catch reused: `decode_user_session(...)` catches both `jwt.InvalidTokenError` AND `ValueError`
+- `_DEV_DEFAULTS` lockstep: `.env.example` placeholders match dict values byte-for-byte (Phase 3 D-04..D-07 pattern)
+- container-as-canonical-execution (Phase 1 D-08): `docker compose exec -T backend uv run …` for Alembic + tests
+
 **Guardrails (from PITFALLS.md)**:
   - Pitfall #1 (canonical-state confusion) — `PgChatKitStore` is THE write path; code review enforces "no thread-state writes outside `Store`"
   - Pitfall #2 (no wrappers) — `ChatKitServer` subclassed directly; no `ConversationService` / `IChatKitGateway`
-  - Pitfall #10 (attachment validation) — size cap, server-side MIME sniff via `python-magic`, allowlist enforced
-  - Pitfall #11 (session/domain-key auth) — session endpoint requires authenticated identity; startup refuses dev domain key in prod env
+  - Pitfall #10 (attachment validation) — size cap, server-side MIME sniff via `filetype.py` (NOT `python-magic` — D-07 LOCKED), allowlist enforced
+  - Pitfall #11 (session/domain-key auth) — session endpoint cookie-protected via D-01..D-04 (D-19 reconciliation: self-hosted ChatKit; no `client_secret`); startup refuses dev domain key in prod env
 **AI hint**: yes
-**Research flag**: ChatKit token-refresh mechanics, `getClientSecret(currentToken)` client-side pattern, attachment storage convention — verify against current SDK at the start of this phase
+**Research flag** *(resolved at plan-write 2026-05-03)*: D-19 LOCKED self-hosted ChatKit, cookie-only auth — supersedes the original `getClientSecret(currentToken)` / `client_secret` research direction; the customer-support sample uses self-hosted with `useChatKit({ api: { url, domainKey } })` and no `getClientSecret` callback. See `.planning/phases/04-chatkit-integration/04-CONTEXT.md` `<post_research_reconciliation>` and `04-RESEARCH.md` §6 for the reconciliation rationale.
 
 ### Phase 5: Multi-Agent AI Core + Persist Observability
 **Goal**: A triage agent and three specialised subagents (Order Lookup, Catalog/Product Q&A, Returns/Cancel) run via the OpenAI Agents SDK natively, with handoffs, per-conversation Session memory, and a `max_turns` cap. A single `PersistRunHooks` class is the only seam writing observability data — it persists normalised `Turn` and `ToolCall` rows, emits Prometheus metrics, and publishes events to an in-process `ConversationBus` — and the agent graph is rebuilt per request from live `agent_configs` rows so admin edits take effect immediately.
