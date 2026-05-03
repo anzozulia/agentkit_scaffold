@@ -51,13 +51,15 @@ def test_agentkit_context_uses_slots_not_frozen() -> None:
 
 def test_agentkit_context_field_types_match_research() -> None:
     """Pin the type annotations so Phase 5's extension lands cleanly."""
-    from app.chatkit.context import AgentKitContext
     from fastapi import Request
     from sqlalchemy.ext.asyncio import AsyncSession
 
     from app.auth.user_session import UserSession
+    from app.chatkit.context import AgentKitContext
 
-    annotations = inspect.get_annotations(AgentKitContext)
+    # eval_str=True resolves the PEP-563 string-form annotations produced by
+    # ``from __future__ import annotations`` in app/chatkit/context.py.
+    annotations = inspect.get_annotations(AgentKitContext, eval_str=True)
     assert annotations["request"] is Request
     assert annotations["db_session"] is AsyncSession
     assert annotations["user_session"] is UserSession
@@ -84,9 +86,8 @@ def test_agentkit_context_can_be_instantiated_with_three_args() -> None:
     (the dataclass itself doesn't enforce runtime types — annotations only)."""
     import uuid as _uuid  # avoid masking outer import
 
-    from app.chatkit.context import AgentKitContext
-
     from app.auth.user_session import UserSession
+    from app.chatkit.context import AgentKitContext
 
     user_session = UserSession(
         conversation_id=_uuid.uuid4(),
