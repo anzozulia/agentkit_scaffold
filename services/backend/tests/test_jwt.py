@@ -96,6 +96,29 @@ def test_decode_rejects_alg_none_attack() -> None:
         decode_token(none_token)
 
 
+def test_decode_rejects_token_missing_iat_claim() -> None:
+    """A token signed with the live secret but missing the iat claim must raise
+    jwt.InvalidTokenError (specifically MissingRequiredClaimError, a subclass).
+
+    Regression test for CR-01 (gap closure plan 03-11). Before the fix,
+    decode_token did `raw["iat"]` on a payload PyJWT had not validated for
+    iat presence — KeyError leaked through the dependency's
+    `except jwt.InvalidTokenError` envelope and produced HTTP 500. After
+    the fix, jwt.decode is called with options={"require": [..., "iat", ...]}
+    and PyJWT raises MissingRequiredClaimError before our dict access runs.
+    """
+    payload_no_iat = {
+        "sub": str(uuid.uuid4()),
+        "email": "x@y.z",
+        # iat deliberately omitted to reproduce CR-01
+        "exp": int(time.time()) + 3600,
+    }
+    secret = settings.jwt_secret.get_secret_value()
+    forged_token = pyjwt.encode(payload_no_iat, secret, algorithm="HS256")
+    with pytest.raises(pyjwt.InvalidTokenError):
+        decode_token(forged_token)
+
+
 def test_decode_rejects_malformed_token() -> None:
     """Garbage input raises a subclass of jwt.InvalidTokenError."""
     with pytest.raises(pyjwt.InvalidTokenError):

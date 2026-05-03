@@ -84,6 +84,40 @@ async def test_me_returns_401_when_admin_row_missing(client: AsyncClient) -> Non
 
 
 @pytest.mark.asyncio
+async def test_me_returns_401_with_non_uuid_sub_in_token(client: AsyncClient) -> None:
+    """A JWT signed with the live secret but with a non-UUID sub claim must
+    return 401, NOT 500.
+
+    Regression test for CR-02 (gap closure plan 03-11). Before the fix,
+    `uuid.UUID(payload.sub)` in get_current_admin was outside the
+    `except jwt.InvalidTokenError` envelope; ValueError on a non-UUID
+    sub bypassed the catch and produced HTTP 500. After the fix, the
+    uuid parse is hoisted into the try block and the except clause
+    catches both jwt.InvalidTokenError and ValueError.
+
+    The forged token has all 4 required claims (sub, email, iat, exp) so
+    decode_token's CR-01 fix does NOT short-circuit this test — the failure
+    mode under exercise is specifically the post-decode UUID parse.
+    """
+    forged_payload = {
+        "sub": "not-a-uuid",  # the bug surface — uuid.UUID() raises ValueError on this
+        "email": "x@y.z",
+        "iat": int(time.time()),
+        "exp": int(time.time()) + 3600,
+    }
+    secret = settings.jwt_secret.get_secret_value()
+    forged_token = pyjwt.encode(forged_payload, secret, algorithm="HS256")
+    resp = await client.get(
+        "/api/admin/auth/me",
+        headers={"Authorization": f"Bearer {forged_token}"},
+    )
+    assert resp.status_code == 401, (
+        f"CR-02 regression: non-UUID sub must produce 401, got {resp.status_code} "
+        f"with body {resp.text}"
+    )
+
+
+@pytest.mark.asyncio
 async def test_me_returns_200_with_valid_bearer_and_no_password_hash(
     client: AsyncClient, session: AsyncSession
 ) -> None:
