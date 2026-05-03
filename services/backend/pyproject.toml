@@ -17,6 +17,12 @@ dependencies = [
   "prometheus-client>=0.21",            # Custom collectors (DB pool gauge, AI turn/tool histograms)
   "prometheus-fastapi-instrumentator>=7", # Stock HTTP metrics (request count, duration, in-progress)
   "email-validator>=2.0,<3",            # required by pydantic.EmailStr in admin schemas
+  # Phase 4 (CHAT-* / ChatKit Integration) — D-14
+  "openai-chatkit>=1.6,<2",         # ChatKitServer + Store + AttachmentStore + chatkit.agents
+  "openai-agents>=0.15,<1",         # Agent + Runner.run_streamed (echo stub Phase 4; full triage Phase 5)
+  "openai>=2.33",                   # transitive dep; floor pinned for GPT-5 model literals
+  "filetype>=1.2,<2",               # pure-Python MIME sniff (NO libmagic — D-07 LOCKED)
+  "python-multipart>=0.0.20",       # multipart/form-data for attachment upload (verify presence)
 ]
 
 [project.optional-dependencies]
