@@ -112,7 +112,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 **Plans:** 11 plans
 
 *Wave 0 (test harness):*
-- [ ] 04-01-PLAN.md — Test harness: pyproject.toml deps (openai-chatkit, openai-agents, openai, filetype) + 5 NEW skipped-test stubs + PNG/JPEG/WEBP/PDF byte fixtures
+- [x] 04-01-PLAN.md — Test harness: pyproject.toml deps (openai-chatkit, openai-agents, openai, filetype) + 5 NEW skipped-test stubs + PNG/JPEG/WEBP/PDF byte fixtures *(completed 2026-05-03; SUMMARY: 04-01-SUMMARY.md)*
 
 *Wave 1 (foundations — parallel after 04-01):*
 - [ ] 04-02-PLAN.md — Settings extension: 5 new fields + 2 _DEV_DEFAULTS entries (chatkit_domain_key, user_session_secret) + 2 new prod-gate test cases (CHAT-06)
@@ -240,7 +240,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8
 | 1. Foundation & Build Harness | 11/11 | Complete   | 2026-05-02 |
 | 2. Dummy CRM Service + Seed | 11/11 | Complete   | 2026-05-02 |
 | 3. Backend Foundations + Admin Auth | 11/11 | Complete   | 2026-05-03 |
-| 4. ChatKit Integration | 0/11 | Planned (ready to execute) | - |
+| 4. ChatKit Integration | 1/11 | Executing (Wave 0 complete; Wave 1 ready) | - |
 | 5. Multi-Agent AI Core + Persist Observability | 0/TBD | Not started | - |
 | 6. Admin REST + WebSocket Live Stream | 0/TBD | Not started | - |
 | 7. Frontends — User Chat + Admin Panel | 0/TBD | Not started | - |
