@@ -83,12 +83,32 @@ class PgChatKitStore(Store[AgentKitContext]):
     # ``msg_<uuid_hex>``); acceptable for ``chatkit_items.id`` (String(255) PK).
 
     # ---------------------------------------------------------------
+    # CR-02 mitigation — cross-conversation authorization helper
+    # ---------------------------------------------------------------
+    #
+    # The ChatKit-protocol POST body carries a client-specified ``thread_id``;
+    # without a per-method check, a session cookie for conversation A could
+    # drive ``add_thread_item`` / ``load_thread_items`` against conversation
+    # B's thread (T-04-05 class, but on the thread/item surface — symmetric to
+    # the read_file per-conv guard at app/chatkit/attachments.py L351).
+    #
+    # ``generate_thread_id`` already pins create-flow to the cookie (returns
+    # ``str(context.user_session.conversation_id)``); this helper closes the
+    # existing-thread surface. We raise ``NotFoundError`` rather than a 403 so
+    # the response does not leak whether the foreign thread exists.
+    @staticmethod
+    def _enforce_thread_owner(thread_id: str, context: AgentKitContext) -> None:
+        if thread_id != str(context.user_session.conversation_id):
+            raise NotFoundError(f"Thread {thread_id} not found")
+
+    # ---------------------------------------------------------------
     # Thread methods (4)
     # ---------------------------------------------------------------
 
     async def load_thread(
         self, thread_id: str, context: AgentKitContext,
     ) -> ThreadMetadata:
+        self._enforce_thread_owner(thread_id, context)
         row = await context.db_session.execute(
             select(ChatKitThread).where(ChatKitThread.id == thread_id),
         )
@@ -100,6 +120,7 @@ class PgChatKitStore(Store[AgentKitContext]):
     async def save_thread(
         self, thread: ThreadMetadata, context: AgentKitContext,
     ) -> None:
+        self._enforce_thread_owner(thread.id, context)
         data_blob: dict[str, Any] = thread.model_dump(mode="json")
         stmt = pg_insert(ChatKitThread).values(
             id=thread.id,
@@ -114,6 +135,7 @@ class PgChatKitStore(Store[AgentKitContext]):
     async def delete_thread(
         self, thread_id: str, context: AgentKitContext,
     ) -> None:
+        self._enforce_thread_owner(thread_id, context)
         await context.db_session.execute(
             delete(ChatKitItem).where(ChatKitItem.thread_id == thread_id),
         )
@@ -169,6 +191,7 @@ class PgChatKitStore(Store[AgentKitContext]):
     ) -> Page[ThreadItem]:
         """Used by ``respond()`` (plan 04-07) to load history. Sample uses
         ``limit=20, order='desc'``."""
+        self._enforce_thread_owner(thread_id, context)
         query = select(ChatKitItem).where(
             ChatKitItem.thread_id == thread_id,
         ).order_by(
@@ -207,6 +230,7 @@ class PgChatKitStore(Store[AgentKitContext]):
         """SC5 LOAD-BEARING — ``chatkit.agents.stream_agent_response`` calls this
         exactly once per finalized ThreadItem. Plan 04-08's smoke test asserts
         row count == 0 before send + row count >= 2 after."""
+        self._enforce_thread_owner(thread_id, context)
         data_blob: dict[str, Any] = item.model_dump(mode="json")
         stmt = pg_insert(ChatKitItem).values(
             id=item.id,
@@ -225,6 +249,7 @@ class PgChatKitStore(Store[AgentKitContext]):
         context: AgentKitContext,
     ) -> None:
         """UPSERT — used when ChatKit replays an item (e.g. ``ThreadItemReplacedEvent``)."""
+        self._enforce_thread_owner(thread_id, context)
         data_blob: dict[str, Any] = item.model_dump(mode="json")
         stmt = pg_insert(ChatKitItem).values(
             id=item.id,
@@ -243,6 +268,7 @@ class PgChatKitStore(Store[AgentKitContext]):
         item_id: str,
         context: AgentKitContext,
     ) -> ThreadItem:
+        self._enforce_thread_owner(thread_id, context)
         row = await context.db_session.execute(
             select(ChatKitItem).where(
                 ChatKitItem.thread_id == thread_id,
@@ -262,6 +288,7 @@ class PgChatKitStore(Store[AgentKitContext]):
         item_id: str,
         context: AgentKitContext,
     ) -> None:
+        self._enforce_thread_owner(thread_id, context)
         await context.db_session.execute(
             delete(ChatKitItem).where(
                 ChatKitItem.thread_id == thread_id,

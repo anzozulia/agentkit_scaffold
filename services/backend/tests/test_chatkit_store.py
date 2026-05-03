@@ -456,3 +456,97 @@ async def test_delete_attachment_removes_row(session: AsyncSession) -> None:
 
     with pytest.raises(NotFoundError):
         await store.load_attachment("att_to_delete", ctx)  # type: ignore[arg-type]
+
+
+# ---------------------------------------------------------------------------
+# CR-02 regression — cross-conversation thread access denied
+# ---------------------------------------------------------------------------
+#
+# Without ``_enforce_thread_owner`` (added in fix(04-CR-02)), a session cookie
+# bound to conversation A could drive PgChatKitStore methods (load_thread,
+# load_thread_items, add_thread_item, save_item, load_item, delete_thread,
+# delete_thread_item) against conversation B's thread_id by crafting a
+# ChatKit-protocol payload — the SDK passes the client-supplied thread_id
+# through to the Store unchanged. The fix raises ``NotFoundError`` (not
+# 403/Forbidden) so the response does not leak whether the foreign thread
+# exists.
+
+
+@pytest.mark.asyncio
+async def test_load_thread_rejects_cross_conversation_thread_id(
+    session: AsyncSession,
+) -> None:
+    """CR-02: cookie A using thread_id of conversation B → NotFoundError.
+
+    Seeds two conversations + their thread rows in the database. Builds an
+    AgentKitContext for conversation A, then passes conversation B's thread_id
+    to every Store method that accepts a thread_id parameter. Each call must
+    raise ``chatkit.store.NotFoundError`` regardless of whether the foreign
+    thread row actually exists in the DB.
+    """
+    from chatkit.store import NotFoundError
+    from chatkit.types import InferenceOptions, UserMessageItem
+
+    from app.chatkit.store import PgChatKitStore
+
+    store = PgChatKitStore()
+
+    # Two distinct conversations, two distinct contexts.
+    cid_a = uuid.uuid4()
+    cid_b = uuid.uuid4()
+    ctx_a = _build_context(session, conversation_id=cid_a, user_name="alice")
+    thread_a = str(cid_a)
+    thread_b = str(cid_b)
+
+    # Seed B's thread + item via a temporary B-context so the row exists in
+    # the DB. The cross-conv guard must still reject A→B regardless.
+    ctx_b = _build_context(session, conversation_id=cid_b, user_name="bob")
+    await store.save_thread(_build_thread_metadata(thread_b), ctx_b)  # type: ignore[arg-type]
+    item_b = _build_user_message_item("msg_b1", thread_b)
+    await store.add_thread_item(thread_b, item_b, ctx_b)  # type: ignore[arg-type]
+    await session.flush()
+
+    # Also seed A's thread (so the test confirms the guard fires on the
+    # thread_id MISMATCH, not on missing rows on A's side).
+    await store.save_thread(_build_thread_metadata(thread_a), ctx_a)  # type: ignore[arg-type]
+    await session.flush()
+
+    # Every Store method that takes a thread_id must reject A-context + B-thread_id.
+    with pytest.raises(NotFoundError):
+        await store.load_thread(thread_b, ctx_a)  # type: ignore[arg-type]
+
+    with pytest.raises(NotFoundError):
+        await store.load_thread_items(thread_b, None, 10, "desc", ctx_a)  # type: ignore[arg-type]
+
+    cross_item = UserMessageItem(
+        id="msg_cross_attempt",
+        thread_id=thread_b,
+        created_at=datetime.now(UTC),
+        content=[],
+        attachments=[],
+        inference_options=InferenceOptions(),
+    )
+    with pytest.raises(NotFoundError):
+        await store.add_thread_item(thread_b, cross_item, ctx_a)  # type: ignore[arg-type]
+
+    with pytest.raises(NotFoundError):
+        await store.save_item(thread_b, cross_item, ctx_a)  # type: ignore[arg-type]
+
+    with pytest.raises(NotFoundError):
+        await store.load_item(thread_b, "msg_b1", ctx_a)  # type: ignore[arg-type]
+
+    with pytest.raises(NotFoundError):
+        await store.delete_thread_item(thread_b, "msg_b1", ctx_a)  # type: ignore[arg-type]
+
+    with pytest.raises(NotFoundError):
+        await store.delete_thread(thread_b, ctx_a)  # type: ignore[arg-type]
+
+    # save_thread takes a ThreadMetadata — same guard applies via thread.id.
+    cross_meta = _build_thread_metadata(thread_b)
+    with pytest.raises(NotFoundError):
+        await store.save_thread(cross_meta, ctx_a)  # type: ignore[arg-type]
+
+    # And confirm B's row was NOT touched by any of the rejected calls.
+    await session.flush()
+    survivor = await store.load_thread(thread_b, ctx_b)  # type: ignore[arg-type]
+    assert survivor.id == thread_b  # type: ignore[attr-defined]
