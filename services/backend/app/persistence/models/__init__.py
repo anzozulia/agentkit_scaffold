@@ -9,6 +9,7 @@ from app.persistence.base import SINGLE_TENANT_ORG_ID, Base
 from app.persistence.models import (  # noqa: F401
     admin_user,
     agent_config,
+    chatkit_attachment,
     chatkit_item,
     chatkit_thread,
     conversation,
@@ -21,6 +22,7 @@ __all__ = [
     "SINGLE_TENANT_ORG_ID",
     "admin_user",
     "agent_config",
+    "chatkit_attachment",
     "chatkit_item",
     "chatkit_thread",
     "conversation",

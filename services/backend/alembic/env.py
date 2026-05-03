@@ -29,6 +29,7 @@ from app.persistence.base import Base  # noqa: E402,F401
 from app.persistence.models import (  # noqa: E402,F401
     admin_user,
     agent_config,
+    chatkit_attachment,
     chatkit_item,
     chatkit_thread,
     conversation,
