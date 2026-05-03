@@ -2,16 +2,16 @@
 gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
-status: executing
-stopped_at: Phase 4 plan 10 (Wave 3 — Docker named volume backend_attachments + .env.example [Phase 4] block + Dockerfile mkdir+chown for /app/runtime_attachments) complete; CHAT-05 attachment-byte path is end-to-end usable in both `make dev` and `make demo`
-last_updated: "2026-05-03T21:27:00.000Z"
+status: verifying
+stopped_at: "Phase 4 plan 11 (Wave 4 — REQUIREMENTS.md CHAT-03/04 + ARCHITECTURE.md §3.8 reconciliation per D-19) complete; Phase 4 fully landed (44/44 plans = 100% across phases 1-4). Next: /gsd-verify-phase 4 + /gsd-secure-phase 4 acceptance gates."
+last_updated: "2026-05-03T21:38:37.005Z"
 last_activity: 2026-05-03
 progress:
   total_phases: 8
-  completed_phases: 3
+  completed_phases: 4
   total_plans: 44
   completed_plans: 44
-  percent: 98
+  percent: 100
 ---
 
 # Project State
@@ -25,12 +25,12 @@ See: .planning/PROJECT.md (updated 2026-05-02)
 
 ## Current Position
 
-Phase: 04 (chatkit-integration) — EXECUTING
-Plan: 11 of 11 (Wave 3 complete — 04-08 + 04-09 + 04-10 all landed; CHAT-05 byte-path end-to-end usable; Wave 4 04-11 spec reconciliation next)
-Status: Ready to execute
+Phase: 04 (chatkit-integration) — COMPLETE (awaiting verify + secure gates)
+Plan: 11 of 11 (Wave 4 complete — 04-11 doc-only spec reconciliation per D-19 landed; REQUIREMENTS.md CHAT-03/04 + ARCHITECTURE.md §3.8 in lockstep with shipped code)
+Status: Phase complete — ready for verification
 Last activity: 2026-05-03
 
-Progress: [██████████] 98%
+Progress: [██████████] 100%
 
 ## Performance Metrics
 
@@ -51,7 +51,7 @@ Progress: [██████████] 98%
 
 **Recent Trend:**
 
-- Last 5 plans: 04-06, 04-07, 04-08, 04-09, 04-10 (all green; 04-10 had 2 auto-fixed deviations: 1 Rule-2 missing-critical Dockerfile mkdir+chown for runtime_attachments mount-point ownership, 1 Rule-1 plan-spec reconciliation moving the duplicate USER_SESSION_SECRET line)
+- Last 5 plans: 04-07, 04-08, 04-09, 04-10, 04-11 (all green; 04-11 had 1 auto-fixed Rule-1 plan-spec / disk-state checkbox-state reconciliation — preserved [x] markers per byte-for-byte UNCHANGED contract; pure doc-only plan, 2 edits in 2 files in 2 min)
 - Trend: stable; per-plan SUMMARY files cite captured metrics
 - Phase 4 plan 01 (Wave 0 harness) duration: ~4 min for 3 tasks + 12 files; well under the 15-min budget
 
@@ -65,6 +65,7 @@ Progress: [██████████] 98%
 | Phase 04 P08 | 7min | 2 tasks | 2 files |
 | Phase 04 P09 | 9min | 2 tasks | 3 files |
 | Phase 04 P10 | 4min | 3 tasks | 4 files |
+| Phase 04 P11 | 2min | 2 tasks | 2 files |
 
 ## Accumulated Context
 
@@ -137,6 +138,7 @@ Recent decisions affecting current work:
 - [Phase 04]: Plan 04-10: Compose volumes-list MERGE semantics — `docker compose up` (without -f) auto-merges base + override; volume lists are concatenated and deduplicated. Keeping `- backend_attachments:/app/runtime_attachments` in BOTH docker-compose.yml AND docker-compose.override.yml is safe (Compose dedupes) and necessary because `make demo` uses `docker compose -f docker-compose.yml up` which SKIPS the override; if the entry were ONLY in override, demo profile would lose attachment persistence.
 - [Phase 04]: Plan 04-10: Plan-spec reconciliation with prior-plan emergency fix — plan 04-02 added USER_SESSION_SECRET=user-session-secret-change-me to the original [Phase 4] block as a Rule-3 emergency fix (Settings module loads at import time). Plan 04-10 specs the var in a NEW [Phase 4] block; following literally would create a duplicate line, failing the verify gate `count==1`. Fix: move the line OUT of the original block and INTO the new block. D-07 lockstep preserved verbatim.
 - [Phase 04]: Plan 04-10: `docker compose down -v backend` removes the named volume (and may attempt to remove other project volumes if not in use). Safer alternative for Dockerfile-fix iterations: `docker volume rm <project_name>_<volume_name>` after `docker compose down backend` (more surgical). Documented for future plan executors editing Dockerfile + named volumes in lockstep.
+- [Phase 04]: Plan 04-11: Spec reconciliation in lockstep with already-shipped code — final-Wave doc-only plan replaces CHAT-03/04 prose verbatim from CONTEXT.md D-19 LOCKED text and appends an additive blockquote to ARCHITECTURE.md §3.8. Pattern: defer post-research spec edits to a Wave-N+1 doc-only plan vs. baking them into a code-bearing plan; LOCKED replacement text propagates CONTEXT.md → PLAN.md → executor-edit verbatim without an extra sync round. Rule-1 deviation: plan-spec referenced [ ] checkboxes for CHAT-* but disk state was [x] (set by plan 04-08); preserved [x] per byte-for-byte UNCHANGED contract and relaxed the verify grep to match any checkbox state.
 
 ### Pending Todos
 
@@ -173,7 +175,7 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-05-03T21:27:00.000Z
-Stopped at: Phase 4 plan 10 (Wave 3 — Docker named volume backend_attachments + .env.example [Phase 4] block + Dockerfile mkdir+chown for /app/runtime_attachments) complete; CHAT-05 attachment-byte path is end-to-end usable in both `make dev` and `make demo`
+Last session: 2026-05-03T21:38:36.999Z
+Stopped at: Phase 4 plan 11 (Wave 4 — REQUIREMENTS.md CHAT-03/04 + ARCHITECTURE.md §3.8 reconciliation per D-19) complete; Phase 4 fully landed (44/44 plans = 100% across phases 1-4). Next: /gsd-verify-phase 4 + /gsd-secure-phase 4 acceptance gates.
 Resume file: None
-Next action: execute Phase 4 Wave 4 plan (04-11 — REQUIREMENTS.md CHAT-03/04 wording reconciliation + ARCHITECTURE.md §3.8 amendment paragraph; pure doc edits, no code changes) via /gsd-execute-phase. Plan 04-11 closes Phase 4. After 04-11, run /gsd-verify-phase 4 + /gsd-secure-phase 4 acceptance gates.
+Next action: Phase 4 fully landed (44/44 plans, all CHAT-* requirements complete). Run /gsd-verify-phase 4 acceptance gate, then /gsd-secure-phase 4 security gate. Phase 5 (multi-agent AI core via Agents SDK) is next planning target after Phase 4 acceptance.

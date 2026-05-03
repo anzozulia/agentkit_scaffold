@@ -17,7 +17,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 1: Foundation & Build Harness** - Monorepo layout, Make/Compose/.env hygiene, lint, fork posture, `org_id` convention (completed 2026-05-02)
 - [x] **Phase 2: Dummy CRM Service + Seed** - Isolated FastAPI CRM with own DB schema, catalog/orders/returns endpoints, deterministic seed (completed 2026-05-02)
 - [x] **Phase 3: Backend Foundations + Admin Auth** - FastAPI app factory, persistence models with `org_id`, structlog, JWT-protected admin auth seeded from env (completed 2026-05-03)
-- [ ] **Phase 4: ChatKit Integration** - `PgChatKitStore` as the single thread-persistence seam, ChatKit endpoints, attachment validation
+- [x] **Phase 4: ChatKit Integration** - `PgChatKitStore` as the single thread-persistence seam, ChatKit endpoints, attachment validation (completed 2026-05-03)
 - [ ] **Phase 5: Multi-Agent AI Core + Persist Observability** - Triage + 3 subagents with native handoffs, dynamic models, `PersistRunHooks` writing turns/tool calls + emitting metrics + publishing to bus
 - [ ] **Phase 6: Admin REST + WebSocket Live Stream** - Admin REST surface (conversations, agents, stats) and the single sanctioned WS for live-conversation streaming
 - [ ] **Phase 7: Frontends — User Chat + Admin Panel** - User pre-chat + ChatKit panel and admin login/dashboard/conversations/agents pages, built in parallel
@@ -109,7 +109,7 @@ Decimal phases appear between their surrounding integers in numeric order.
   3. Attachment uploads are rejected (413/415) when oversize, when claimed MIME doesn't match sniffed bytes, or when the type isn't in the OpenAI-supported allowlist (`image/png`, `image/jpeg`, `image/webp`, `application/pdf`)
   4. Backend startup fails loudly if `CHATKIT_DOMAIN_KEY` is missing or equals `domain_pk_local_dev` while `ENVIRONMENT=production`
   5. With `respond()` returning a stub echo, sending a message via the ChatKit protocol persists thread + item rows in Postgres exactly once (no parallel writes from other code paths)
-**Plans:** 11 plans
+**Plans:** 11/11 plans complete
 
 *Wave 0 (test harness):*
 - [x] 04-01-PLAN.md — Test harness: pyproject.toml deps (openai-chatkit, openai-agents, openai, filetype) + 5 NEW skipped-test stubs + PNG/JPEG/WEBP/PDF byte fixtures *(completed 2026-05-03; SUMMARY: 04-01-SUMMARY.md)*
@@ -130,7 +130,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] 04-10-PLAN.md — Docker volume backend_attachments + .env.example [Phase 4] group (USER_SESSION_SECRET, USER_SESSION_TTL_SECONDS, FRONTEND_ORIGINS, optional MAX_ATTACHMENT_BYTES, ECHO_STUB_MODEL) (CHAT-05) *(completed 2026-05-03; SUMMARY: 04-10-SUMMARY.md)*
 
 *Wave 4 (spec reconciliation per CONTEXT.md `<post_research_reconciliation>` D-19 LOCKED):*
-- [ ] 04-11-PLAN.md — REQUIREMENTS.md CHAT-03/04 wording reconciliation (drops `client_secret` + `getClientSecret` references; aligns to self-hosted) + ARCHITECTURE.md §3.8 amendment paragraph (CHAT-03, CHAT-04)
+- [x] 04-11-PLAN.md — REQUIREMENTS.md CHAT-03/04 wording reconciliation (drops `client_secret` + `getClientSecret` references; aligns to self-hosted) + ARCHITECTURE.md §3.8 amendment paragraph (CHAT-03, CHAT-04)
 
 *Cross-cutting constraints (hold across all plans):*
 - PgChatKitStore is the ONLY thread-state write path (Pitfall #1)
@@ -240,7 +240,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8
 | 1. Foundation & Build Harness | 11/11 | Complete   | 2026-05-02 |
 | 2. Dummy CRM Service + Seed | 11/11 | Complete   | 2026-05-02 |
 | 3. Backend Foundations + Admin Auth | 11/11 | Complete   | 2026-05-03 |
-| 4. ChatKit Integration | 10/11 | Executing (Waves 0-3 complete: 04-01..04-10 complete; Wave 4 04-11 spec reconciliation next) | - |
+| 4. ChatKit Integration | 11/11 | Complete   | 2026-05-03 |
 | 5. Multi-Agent AI Core + Persist Observability | 0/TBD | Not started | - |
 | 6. Admin REST + WebSocket Live Stream | 0/TBD | Not started | - |
 | 7. Frontends — User Chat + Admin Panel | 0/TBD | Not started | - |
