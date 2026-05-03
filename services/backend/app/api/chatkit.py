@@ -40,9 +40,10 @@ NOT re-introduce them, even in prose):
 from __future__ import annotations
 
 from typing import Annotated, Any
+from urllib.parse import quote
 
 from chatkit.server import StreamingResult
-from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Path, Request, Response, status
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, ConfigDict, StringConstraints
 
@@ -329,12 +330,19 @@ async def download_attachment(
     attachment, data = await server.attachment_store.read_file(
         attachment_id, context,
     )
+    # CR-01 fix: RFC 6266 Content-Disposition encoding. ``attachment.name`` is
+    # client-supplied at create-attachment time and stored verbatim in
+    # ``chatkit_attachments.filename``; naive f-string interpolation enables
+    # quote injection (``a";attachment;x="b``), CRLF response-splitting, and
+    # corrupts non-ASCII filenames. Using ``filename*=UTF-8''<percent-encoded>``
+    # is the RFC-compliant form for Unicode and neutralises CR/LF/quote/backslash.
+    safe_name = quote(attachment.name, safe="")
     return Response(
         content=data,
         media_type=attachment.mime_type,
         headers={
             "Cache-Control": "private, max-age=300",
-            "Content-Disposition": f'inline; filename="{attachment.name}"',
+            "Content-Disposition": f"inline; filename*=UTF-8''{safe_name}",
         },
     )
 
