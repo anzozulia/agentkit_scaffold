@@ -39,7 +39,14 @@ COPY --from=builder --chown=app:app /app/pyproject.toml /app/pyproject.toml
 COPY --from=builder --chown=app:app /app/uv.lock /app/uv.lock
 USER app
 EXPOSE 8000
+# D-19 (Phase 3): probe /ready once Postgres is wired. INTENTIONALLY diverges from
+# services/crm/Dockerfile (which keeps /health to avoid Postgres-flap restart loops).
 HEALTHCHECK --interval=10s --timeout=3s --start-period=15s --retries=3 \
-    CMD python -c "import urllib.request, sys; sys.exit(0) if urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2).status == 200 else sys.exit(1)" \
+    CMD python -c "import urllib.request, sys; sys.exit(0) if urllib.request.urlopen('http://127.0.0.1:8000/ready', timeout=2).status == 200 else sys.exit(1)" \
         || exit 1
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+# BEND-07 + Pitfall #3: pin to single worker. In-process ConversationBus
+# (Phase 5/6) requires this — multi-worker uvicorn would split publishers
+# from subscribers across processes and silently drop admin WS events.
+# Documented swap path: replace ConversationBus with Redis pub/sub through
+# the same interface to scale workers (FORK_CHECKLIST §"scaling beyond v1").
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1"]

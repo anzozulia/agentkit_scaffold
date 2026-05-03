@@ -1,6 +1,6 @@
 -- infra/postgres/init.sql
--- Phase 2 (D-14): create both `agentkit` (Phase 3 backend) and `agentkit_crm` (Phase 2 CRM)
--- databases on first Postgres initialisation.
+-- Phase 2 (D-14): create the CRM DBs. Phase 3 (D-18): also creates agentkit_test
+-- for the backend integration test suite.
 --
 -- POSTGRES_DB=agentkit (from .env) is created BY the postgres entrypoint BEFORE this script
 -- runs, so we only create the second one here. We also create the test DB used by Phase 2
@@ -40,6 +40,10 @@ WHERE NOT EXISTS (SELECT 1 FROM pg_database WHERE datname = 'agentkit_crm')\gexe
 -- agentkit_crm_test -- for the Phase 2 integration test suite (D-15).
 SELECT format('CREATE DATABASE agentkit_crm_test OWNER %I', :'role')
 WHERE NOT EXISTS (SELECT 1 FROM pg_database WHERE datname = 'agentkit_crm_test')\gexec
+
+-- agentkit_test -- for the Phase 3 backend integration test suite (D-15/D-16).
+SELECT format('CREATE DATABASE agentkit_test OWNER %I', :'role')
+WHERE NOT EXISTS (SELECT 1 FROM pg_database WHERE datname = 'agentkit_test')\gexec
 
 -- (No CREATE DATABASE for `agentkit` -- the postgres image entrypoint already creates it
 --  from the POSTGRES_DB env var.)
