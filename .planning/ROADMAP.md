@@ -82,8 +82,8 @@ Decimal phases appear between their surrounding integers in numeric order.
   4. `POST /api/admin/auth/login` with valid credentials returns a JWT; every `/api/admin/*` route returns 401 without a valid `Authorization: Bearer ...` header
   5. The backend refuses to start when `ENVIRONMENT=production` and any dev secret (JWT secret, admin password) still equals its dev default
 **Plans:** 10 plans
-- [ ] 03-01-PLAN.md — Phase 3 prerequisites: pyproject.toml deps + .env.example activations + init.sql agentkit_test + Dockerfile HEALTHCHECK /ready + CMD --workers 1 (BEND-07)
-- [ ] 03-02-PLAN.md — Settings module + prod-secret validator (D-04..D-07) + 7-case unit test using direct Settings(_env_file=None, ...) instantiation
+- [x] 03-01-PLAN.md — Phase 3 prerequisites: pyproject.toml deps + .env.example activations + init.sql agentkit_test + Dockerfile HEALTHCHECK /ready + CMD --workers 1 (BEND-07)
+- [x] 03-02-PLAN.md — Settings module + prod-secret validator (D-04..D-07) + 7-case unit test using direct Settings(_env_file=None, ...) instantiation
 - [ ] 03-03-PLAN.md — Persistence layer: 7 SQLAlchemy 2.0 models with org_id (ADR 0001), Base, db.py session deps (D-14)
 - [ ] 03-04-PLAN.md — Alembic init: env.py with 4 Pitfall #9 mitigations, first migration (7 tables), Makefile migrate-backend + migrate-backend-revision
 - [ ] 03-05-PLAN.md — Auth utilities: argon2-cffi password hashing + PyJWT HS256 with algorithms=["HS256"] list defense (D-09)
