@@ -76,15 +76,26 @@ class UserSession:
     exp: int
 
 
-def encode_user_session(conversation_id: uuid.UUID, user_name: str) -> tuple[str, int]:
+def encode_user_session(
+    conversation_id: uuid.UUID,
+    user_name: str,
+    iat: int | None = None,
+) -> tuple[str, int]:
     """Mint a fresh signed-JWT cookie payload.
 
     Returns (token_string, exp_unix_seconds). Caller persists exp_unix_seconds via
     Set-Cookie's Max-Age; Phase 4 also passes it back through to the FE if a debug
     endpoint surfaces it. Sliding-TTL reissue is handled by get_user_session.
+
+    WR-02 — when ``iat`` is provided (the sliding-refresh path inside
+    ``get_user_session``), the **original** ``iat`` is preserved so admin-side
+    session-age analytics and any future "force re-auth every 24h regardless of
+    activity" policy can compute session duration. ``exp`` always slides to
+    ``time.time() + user_session_ttl_seconds``.
     """
-    iat = int(time.time())
-    exp = iat + settings.user_session_ttl_seconds
+    now = int(time.time())
+    iat = now if iat is None else iat
+    exp = now + settings.user_session_ttl_seconds
     payload = {
         "sub": str(conversation_id),
         "user_name": user_name,
@@ -195,9 +206,13 @@ async def get_user_session(
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED) from None
 
     # Sliding refresh — issue a fresh cookie on every successful invocation.
+    # WR-02: preserve the ORIGINAL ``iat`` so session-age analytics work and a
+    # future "max session age regardless of activity" policy is enforceable.
+    # Only ``exp`` slides; ``iat`` stays pinned to the original session start.
     new_token, _new_exp = encode_user_session(
         user_session.conversation_id,
         user_session.user_name,
+        iat=user_session.iat,
     )
     set_user_session_cookie(response, new_token)
 
