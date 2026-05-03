@@ -13,9 +13,10 @@ fields still equals its placeholder (substring matching is rejected as too
 brittle — D-07).
 
 If a future phase changes a placeholder in .env.example, this dict MUST be
-updated in the same commit. Phase 4 will add the ChatKit domain key entry
-("domain_pk_local_dev") when CHAT-06 lands. Phase 8 keeps GRAFANA_ADMIN_PASSWORD
-out of this dict — Grafana provisioning owns that gate.
+updated in the same commit. Phase 4 added two entries: `chatkit_domain_key`
+(CHAT-06; "domain_pk_local_dev") and `user_session_secret` (D-03 per CONTEXT.md
+04; "user-session-secret-change-me"). Phase 8 keeps GRAFANA_ADMIN_PASSWORD out
+of this dict — Grafana provisioning owns that gate.
 
 D-06 ENVIRONMENT SEMANTICS
 ==========================
@@ -27,7 +28,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import EmailStr, PostgresDsn, RedisDsn, SecretStr, model_validator
+from pydantic import EmailStr, PostgresDsn, RedisDsn, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # Lockstep with .env.example — exact-string match per D-07.
@@ -36,6 +37,8 @@ _DEV_DEFAULTS: dict[str, str] = {
     "jwt_secret": "dev-secret-change-me",
     "admin_password": "admin-change-me",
     "openai_api_key": "sk-REPLACE-ME",
+    "chatkit_domain_key": "domain_pk_local_dev",                # Phase 4 — CHAT-06 (D-12)
+    "user_session_secret": "user-session-secret-change-me",     # Phase 4 — D-03 (D-12)
 }
 
 
@@ -66,6 +69,29 @@ class Settings(BaseSettings):
     # ---- Logging (Plan 09 reads these) ----
     log_level: str = "INFO"
     log_format: Literal["json", "console"] = "json"
+
+    # ---- ChatKit (Phase 4 — D-03, D-08, D-10, D-12, D-15) ----
+    # Required + gated in production via _DEV_DEFAULTS.
+    chatkit_domain_key: SecretStr        # CHAT-06 — OpenAI ChatKit domain key
+    user_session_secret: SecretStr       # D-03 — separate from JWT_SECRET (admin auth secret)
+    # Defaults — env-driven for fork flexibility (RESEARCH §9.2 table).
+    user_session_ttl_seconds: int = 3600  # D-04 — 1h sliding TTL for the user-session cookie
+    frontend_origins: list[str] = ["http://localhost:5173"]  # D-10 — CORS allowlist (CSV-parsed)
+    echo_stub_model: str = "gpt-5.4-mini"  # D-09 — Phase 4 echo Agent; Phase 5 deletes (admin DB-driven)
+    max_attachment_bytes: int = 26_214_400  # D-08 — 25MB cap (advisory client; server enforces)
+
+    @field_validator("frontend_origins", mode="before")
+    @classmethod
+    def _parse_csv(cls, v: str | list[str]) -> list[str]:
+        """Parse FRONTEND_ORIGINS env var: comma-separated string -> list[str].
+
+        pydantic-settings sets `mode='before'` so the env-var string lands here
+        BEFORE pydantic's type coercion runs. The default value (already a list)
+        is passed through unchanged.
+        """
+        if isinstance(v, str):
+            return [origin.strip() for origin in v.split(",") if origin.strip()]
+        return v
 
     @model_validator(mode="after")
     def _refuse_dev_defaults_in_production(self) -> Settings:

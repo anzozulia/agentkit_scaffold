@@ -43,6 +43,10 @@ _BASE_KWARGS: dict[str, Any] = {
     "admin_email": "admin@example.com",
     "admin_password": "admin-change-me",
     "openai_api_key": "sk-REPLACE-ME",
+    # Phase 4 (D-12) — required SecretStr fields; dev placeholders match _DEV_DEFAULTS.
+    # Tests below that assert prod-rotation success must override these too.
+    "chatkit_domain_key": "domain_pk_local_dev",
+    "user_session_secret": "user-session-secret-change-me",
     # environment not set here — each test passes its own.
 }
 
@@ -91,6 +95,9 @@ def test_production_with_all_rotated_succeeds() -> None:
         jwt_secret="real-prod-secret-32-bytes-min",
         admin_password="real-prod-password",
         openai_api_key="sk-real-key-from-openai-dashboard",
+        # Phase 4 D-12 additions — also rotated so the 5-key gate passes.
+        chatkit_domain_key="real-prod-chatkit-domain-key",
+        user_session_secret="real-prod-user-session-secret-32-bytes",
     )
     assert s.environment == "production"
     assert s.jwt_secret.get_secret_value() == "real-prod-secret-32-bytes-min"
@@ -117,5 +124,9 @@ def test_production_with_partial_substring_match_succeeds() -> None:
         jwt_secret="my-real-prod-secret-change-me-please",
         admin_password="real-prod-password",
         openai_api_key="sk-real-key",
+        # Phase 4 D-12 additions — rotate to non-defaults; substring "change-me" remains in
+        # user_session_secret to also exercise D-07 exact-vs-substring distinction here.
+        chatkit_domain_key="real-prod-chatkit-domain-key",
+        user_session_secret="real-prod-user-session-secret-change-me-extras",
     )
     assert s.environment == "production"
