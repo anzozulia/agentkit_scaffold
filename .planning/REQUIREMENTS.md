@@ -54,7 +54,7 @@ Requirements for initial release. Each maps to roadmap phases.
 - [x] **CHAT-02**: Backend implements a `PgChatKitStore` against Postgres as the only write path for ChatKit thread/item state
 - [ ] **CHAT-03**: Backend exposes `POST /api/chatkit/session` that mints a ChatKit `client_secret` server-side, binding it to the user's name captured from the FE
 - [x] **CHAT-04**: Backend exposes `POST /api/chatkit/refresh` for ChatKit's near-expiry token refresh flow
-- [ ] **CHAT-05**: Backend supports image and document attachments via ChatKit's native attachment endpoints; uploads are validated by size + MIME sniff + type allowlist (only OpenAI-supported types)
+- [x] **CHAT-05**: Backend supports image and document attachments via ChatKit's native attachment endpoints; uploads are validated by size + MIME sniff + type allowlist (only OpenAI-supported types)
 - [x] **CHAT-06**: Backend startup checks fail loudly if domain-key / public-key configuration is missing or wrong
 
 ### Multi-Agent AI Core
@@ -270,7 +270,7 @@ Which phases cover which requirements. Updated during roadmap creation.
 | CHAT-02 | Phase 4 | Complete |
 | CHAT-03 | Phase 4 | Pending |
 | CHAT-04 | Phase 4 | Complete |
-| CHAT-05 | Phase 4 | Pending |
+| CHAT-05 | Phase 4 | Complete |
 | CHAT-06 | Phase 4 | Complete |
 | AI-01 | Phase 5 | Pending |
 | AI-02 | Phase 5 | Pending |

@@ -3,15 +3,15 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: executing
-stopped_at: Phase 4 plan 05 (Wave 2 — AgentKitContext dataclass + PgChatKitStore for CHAT-02) complete
-last_updated: "2026-05-03T20:16:22Z"
+stopped_at: Phase 4 plan 06 (Wave 2 — AttachmentStoreImpl + filetype-sniff pipeline for CHAT-05) complete
+last_updated: "2026-05-03T20:34:09.791Z"
 last_activity: 2026-05-03
 progress:
   total_phases: 8
   completed_phases: 3
   total_plans: 44
-  completed_plans: 38
-  percent: 86
+  completed_plans: 39
+  percent: 89
 ---
 
 # Project State
@@ -26,11 +26,11 @@ See: .planning/PROJECT.md (updated 2026-05-02)
 ## Current Position
 
 Phase: 04 (chatkit-integration) — EXECUTING
-Plan: 6 of 11 (Wave 2 — 04-05 complete; 04-06 + 04-07 next, parallelizable)
+Plan: 7 of 11 (Wave 2 — 04-05 + 04-06 complete; 04-07 next)
 Status: Ready to execute
 Last activity: 2026-05-03
 
-Progress: [████████▌░] 86%
+Progress: [█████████░] 89%
 
 ## Performance Metrics
 
@@ -60,6 +60,7 @@ Progress: [████████▌░] 86%
 | Phase 04 P03 | 5min | 2 tasks | 2 files |
 | Phase 04 P04 | 4min | 2 tasks | 5 files |
 | Phase 04 P05 | 8min | 2 tasks | 4 files |
+| Phase 04 P06 | 8min | 2 tasks | 4 files |
 
 ## Accumulated Context
 
@@ -111,6 +112,10 @@ Recent decisions affecting current work:
 - [Phase 04]: Plan 04-05: Used pydantic.TypeAdapter cached at import time for ThreadItem/Attachment discriminated-union deserialization. ChatKit's chatkit.types exposes ThreadItem and Attachment as typing.Annotated[Union[...], Discriminator] tag-unions, NOT as concrete BaseModel classes — so .model_validate() doesn't exist on the union itself. TypeAdapter is the standard pydantic v2 idiom for this; cached at module level so each store call pays only the validate-Python cost.
 - [Phase 04]: Plan 04-05: Test conftest.py extended in lockstep — added chatkit_attachment to the imports tuple so Base.metadata.create_all picks it up, AND added chatkit_attachments to the TRUNCATE list (FK-reverse before conversations). Same lockstep pattern plan 04-04 used for test_migration_schema.py — when adding a new model, the same plan that uses the model in tests must also update conftest.
 - [Phase 04]: Plan 04-05: load_attachment reconstructs as FileAttachment (the discriminated-union default with id/name/mime_type slots). Plan 04-06 may upgrade to branch on sniffed_mime ("image/*" → ImageAttachment with preview_url). FileAttachment is the safe Phase-4 default since the demo serves attachments via download URL not inline preview.
+- [Phase ?]: Phase 04 Plan 04-06: AttachmentStoreImpl extends 3 ABC methods + adds 2 custom write_file/read_file methods. chatkit.store.AttachmentStore declares only 3 abstract methods; the byte-transfer surface is the codebase's own contract that plan 04-08's chatkit router invokes directly. Mirrors customer-support sample's LocalAttachmentStore shape.
+- [Phase ?]: Phase 04 Plan 04-06: _pending_claims in-memory dict on the AttachmentStoreImpl instance carries client-claimed MIME from create_attachment to write_file for the cross-check (Reject 4 / Pitfall #10). Cleared idempotently on every write_file outcome and on delete_attachment. Single-worker uvicorn (D-19) keeps it correct; commercial multi-worker forks would route this through Redis (same swap pattern as ConversationBus).
+- [Phase ?]: Phase 04 Plan 04-06: filetype.* added to mypy ignore_missing_imports overrides — filetype 1.2.0 ships no py.typed marker. Conservative scope-add (only filetype.*, not project-wide loosening); mirrors existing entries for asyncpg/alembic/prometheus_fastapi_instrumentator.
+- [Phase ?]: Phase 04 Plan 04-06: docker compose restart does NOT propagate pyproject.toml edits to the container under macOS Docker Desktop overlay-fs. Symptom: in-container pyproject.toml view truncated; mypy reports TOML parse error. Fixed by docker compose restart backend (re-binds the inode). Pre-existing infra issue; flagged for Phase 8 docker-hardening.
 
 ### Pending Todos
 
@@ -147,7 +152,7 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-05-03T20:16:22Z
-Stopped at: Phase 4 plan 05 (Wave 2 — AgentKitContext dataclass + PgChatKitStore for CHAT-02) complete
-Resume file: .planning/phases/04-chatkit-integration/04-05-SUMMARY.md
+Last session: 2026-05-03T20:34:09.785Z
+Stopped at: Phase 4 plan 06 (Wave 2 — AttachmentStoreImpl + filetype-sniff pipeline for CHAT-05) complete
+Resume file: .planning/phases/04-chatkit-integration/04-06-SUMMARY.md
 Next action: execute Phase 4 Wave 2 sibling plans (04-06 AttachmentStoreImpl + 04-07 AgentKitServer — parallelizable; both depend on 04-05's PgChatKitStore being on disk) via /gsd-execute-phase

@@ -121,7 +121,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 
 *Wave 2 (ChatKit subclasses — parallel after Wave 1):*
 - [x] 04-05-PLAN.md — PgChatKitStore: 13 abstract Store methods + generate_thread_id override (single ID, two views per ARCHITECTURE §3.5); the ONLY thread-state write path (CHAT-02 / SC1 / SC5) *(completed 2026-05-03; SUMMARY: 04-05-SUMMARY.md)*
-- [ ] 04-06-PLAN.md — AttachmentStoreImpl: filetype.py 4-reject pipeline (413 oversize / 415 allowlist / 415 mime-mismatch / accept) + D-17 per-conversation auth check (CHAT-05 / SC3)
+- [x] 04-06-PLAN.md — AttachmentStoreImpl: filetype.py 4-reject pipeline (413 oversize / 415 allowlist / 415 mime-mismatch / accept) + D-17 per-conversation auth check (CHAT-05 / SC3)
 - [ ] 04-07-PLAN.md — AgentKitServer subclass + echo-stub respond() running through chatkit.agents.stream_agent_response (Phase 5 swap is one-line) (CHAT-01)
 
 *Wave 3 (API surface + infra — parallel after Wave 2):*
@@ -240,7 +240,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8
 | 1. Foundation & Build Harness | 11/11 | Complete   | 2026-05-02 |
 | 2. Dummy CRM Service + Seed | 11/11 | Complete   | 2026-05-02 |
 | 3. Backend Foundations + Admin Auth | 11/11 | Complete   | 2026-05-03 |
-| 4. ChatKit Integration | 1/11 | Executing (Wave 0 complete; Wave 1 ready) | - |
+| 4. ChatKit Integration | 6/11 | Executing (Waves 0-2 partial: 04-01..04-06 complete; 04-07 next) | - |
 | 5. Multi-Agent AI Core + Persist Observability | 0/TBD | Not started | - |
 | 6. Admin REST + WebSocket Live Stream | 0/TBD | Not started | - |
 | 7. Frontends — User Chat + Admin Panel | 0/TBD | Not started | - |
