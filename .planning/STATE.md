@@ -3,15 +3,15 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: executing
-stopped_at: Phase 4 plan 02 (Wave 1 — Settings extension for CHAT-06) complete
-last_updated: "2026-05-03T19:47:23.853Z"
+stopped_at: Phase 4 plan 03 (Wave 1 — user-session cookie helper for CHAT-04) complete
+last_updated: "2026-05-03T19:56:59.357Z"
 last_activity: 2026-05-03
 progress:
   total_phases: 8
   completed_phases: 3
   total_plans: 44
-  completed_plans: 35
-  percent: 80
+  completed_plans: 36
+  percent: 82
 ---
 
 # Project State
@@ -26,11 +26,11 @@ See: .planning/PROJECT.md (updated 2026-05-02)
 ## Current Position
 
 Phase: 04 (chatkit-integration) — EXECUTING
-Plan: 3 of 11 (Wave 1 — 04-02, 04-03, 04-04 ready to execute in parallel after 04-01)
+Plan: 4 of 11 (Wave 1 — 04-02, 04-03, 04-04 ready to execute in parallel after 04-01)
 Status: Ready to execute
 Last activity: 2026-05-03
 
-Progress: [████████░░] 80%
+Progress: [████████░░] 82%
 
 ## Performance Metrics
 
@@ -57,6 +57,7 @@ Progress: [████████░░] 80%
 
 *Updated after each plan completion. Plan 11 verification run on 2026-05-02 (16/16 acceptance criteria green; see 01-VERIFICATION.md). Plan 04-01 SUMMARY: .planning/phases/04-chatkit-integration/04-01-SUMMARY.md (43 tests pass + 6 skipped post-plan).*
 | Phase 04 P02 | 6min | - tasks | - files |
+| Phase 04 P03 | 5min | 2 tasks | 2 files |
 
 ## Accumulated Context
 
@@ -99,6 +100,9 @@ Recent decisions affecting current work:
 - [Phase ?]: Phase 4 Plan 02: USER_SESSION_SECRET added to .env.example + .env in this plan rather than 04-09 Task 3 — Settings module loads at import time, blocking Rule 3.
 - [Phase ?]: Phase 4 Plan 02: docker compose restart does NOT re-read env_file: declarations; only docker compose up -d (recreate) does. Documented for future plan executors editing .env.
 - [Phase ?]: Phase 4 Plan 02: pydantic-settings reads os.environ even with _env_file=None — adding 2 new dev-default env vars to running container forced Phase-3 test_settings.py _BASE_KWARGS to also include them (regression-fix bundled with Task 1).
+- [Phase 04]: Phase 4 Plan 03: Used UserSessionDep type alias in test fixtures (matches Phase 3 AdminDep pattern); sidesteps Ruff B008 cleanly without # noqa comments.
+- [Phase 04]: Phase 4 Plan 03: Sliding-TTL test asserts Set-Cookie presence on success, not strict exp monotonicity — same-wall-second encode calls produce identical exp; Max-Age in browser is what gives sliding-TTL teeth.
+- [Phase 04]: Phase 4 Plan 03: Ad-hoc test-router fixture pattern established (yield/finally with app.router.routes filter); reusable for any plan that dep-tests a router-level dep before its real consumers exist.
 
 ### Pending Todos
 
@@ -135,7 +139,7 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-05-03T19:47:23.848Z
-Stopped at: Phase 4 plan 02 (Wave 1 — Settings extension for CHAT-06) complete
-Resume file: .planning/phases/04-chatkit-integration/04-02-SUMMARY.md
+Last session: 2026-05-03T19:56:59.351Z
+Stopped at: Phase 4 plan 03 (Wave 1 — user-session cookie helper for CHAT-04) complete
+Resume file: .planning/phases/04-chatkit-integration/04-03-SUMMARY.md
 Next action: execute Phase 4 Wave 1 plans (04-02, 04-03, 04-04 — parallelizable after 04-01) via /gsd-execute-phase
