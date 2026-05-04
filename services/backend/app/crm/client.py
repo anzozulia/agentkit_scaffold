@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import uuid
 from typing import Any
+from urllib.parse import quote
 
 import httpx
 from pydantic import BaseModel, ValidationError
@@ -124,11 +125,20 @@ class CrmClient:
             return {"error": "contract_drift", "message": str(exc)[:200]}
 
     async def get_product(self, slug: str) -> dict[str, Any]:
-        return await self._json_get(f"/api/products/{slug}", ProductResponse)
+        # WR-02: URL-encode slug before path interpolation. The agent (LLM)
+        # supplies slug, which is influenceable by user prompt. httpx does
+        # NOT URL-encode path components in base_url + relative path
+        # concatenation, so a slug like "../orders/<uuid>" would otherwise
+        # be passed verbatim and traverse the CRM API surface.
+        return await self._json_get(
+            f"/api/products/{quote(slug, safe='')}", ProductResponse,
+        )
 
     async def check_availability(self, slug: str) -> dict[str, Any]:
+        # WR-02: URL-encode slug, see get_product rationale.
         return await self._json_get(
-            f"/api/products/{slug}/availability", ProductAvailabilityResponse,
+            f"/api/products/{quote(slug, safe='')}/availability",
+            ProductAvailabilityResponse,
         )
 
     # ---- Returns ----------------------------------------------------------
