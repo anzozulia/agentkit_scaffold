@@ -10,8 +10,10 @@ This test file pins the structural contract:
 - Subclass relationship: AgentKitServer is ``ChatKitServer[AgentKitContext]``.
 - ``__init__`` instantiates PgChatKitStore + AttachmentStoreImpl and threads
   them through ``super().__init__(store=..., attachment_store=...)``.
-- ``_echo_agent`` field exists with name='EchoAgent', model=settings.echo_stub_model,
-  tools=[], and a non-empty instructions string mentioning Phase 4 echo.
+- ``_echo_agent`` field exists with name='EchoAgent', model="gpt-4o-mini" literal
+  (plan 05-03 removed the settings.echo_stub_model indirection per D-18; plan 05-08
+  deletes this module entirely), tools=[], and a non-empty instructions string
+  mentioning Phase 4 echo.
 - ``respond`` exists, is async, has the correct signature (thread, user_message,
   context), and returns an ``AsyncIterator[ThreadStreamEvent]`` (annotated).
 - Anti-pattern grep: source has NO ``ConversationService`` / ``IChatKitGateway`` /
@@ -116,15 +118,19 @@ def test_init_calls_super_with_store_and_attachment_store() -> None:
 
 
 def test_echo_agent_has_locked_shape() -> None:
-    """_echo_agent is built with name='EchoAgent', model=settings.echo_stub_model,
-    tools=[], instructions != ''."""
+    """_echo_agent is built with name='EchoAgent', model="gpt-4o-mini" literal,
+    tools=[], instructions != ''.
+
+    Plan 05-03 (D-18) removed the settings.echo_stub_model indirection — the
+    field is gone from Settings; the literal lives directly in server.py until
+    plan 05-08 deletes the whole module.
+    """
     from app.chatkit.server import AgentKitServer
-    from app.settings import settings
 
     server = AgentKitServer()
     agent = server._echo_agent
     assert agent.name == "EchoAgent"
-    assert agent.model == settings.echo_stub_model
+    assert agent.model == "gpt-4o-mini"
     assert agent.tools == []
     assert agent.instructions is not None
     assert isinstance(agent.instructions, str)
@@ -134,11 +140,12 @@ def test_echo_agent_has_locked_shape() -> None:
     assert "echo" in agent.instructions.lower() or "Echo" in agent.instructions
 
 
-def test_echo_agent_built_with_settings_echo_stub_model() -> None:
-    """Source uses the literal ``model=settings.echo_stub_model`` — Phase 5
-    deletes this field, so the literal serves as a grep target for the swap."""
+def test_echo_agent_built_with_literal_model() -> None:
+    """Source uses the literal ``model="gpt-4o-mini"`` — plan 05-03 removed the
+    settings.echo_stub_model indirection (D-18); plan 05-08 deletes the whole
+    module. The literal serves as a swap-point grep target for plan 05-08."""
     src = _read_server_source()
-    assert "model=settings.echo_stub_model" in src
+    assert 'model="gpt-4o-mini"' in src
 
 
 # --------------------------------------------------------------------------

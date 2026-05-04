@@ -7,8 +7,10 @@ Store, the attachment store, and the per-request context dataclass).
 The class wires the two Wave 2 sibling stores into chatkit-python's framework
 via the SDK constructor; see :meth:`AgentKitServer.__init__` below for the
 exact call shape. The echo-stub agent is built once at construction time with
-the env-driven model from ``settings.echo_stub_model``; Phase 5 deletes the
-field entirely and uses admin-configurable per-agent configs.
+a hardcoded model literal (``"gpt-4o-mini"``); the previous indirection through
+``settings.echo_stub_model`` was removed in plan 05-03 (D-18 — the Settings
+field is gone). Plan 05-08 deletes this whole module and replaces it with
+admin-configurable per-agent configs.
 
 The :meth:`AgentKitServer.respond` body mirrors the canonical customer-support
 sample shape (RESEARCH §6.2):
@@ -48,7 +50,6 @@ from chatkit.types import ThreadMetadata, ThreadStreamEvent, UserMessageItem
 from app.chatkit.attachments import AttachmentStoreImpl
 from app.chatkit.context import AgentKitContext
 from app.chatkit.store import PgChatKitStore
-from app.settings import settings
 
 
 class AgentKitServer(ChatKitServer[AgentKitContext]):
@@ -80,7 +81,7 @@ class AgentKitServer(ChatKitServer[AgentKitContext]):
             AgentContext[AgentKitContext]
         ](
             name="EchoAgent",
-            model=settings.echo_stub_model,
+            model="gpt-4o-mini",  # plan 05-03 (D-18): literal; settings.echo_stub_model removed; whole module deleted in plan 05-08
             instructions=(
                 "You are a Phase 4 echo stub. Return the user's last message verbatim, "
                 "prefixed with '[Phase 4 echo] '. Phase 5 will replace you with a real "
