@@ -3,15 +3,15 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: executing
-stopped_at: Completed 06-04-PLAN.md
-last_updated: "2026-05-04T19:00:28.075Z"
+stopped_at: Completed 06-05-PLAN.md
+last_updated: "2026-05-04T19:17:17.414Z"
 last_activity: 2026-05-04
 progress:
   total_phases: 8
   completed_phases: 5
   total_plans: 58
-  completed_plans: 56
-  percent: 97
+  completed_plans: 57
+  percent: 98
 ---
 
 # Project State
@@ -26,11 +26,11 @@ See: .planning/PROJECT.md (updated 2026-05-02)
 ## Current Position
 
 Phase: 06 (admin-rest-websocket-live-stream) — EXECUTING
-Plan: 5 of 6
+Plan: 6 of 6
 Status: Ready to execute
 Last activity: 2026-05-04
 
-Progress: [██████████] 97%
+Progress: [██████████] 98%
 
 ## Performance Metrics
 
@@ -74,6 +74,7 @@ Progress: [██████████] 97%
 | Phase 06 P02 | 4min | 2 tasks | 2 files |
 | Phase 06 P06-03 | 35min | 4 tasks | 8 files |
 | Phase 06 P04 | 6min | 3 tasks | 4 files |
+| Phase 06 P06-05 | 12min | 3 tasks | 5 files |
 
 ## Accumulated Context
 
@@ -162,6 +163,10 @@ Recent decisions affecting current work:
 - [Phase ?]: Phase 6 Plan 06-04: in-place AgentRepo extension over file relocation (D-49) — researcher recommendation; preserved Phase 5 surface with zero churn to agent_factory/AgentKitContext/chatkit_session_router; new methods coexist with shared _db + org_id discipline.
 - [Phase ?]: Phase 6 Plan 06-04: handler-side validation against app.state.available_models (RESEARCH §Q3) — Pydantic field_validators cannot read request.app.state cleanly; structured 422 detail [{loc,msg,type}] in handler enables Phase 7 field-level error rendering.
 - [Phase ?]: Phase 6 Plan 06-04: 3 org_id filter sites in repo.py (Phase 5 + 2 new) instead of 4 — update_by_key delegates to get_by_key rather than duplicating SQL; ADR 0001 invariant satisfied (every SELECT/UPDATE path goes through filtered fetch).
+- [Phase 06]: Plan 06-05: StatsRangeMeta + ComparisonPeriodMeta sub-models lack populate_by_name=True (only the top-level StatsOverviewResponse has it). Constructed via Schema.model_validate({"from": ...}) using the alias key — kwargs construction is impossible since the field's alias is the Python keyword 'from'. Stays inside files_modified scope (no schemas.py edit). Future plans constructing these sub-models in repo code MUST use the model_validate idiom.
+- [Phase 06]: Plan 06-05: SQLAlchemy 2.0 column-name collision with mypy — when a func.count(...).label('count') result is accessed as row.count, mypy resolves to the func.count callable instead of the column value. Workaround: use unique label names (n, err_n) instead of count/error_count. Same pattern applies to any aggregate label sharing a name with a func.* callable.
+- [Phase 06]: Plan 06-05: FastAPI 0.135+ deprecated status.HTTP_422_UNPROCESSABLE_ENTITY in favor of HTTP_422_UNPROCESSABLE_CONTENT. Use the literal int 422 in HTTPException to remain stable across FastAPI versions; emits no DeprecationWarning.
+- [Phase 06]: Plan 06-05: Test seeds at the cur/prev window boundary (e.g., now - 24h exactly) race the handler's later datetime.now(UTC) call. Offset boundary-sensitive seeds by 30 minutes from the boundary in both delta_pct tests so timing slop in datetime.now() between seed and handler can no longer push a row across the boundary.
 
 ### Pending Todos
 
@@ -198,7 +203,7 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-05-04T19:00:28.068Z
-Stopped at: Completed 06-04-PLAN.md
+Last session: 2026-05-04T19:17:17.407Z
+Stopped at: Completed 06-05-PLAN.md
 Resume file: 
-Next action: Plan 06-03 (Conversations REST list + detail + ConversationRepo + alembic indexes migration — D-26..D-30, D-40, D-51 ship). Wave 1 plan 06-02 is complete; ConversationBusProtocol surface is verified by isinstance + 5-event round-trip. D-39 SC #5 OR-clause is half-done; Plan 06-06 owns the matching app/api/admin/ws.py code-comment when the WS handler ships. Full backend suite green (196 passed + 7 skipped — 1 pre-existing + 6 remaining Wave 0 stubs to be populated by plans 06-03..06-06).
+None
