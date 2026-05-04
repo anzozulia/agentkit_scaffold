@@ -11,10 +11,10 @@ Cast to float Python-side; schema fields are typed `float | None`.
 Construction note (Plan 06-05 deviation Rule 3): the StatsRangeMeta and
 ComparisonPeriodMeta sub-models do NOT have populate_by_name=True (only the
 top-level StatsOverviewResponse does), so the keyword `from` cannot be passed
-as `from_=...` at construction. We use the dict-unpack idiom
-``StatsRangeMeta(**{"from": ..., "to": ..., "granularity": ...})`` which keeps
-the schemas.py file outside this plan's files_modified scope while still
-producing a valid StatsRangeMeta instance.
+as `from_=...` at construction. We use the alias-input idiom
+``StatsRangeMeta.model_validate({"from": ..., "to": ..., "granularity": ...})``
+which keeps the schemas.py file outside this plan's files_modified scope
+while still producing a valid StatsRangeMeta instance.
 """
 from __future__ import annotations
 
