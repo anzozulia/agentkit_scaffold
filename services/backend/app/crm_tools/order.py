@@ -16,39 +16,43 @@ the SDK silently produces empty-string results on tool exceptions.
 """
 from __future__ import annotations
 
+import json
 import uuid
 from typing import Any
 
 from agents import RunContextWrapper, function_tool
 from chatkit.agents import AgentContext
-from pydantic import BaseModel, ConfigDict
 
 from app.chatkit.context import AgentKitContext
 
-
-# ---- Pydantic input models — concrete typed fields + extra='forbid' ----
-
-class GetOrderStatusInput(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    order_id: uuid.UUID
-
-
-class ListOrdersInput(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    customer_name: str
-
-
-class GetOrderTrackingInput(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    order_id: uuid.UUID
+# Tool input strictness is enforced by ``function_tool(strict_mode=True)`` (the
+# SDK default), which calls ``ensure_strict_json_schema`` and sets
+# ``additionalProperties: False`` on every generated schema. Verified by
+# ``tests/test_tool_schemas.py`` — the unit-level guard for AI-04 / Pitfall #5.
+# (WR-03: a previous Pydantic input-model class layer was dead code; the
+# ``function_tool`` decorator derives the schema from the function signature.)
 
 
 # ---- function_tools ----------------------------------------------------------
 
-def _failure(ctx: Any, exc: BaseException) -> str:
+def _failure(
+    ctx: RunContextWrapper[AgentContext[AgentKitContext]],
+    exc: Exception,
+) -> str:
     """Convert an unexpected exception into a structured tool-error result so
-    PersistRunHooks can capture it and the LLM can apologise/recover."""
-    return f'{{"error":"tool_error","message":"{type(exc).__name__}: {exc!s}"}}'
+    PersistRunHooks can capture it and the LLM can apologise/recover.
+
+    BL-04: build the payload via ``json.dumps`` so a quote/newline/control char
+    in ``str(exc)`` (extremely common in pydantic.ValidationError messages)
+    cannot corrupt the JSON, which would otherwise be parsed as ``{"raw": ...}``
+    by PersistRunHooks.on_tool_end and silently classified as success.
+    Also caps the message at 500 chars to mitigate prompt-injection-via-
+    exception-message and to keep the tool-result payload bounded.
+    """
+    return json.dumps({
+        "error": "tool_error",
+        "message": f"{type(exc).__name__}: {exc!s}"[:500],
+    })
 
 
 @function_tool(failure_error_function=_failure)

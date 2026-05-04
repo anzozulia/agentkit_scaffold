@@ -1,42 +1,35 @@
 """Catalog specialist tools (D-13; AI-03). Read-only.
 
-Pitfall #5 + AI-04: every input model uses concrete typed fields with
-``extra='forbid'``. NO ``dict[str, Any]``, NO bare ``list``, NO
-``Optional[Union[A,B,C]]``.
+Pitfall #5 + AI-04: tool input strictness is enforced by
+``function_tool(strict_mode=True)`` (the SDK default), which calls
+``ensure_strict_json_schema`` and sets ``additionalProperties: False`` on
+every generated JSON schema. Verified by ``tests/test_tool_schemas.py`` — the
+unit-level guard for the "no Dict[str, Any], no bare list, no Optional[Union]"
+contract. (WR-03: a previous Pydantic input-model class layer was dead code;
+the ``function_tool`` decorator derives the schema from the function
+signature, not from auxiliary classes.)
 """
 from __future__ import annotations
 
+import json
 from typing import Any
 
 from agents import RunContextWrapper, function_tool
 from chatkit.agents import AgentContext
-from pydantic import BaseModel, ConfigDict
 
 from app.chatkit.context import AgentKitContext
 
 
-class SearchProductsInput(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    q: str | None = None
-    in_stock: bool | None = None
-    min_price_cents: int | None = None
-    max_price_cents: int | None = None
-    limit: int = 20
-    offset: int = 0
-
-
-class GetProductInput(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    slug: str
-
-
-class CheckAvailabilityInput(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    slug: str
-
-
-def _failure(ctx: Any, exc: BaseException) -> str:
-    return f'{{"error":"tool_error","message":"{type(exc).__name__}: {exc!s}"}}'
+def _failure(
+    ctx: RunContextWrapper[AgentContext[AgentKitContext]],
+    exc: Exception,
+) -> str:
+    """BL-04: ``json.dumps`` so a quote/newline in ``str(exc)`` cannot corrupt
+    the JSON output. See app/crm_tools/order.py::_failure for the full rationale."""
+    return json.dumps({
+        "error": "tool_error",
+        "message": f"{type(exc).__name__}: {exc!s}"[:500],
+    })
 
 
 @function_tool(failure_error_function=_failure)

@@ -9,34 +9,33 @@ tool exists per Phase 2 scope (CRM-06 was removed; CONTEXT.md
 """
 from __future__ import annotations
 
+import json
 import uuid
 from typing import Any
 
 from agents import RunContextWrapper, function_tool
 from chatkit.agents import AgentContext
-from pydantic import BaseModel, ConfigDict
 
 from app.chatkit.context import AgentKitContext
 
-
-class CancelOrderInput(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    order_id: uuid.UUID
-
-
-class CreateReturnInput(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    order_id: uuid.UUID
-    reason: str
+# Tool input strictness is enforced by ``function_tool(strict_mode=True)`` (the
+# SDK default), which calls ``ensure_strict_json_schema`` and sets
+# ``additionalProperties: False`` on every generated schema. Verified by
+# ``tests/test_tool_schemas.py``. (WR-03: a previous Pydantic input-model
+# class layer was dead code; the ``function_tool`` decorator derives the
+# schema from the function signature, not from auxiliary classes.)
 
 
-class GetReturnStatusInput(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    return_id: uuid.UUID
-
-
-def _failure(ctx: Any, exc: BaseException) -> str:
-    return f'{{"error":"tool_error","message":"{type(exc).__name__}: {exc!s}"}}'
+def _failure(
+    ctx: RunContextWrapper[AgentContext[AgentKitContext]],
+    exc: Exception,
+) -> str:
+    """BL-04: ``json.dumps`` so a quote/newline in ``str(exc)`` cannot corrupt
+    the JSON output. See app/crm_tools/order.py::_failure for the full rationale."""
+    return json.dumps({
+        "error": "tool_error",
+        "message": f"{type(exc).__name__}: {exc!s}"[:500],
+    })
 
 
 @function_tool(failure_error_function=_failure)
