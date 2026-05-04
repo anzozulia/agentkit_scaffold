@@ -16,7 +16,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, HTTPException, Query, status
+from fastapi import APIRouter, HTTPException, Query
 
 from app.api.admin.schemas import StatsOverviewResponse
 from app.db import SessionDep
@@ -66,7 +66,6 @@ async def get_overview(
             now=datetime.now(UTC),
         )
     except ValueError as e:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail=str(e),
-        ) from e
+        # FastAPI 0.135+ renamed the const to HTTP_422_UNPROCESSABLE_CONTENT;
+        # use the canonical 422 integer to remain stable across versions.
+        raise HTTPException(status_code=422, detail=str(e)) from e
