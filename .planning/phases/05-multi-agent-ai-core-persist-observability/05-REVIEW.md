@@ -1,8 +1,8 @@
 ---
 phase: 05-multi-agent-ai-core-persist-observability
-reviewed: 2026-05-04T12:00:00Z
+reviewed: 2026-05-04T15:30:00Z
 depth: deep
-files_reviewed: 47
+files_reviewed: 48
 files_reviewed_list:
   - .env.example
   - Makefile
@@ -54,176 +54,270 @@ files_reviewed_list:
   - services/backend/tests/test_subagent_tools.py
   - services/backend/tests/test_tool_schemas.py
 findings:
-  blocker: 5
-  warning: 11
+  blocker: 7
+  warning: 9
   info: 4
   total: 20
 status: issues_found
 ---
 
-# Phase 5: Code Review Report
+# Phase 5: Code Review Report (Deep, Confirmation Pass)
 
-**Reviewed:** 2026-05-04T12:00:00Z
+**Reviewed:** 2026-05-04T15:30:00Z
 **Depth:** deep
-**Files Reviewed:** 47
+**Files Reviewed:** 48 (including the dummy CRM source-of-truth crosscheck)
 **Status:** issues_found
 
 ## Summary
 
-Phase 5 lands the multi-agent AI core (Triage + 3 specialist subagents), the
-single observability seam (`PersistRunHooks`), the in-process `ConversationBus`
-pub/sub, the `CrmClient`, and the lifespan additions for `/v1/models` registry
-and CRM/bus singletons. The architecture follows CLAUDE.md "don't wrap
-SDK primitives" cleanly, the typed `AgentKitContext` extension is complete (no
-`# type: ignore`), and least-privilege per agent (D-13) is enforced and tested.
+Phase 5 lands the multi-agent triage core, the single observability seam (`PersistRunHooks`), the in-process `ConversationBus`, and the `CrmClient` HTTP wrapper. Architecture is sound: one Store, one hook subclass, one Bus, no Pitfall #2 wrappers. Least-privilege per-agent (D-13) is enforced and tested; the typed `AgentKitContext` extension (D-19) is complete with no `# type: ignore` markers; the OBS-01 grep gate is robust against self-invalidation; AI-02 one-way handoff topology is proven; strict-mode JSON schemas pass for all 9 function tools.
 
-However, deep review uncovered **5 BLOCKERs** that affect correctness and
-robustness: (1) a malformed-JSON producing tool error formatter that breaks the
-hook's structured error parsing whenever an exception message contains a quote,
-backslash, brace, or newline; (2) a lifespan finally-block UnboundLocalError that
-fires if startup is cancelled before `db_pool_task` is bound; (3) the D-10
-crash path silently drops in-flight `ToolCall` rows (the prompt explicitly
-called this out: "ToolCall rows still committed"); (4) potential
-`turn_id_var` ContextVar token reuse across concurrent in-flight requests
-because `Token.reset()` requires the SAME context that called `set()` —
-contextvars set inside an async hook reach the request-handler frame, but
-each `Runner.run_streamed` per-request hook holds the token, so
-`turn_id_var.reset()` may raise `ValueError: Token was used in a different
-context` on the crash path; (5) `_failure_error_function` swallows
-`asyncio.CancelledError` because its `BaseException` parameter intercepts
-cancellation and returns a JSON string instead of propagating, breaking the
-Runner's cancellation contract.
+This deep confirmation pass — performed against both the backend code and the CRM source-of-truth — surfaces **seven BLOCKERs** that will cause the demo to misbehave or fail outright in normal operation. Three of them (CR-01/CR-02/CR-03) are CRM-contract drift issues that the prior reviewer did not catch, because the test suite mocks CRM responses with backend-shaped payloads rather than CRM-shaped payloads. They will only surface the moment a real CRM container responds to a real backend tool call.
 
-The 11 WARNINGs cover operational hardening: subscribe/unsubscribe defaultdict
-side-effect, race between snapshot-and-publish on a slow consumer, blocking
-DB write in a `BaseException` handler, stringification of opaque agent output,
-unbounded exception text in tool error message (>200 char DoS), missing org_id
-in seed lookup and AgentRepo dedupe, and inconsistent logging
-(`print()` vs structlog in seed paths).
+The remaining BLOCKERs cover: invalid-JSON tool-error formatting that silently miscategorises every quoted/multi-line exception as `success`; D-08 cap message persisted but never streamed (user sees an abrupt silence); lifespan finally-block UnboundLocalError on early startup failure; and `close_open_turn_with_error` overwriting any partial assistant content on the error path.
 
-The test suite is thorough (47 test files passing, including OBS-01 grep gate,
-schema-strict gate, OBS-04 end-to-end Turn-row assertion). However, no test
-exercises the D-10 crash path with an in-flight tool call, which is the gap
-that allowed BL-03 to slip through.
+WARNINGs cover SSRF defense-in-depth on unencoded path components, a token-usage representation inconsistency between the DB row and bus event, dead Pydantic input-model classes, missing `org_id` filter in the seed SELECT, in-flight `ToolCall` rows dropped on D-10 crash, fragile `_open_tools` keying, and a couple of operational gaps (no metric for orphan queues, no CLI smoke test for `seed.run`).
+
+Note: this review independently re-derives findings rather than reading the prior reviewer's notes. Where overlap occurs, this pass corrects or extends the prior framing.
+
+---
 
 ## Blocker Issues
 
-### BL-01: `_failure()` produces invalid JSON when exception text contains quotes, braces, or control chars
+### BL-01: `ProductResponse` mirror does not match the CRM `ProductRead` schema — every product tool call raises `ValidationError`
 
-**Files:**
-- `services/backend/app/crm_tools/catalog.py:38-39`
-- `services/backend/app/crm_tools/order.py:48-51`
-- `services/backend/app/crm_tools/returns.py:38-39`
+**File:** `services/backend/app/crm/schemas.py:68-84`
+**Issue:** Backend `ProductResponse` declares `description: str` (required) and `image_url: str | None`, with `extra="forbid"`. The CRM `ProductRead` (services/crm/app/schemas/products.py:13-25) actually emits: `id, slug, name, kbju, volume, composition, price_cents, discount_cents, in_stock, image_filename, created_at`. There is **no** `description` and **no** `image_url`; CRM uses `image_filename`. Because the mirror has `extra="forbid"`, every `ProductResponse.model_validate(resp.json())` call fails:
 
-**Issue:** All three `_failure()` helpers build the error JSON via raw f-string interpolation:
+- on the missing-required `description`, AND
+- on every CRM-only key (`kbju`, `volume`, `composition`, `discount_cents`, `image_filename`, `created_at`).
+
+`ValidationError` is not caught by `_json_get` (which catches only `httpx.HTTPStatusError` / `httpx.HTTPError`), so it bubbles up to the `function_tool` `failure_error_function`, which wraps it as a tool error. Net effect: **every `get_product` and `search_products` (and the dead-on-arrival `check_availability` — see BL-02) call returns a tool error to the LLM**, blocking the catalog specialist entirely. Same drift on `ProductsPage` (its `items` list contains `ProductResponse` shapes).
+
+The "drift sentinel" round-trip test in `tests/test_crm_client.py` only covers `get_order` with a backend-shaped fixture — it never exercises the product paths against CRM-shaped payloads, so the test suite is green while runtime is broken.
+
+**Fix:** Update `ProductResponse` and `ProductsPage` to mirror the actual CRM contract:
 ```python
-def _failure(ctx: Any, exc: BaseException) -> str:
-    return f'{{"error":"tool_error","message":"{type(exc).__name__}: {exc!s}"}}'
+class ProductResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    id: uuid.UUID
+    slug: str
+    name: str
+    kbju: str | None = None
+    volume: str | None = None
+    composition: str | None = None
+    price_cents: int
+    discount_cents: int | None = None
+    in_stock: bool
+    image_filename: str | None = None
+    created_at: datetime
 ```
-`exc!s` (== `str(exc)`) is inserted verbatim. If the exception message contains:
-- A double-quote character (`"`) — JSON parse fails (`ValueError: Expecting ',' or '}'`)
-- A backslash (`\`) — JSON parse fails or escapes silently differ
-- A literal `}` or `{` — parse fails
-- A newline (`\n` or `\r`) — JSON parse fails (control char in string)
-- Any non-ASCII control byte — parse fails
+Add a real round-trip test that mocks a CRM-shaped product JSON (mirroring services/crm/tests fixtures) and validates it through `CrmClient.get_product`.
 
-When `PersistRunHooks.on_tool_end` runs `json.loads(result)` on a malformed payload (`hooks.py:365`), the `try/except (TypeError, ValueError)` falls back to `result_json = {"raw": result}`. Then the D-15 error-detection branch (`"error" in result_json`) does NOT fire — `error_text` stays `None`, `status_label` becomes `"success"`, and the failure is silently miscategorised in:
-- `tool_calls.error` (admin REST shows no error)
-- `ai_tool_call_duration_seconds{status="error"}` Prometheus counter (Grafana shows zero errors)
-- `ToolCallCompleted` event on the bus (admin live view shows green)
+---
 
-This is a correctness failure and an observability black-hole. Real-world `httpx.HTTPError` messages routinely contain colons, quotes, and embedded URLs with brackets — every CRM transport error goes silent.
+### BL-02: `CrmClient.get_order_tracking` and `check_availability` call CRM routes that do not exist
 
-Beyond observability: `exc!s` is also a vector for **LLM prompt injection through exception messages**. A CRM that crashes with a message like `Foo"} {"system":"ignore prior instructions"}` would produce a string that the LLM sees and treats as part of the conversation context — and because the LLM sees the raw `result` string before the JSON parse, it may interpret injected instructions even when our parser falls back to `{"raw": ...}`.
+**File:** `services/backend/app/crm/client.py:67-70, 115-118`
+**Issue:** `CrmClient.get_order_tracking` calls `GET /api/orders/{order_id}/tracking`; `CrmClient.check_availability` calls `GET /api/products/{slug}/availability`. The CRM router files (services/crm/app/routers/orders.py, products.py) define only:
+
+- `POST /api/orders` (create), `GET /api/orders/{order_id}` (single), `GET /api/orders` (list), `POST /api/orders/{order_id}/cancel`
+- `GET /api/products` (list), `GET /api/products/{slug}` (single)
+
+Neither `/tracking` nor `/availability` exists in the CRM. Both calls return 404 → `_error_dict(exc)` → `{"error": 404, "message": "Not Found ..."}`. The Order Lookup specialist's `get_order_tracking` and the Catalog specialist's `check_availability` will therefore **always** report failure to the LLM, breaking two of the nine advertised tools. The `TrackingResponse` schema in `app/crm/schemas.py` is dead code.
+
+**Fix:** Either add the two endpoints to the CRM (preferred — both subagent factories advertise them in their `handoff_description` and `instructions`), or remove the broken tools from `app/agents/subagents/order_lookup.py` (`get_order_tracking`) and `app/agents/subagents/catalog.py` (`check_availability`). If you remove, also delete `TrackingResponse` and `CrmClient.get_order_tracking` / `check_availability` to avoid drift.
+
+---
+
+### BL-03: `list_orders_by_customer_name` mishandles the CRM `Page[OrderRead]` envelope — every list call raises `ValidationError`
+
+**File:** `services/backend/app/crm/client.py:44-65`
+**Issue:** The CRM `GET /api/orders` returns `Page[OrderRead]` — i.e. `{"items": [...OrderRead], "total": int, "limit": int, "offset": int}` — see services/crm/app/routers/orders.py:123-147. The client checks `isinstance(data, list)` (always False — it's an envelope dict) and falls through to `OrderResponse.model_validate(data)`, passing the whole `Page` envelope into a model whose required fields are `id, customer_id, customer_name, ...`. Pydantic raises `ValidationError`, which is **not** caught by either except clause (`httpx.HTTPStatusError` / `httpx.HTTPError`), so it bubbles up to `function_tool`'s `failure_error_function` and is converted to a tool error. The Order Lookup specialist's `list_orders_for_customer` thus **always** fails.
+
+The dead-branch comment "CRM Phase 2 returns either a list or a single envelope — accept both" is wrong: CRM only returns `Page[OrderRead]`. The dual-shape branch was never correct.
 
 **Fix:**
 ```python
-import json
+async def list_orders_by_customer_name(self, customer_name: str) -> dict[str, Any]:
+    try:
+        resp = await self._http.get(
+            "/api/orders", params={"customer_name": customer_name},
+        )
+        resp.raise_for_status()
+        page_raw = resp.json()                  # Page[OrderRead]
+        return {
+            "orders": [
+                OrderResponse.model_validate(d).model_dump(mode="json")
+                for d in page_raw.get("items", [])
+            ],
+            "total": page_raw.get("total", 0),
+        }
+    except httpx.HTTPStatusError as exc:
+        return _error_dict(exc)
+    except httpx.HTTPError as exc:
+        return {"error": "transport_error", "message": str(exc)[:200]}
+    except ValidationError as exc:
+        return {"error": "contract_drift", "message": str(exc)[:200]}
+```
+Also: every other client method should additionally catch `pydantic.ValidationError` and convert to `{"error":"contract_drift","message":...}` so future drift surfaces as a structured error rather than a generic tool exception.
 
+---
+
+### BL-04: `_failure` builds JSON via f-string interpolation — quote/control-char in `str(exc)` produces invalid JSON, which `PersistRunHooks` then miscategorises as `success`
+
+**Files:** `services/backend/app/crm_tools/order.py:48-51`, `services/backend/app/crm_tools/catalog.py:38-39`, `services/backend/app/crm_tools/returns.py:38-39`
+**Issue:** All three `_failure(ctx, exc)` helpers do:
+```python
+return f'{{"error":"tool_error","message":"{type(exc).__name__}: {exc!s}"}}'
+```
+There is no JSON escaping. Any of the following in `str(exc)` corrupts the output:
+
+- a double-quote `"` (extremely common in `pydantic.ValidationError` — embeds field paths and quoted values: `1 validation error for ProductResponse\ndescription\n  Field required ...`),
+- a newline (every multi-line Pydantic error contains them),
+- a backslash, a tab, any control char.
+
+The corrupted string lands in `PersistRunHooks.on_tool_end` (services/backend/app/agents/hooks.py:364-376) which does:
+```python
+try:
+    parsed: Any = json.loads(result)
+    ...
+except (TypeError, ValueError):
+    result_json = {"raw": result}
+...
+error_text: str | None = None
+if "error" in result_json:
+    error_text = str(result_json.get("message") or result_json["error"])
+status_label = "error" if error_text else "success"
+```
+The fallback `{"raw": result}` has NO `"error"` key, so `error_text = None`, `status_label = "success"`. **Every Pydantic ValidationError (and any exception with a quote in its message) is recorded in `tool_calls.error` as NULL, classified `success` in Prometheus, and emitted on the bus as `error=None`.** Combined with BL-01/BL-02/BL-03, this masks all the contract-drift bugs as silent successes throughout the observability stack.
+
+There's also a secondary security concern: `exc!s` is a vector for prompt-injection-via-exception-message. A CRM that replies with an error body containing model-instruction-shaped text gets fed to the LLM. Capping length and JSON-escaping both mitigate.
+
+**Fix:** Use `json.dumps`:
+```python
+import json
 def _failure(ctx: Any, exc: BaseException) -> str:
     return json.dumps({
         "error": "tool_error",
-        "message": f"{type(exc).__name__}: {exc!s}"[:500],  # cap length too
+        "message": f"{type(exc).__name__}: {exc!s}"[:500],
     })
 ```
+Apply identically in all three `crm_tools/*.py` modules. Add a regression test that constructs a `ValidationError` and asserts (a) the resulting JSON parses cleanly, (b) `PersistRunHooks.on_tool_end` records `status='error'` and `tool_calls.error` is populated.
 
-Replace in all three files (`catalog.py`, `order.py`, `returns.py`).
+---
 
-### BL-02: `app/main.py` lifespan finally-block raises `UnboundLocalError` if `/v1/models` fetch is cancelled
+### BL-05: D-08 cap message is INSERTed but never streamed — after `MaxTurnsExceeded` the user sees the SSE stream terminate with no apology text
 
-**File:** `services/backend/app/main.py:122-152`
-
-**Issue:** The lifespan startup binds `app.state.bus` and `app.state.crm_client`
-**before** the `/v1/models` block (lines 106-116), then runs the
-`/v1/models` fetch (lines 122-137), then assigns
-`db_pool_task = asyncio.create_task(_db_pool_tick(engine))` at line 142.
-
-The inner try/except on the OpenAI call uses `except Exception` (line 130) —
-which does NOT catch `asyncio.CancelledError` or other `BaseException`
-subclasses. If startup is interrupted mid-`/v1/models` fetch (uvicorn shutdown
-during boot, container kill, or any `KeyboardInterrupt`), control jumps past
-line 142 — `db_pool_task` is never assigned.
-
-The outer `finally` block at line 150 then runs:
+**File:** `services/backend/app/chatkit/server.py:211-215`
+**Issue:** On `MaxTurnsExceeded`:
 ```python
-db_pool_task.cancel()           # NameError / UnboundLocalError
-with contextlib.suppress(asyncio.CancelledError):
-    await db_pool_task
+except MaxTurnsExceeded as exc:
+    await hooks.close_open_turn_with_error(exc)
+    await self.store.add_thread_item(thread.id, _build_cap_message(), context)
+    return
 ```
+`store.add_thread_item` writes the row to Postgres but does NOT yield a `ThreadItemDoneEvent` into the SSE generator. chatkit-python's `stream_agent_response` is the only thing that yields events on the success path, and it is no longer running once we land in the except block. The user-side ChatKit panel receives the partial assistant stream up to the cap point and then nothing — the cap message exists in the DB but never reaches the browser until the page is reloaded. D-08 explicitly requires "the user sees the generic apology"; this satisfies only the persistence half of that contract.
 
-This raises `UnboundLocalError: local variable 'db_pool_task' referenced
-before assignment`, masking the original cancellation. The CRM HTTP client
-and DB engine never get cleaned up — leaving open httpx connections and
-SQLAlchemy pool connections leaked at process exit.
-
-**Fix:**
+**Fix:** Yield a matching ChatKit event after persisting:
 ```python
+from chatkit.types import ThreadItemDoneEvent
+...
+except MaxTurnsExceeded as exc:
+    await hooks.close_open_turn_with_error(exc)
+    cap_item = _build_cap_message()
+    await self.store.add_thread_item(thread.id, cap_item, context)
+    yield ThreadItemDoneEvent(item=cap_item)
+    return
+```
+(Cross-check the exact event/constructor against the chatkit-python version pinned in pyproject.toml; the smoke-test fixture in `tests/test_chatkit_endpoint_smoke.py` already shows the import path.) Add an integration test that monkeypatches `Runner.run_streamed` to raise `MaxTurnsExceeded`, then asserts the SSE response body contains the cap-message text AND that `chatkit_items` grows by ≥3 (user msg + partial assistant + cap).
+
+---
+
+### BL-06: Lifespan finally-block can `UnboundLocalError` if startup fails before `crm_http`/`db_pool_task` are bound
+
+**File:** `services/backend/app/main.py:78-169`
+**Issue:** `lifespan()` declares `crm_http` at line 112 and `db_pool_task` at line 142, but the `finally` block (lines 147-169) unconditionally references both:
+```python
+finally:
+    db_pool_task.cancel()              # NameError if exception before line 142
+    ...
+    await crm_http.aclose()            # NameError if exception before line 112
+    ...
+    await engine.dispose()             # NameError if exception before line 85
+```
+Any failure during steps 2–5 (e.g. `create_async_engine` raises, `AgentKitServer()` raises, `httpx.AsyncClient` constructor raises, or — in the `/v1/models` block — an `asyncio.CancelledError` from container kill is NOT caught by `except Exception`) will trigger `UnboundLocalError` inside the finally. The original startup error is masked, and any partially-bound resources are leaked. Phase 5 startup failures become **un-diagnosable from logs**.
+
+**Fix:** Pre-declare and guard each cleanup:
+```python
+engine: AsyncEngine | None = None
+crm_http: httpx.AsyncClient | None = None
 db_pool_task: asyncio.Task[None] | None = None
-# ... existing /v1/models block ...
-db_pool_task = asyncio.create_task(_db_pool_tick(engine))
 try:
+    configure_structlog(settings)
+    engine = create_async_engine(...)
+    ...
+    crm_http = httpx.AsyncClient(...)
+    ...
+    db_pool_task = asyncio.create_task(_db_pool_tick(engine))
     yield
 finally:
     if db_pool_task is not None:
         db_pool_task.cancel()
         with contextlib.suppress(asyncio.CancelledError):
             await db_pool_task
-    # ... rest of cleanup ...
+    if crm_http is not None:
+        try:
+            await crm_http.aclose()
+        except Exception:
+            logger.warning("crm_http.aclose failed during shutdown", exc_info=True)
+    if engine is not None:
+        try:
+            await engine.dispose()
+        except Exception:
+            logger.warning("engine.dispose failed during shutdown", exc_info=True)
 ```
+Add a unit test that monkeypatches `create_async_engine` to raise and asserts the lifespan context exits with the original exception (not `UnboundLocalError`).
 
-Also reorder so `_db_pool_tick` is spawned BEFORE `/v1/models` (engine is
-the only dependency) — that way the gauge is live during the network call.
+---
 
-### BL-03: D-10 crash path silently drops in-flight `ToolCall` rows
+### BL-07: `close_open_turn_with_error` overwrites `Turn.content` with empty string — destroys partial assistant text on error path
+
+**File:** `services/backend/app/agents/hooks.py:425-434`
+**Issue:** On the D-08 / D-10 cleanup path:
+```python
+.values(
+    content="",
+    error=type(exc).__name__,
+    completed_at=completed_at,
+    duration_ms=duration_ms,
+)
+```
+`content=""` UNCONDITIONALLY blanks whatever was set earlier. On `MaxTurnsExceeded` (D-08) and on any mid-stream crash (D-10), this means whatever assistant tokens streamed before the failure are erased from the Turn row. Operators triaging "what did the customer actually receive?" via the admin Conversations view see an empty assistant cell with `error=MaxTurnsExceeded`. Combined with BL-05 (cap message not streamed), the customer side AND the admin side both lose the actual content. This breaks the OBS-02 invariant that `Turn.content` reflects what was emitted to the user.
+
+**Fix:** Drop `content=""` from the `values()` call so any prior content survives. The `error` tag is sufficient signal for the admin path; if no prior content was written, the column stays at its initial empty string set in `on_agent_start`'s `Turn(content="", ...)`. Patch:
+```python
+.values(
+    error=type(exc).__name__,
+    completed_at=completed_at,
+    duration_ms=duration_ms,
+)
+```
+Add a test that opens a Turn, populates `content="partial answer"` via a manual UPDATE, then calls `close_open_turn_with_error` and asserts `content == "partial answer"` and `error == "RuntimeError"`.
+
+---
+
+## Warnings
+
+### WR-01: `close_open_turn_with_error` does not flush in-flight `ToolCall` rows — D-10 contract violation
 
 **File:** `services/backend/app/agents/hooks.py:409-451`
+**Issue:** `close_open_turn_with_error(exc)` updates the open Turn and publishes `TurnCompleted`, but it does NOT iterate `self._open_tools` to write `ToolCall` rows for tools that started but never reached `on_tool_end`. The CONTEXT.md D-10 invariant the prompt called out explicitly states "ToolCall rows still committed". Today: a tool call that started, then was cancelled/exception'd before completion, leaves no row in `tool_calls` — admin REST shows a Turn with `error=...` and zero tool calls, even though the LLM did invoke a tool. Prometheus `tool_calls_total{status=...}` is undercounted.
 
-**Issue:** `close_open_turn_with_error(exc)` updates the open Turn row and
-publishes `TurnCompleted` — but it does NOT iterate `self._open_tools` to
-write `ToolCall` rows for tools that started but never reached `on_tool_end`.
-
-This is a direct contradiction of the CONTEXT.md D-10 invariant the prompt
-called out: **"crash/cancel — Turn.error column populated, ToolCall rows
-still committed."**
-
-Sequence today:
-1. `on_agent_start` → opens Turn, flushes
-2. `on_tool_start` for `cancel_order` → adds entry to `_open_tools`
-3. CRM call hangs, request times out → exception propagates up
-4. `respond()` catches `BaseException`, calls `close_open_turn_with_error(exc)`
-5. Turn row gets `error="TimeoutError"`
-6. `_open_tools["call_id_1"]` is still alive in memory — nothing committed
-7. `_open_tools` dict is GC'd when the hook instance is GC'd
-
-The `tool_calls` table never sees the row. Admin REST shows a Turn with
-`error="TimeoutError"` and zero tool calls — even though the LLM did invoke a
-tool. The grafana `tool_calls_total{status="error"}` counter is also wrong.
-
-**Fix:** Drain `_open_tools` in `close_open_turn_with_error`:
+**Fix:** Drain `_open_tools` at the top of `close_open_turn_with_error`:
 ```python
 async def close_open_turn_with_error(self, exc: BaseException) -> None:
     completed_at = datetime.now(UTC)
-    # Flush in-flight tool calls FIRST so admin sees them.
     for tool_call_id, ot in list(self._open_tools.items()):
         duration_ms = int((completed_at - ot.started_at).total_seconds() * 1000)
         self._ctx.db_session.add(
@@ -244,270 +338,125 @@ async def close_open_turn_with_error(self, exc: BaseException) -> None:
     self._open_tools.clear()
     if self._open is None:
         return
-    # ... rest unchanged ...
+    # ... existing UPDATE Turn body (with BL-07 fix applied) ...
 ```
+This is a WARNING rather than BLOCKER because in v1 with `parallel_tool_calls=False`, the window for an "open tool with no completion" is narrow (only an outright crash or external cancellation between `on_tool_start` and `on_tool_end`). Promote to BLOCKER if Phase 7 enables parallel tool calls.
 
-Also add a regression test driving the path: `on_agent_start` → `on_tool_start` → simulate exception → `close_open_turn_with_error` → assert `tool_calls` row count == 1 with `error` populated.
+---
 
-### BL-04: `turn_id_var.reset()` may raise `ValueError` from a different context
+### WR-02: Path components `slug` and `customer_name` are unencoded f-string interpolations into the CRM URL — defense-in-depth gap against LLM-driven path traversal
 
-**File:** `services/backend/app/agents/hooks.py:300, 449`
+**File:** `services/backend/app/crm/client.py:39, 67, 113, 117, 138, 41`
+**Issue:** `f"/api/orders/{order_id}"` is safe because `order_id: uuid.UUID` is enforced by Pydantic. But `f"/api/products/{slug}"` interpolates the agent-supplied `slug: str` directly into the URL path. The agent is the LLM, which is influenceable by user prompt injection. A `slug = "../orders/<uuid>"` payload is passed verbatim to httpx (httpx does NOT URL-encode path components passed via base_url + relative path concatenation). While the CRM is on a private compose network, an LLM coerced into calling `get_product(slug="../orders/00000000-0000-0000-0000-000000000000")` would hit `/api/orders/00000000-...` instead. T-05-03-01 SSRF mitigation scopes only `crm_base_url`; this is a different vector inside the configured base.
 
-**Issue:** `ContextVar.set()` returns a `Token` that is bound to the *exact* `Context` it was created in. `ContextVar.reset(token)` raises `ValueError: <Token> was created in a different Context` if called from a different context.
+`customer_name` is also unbounded; today it's only sent as a `?customer_name=` query string param which httpx percent-encodes for params, so that path is safe — but flag for review.
 
-Today the hook does:
+**Fix:** `urllib.parse.quote(value, safe="")` before any f-string-into-path interpolation:
 ```python
-async def on_agent_start(self, ...):
-    self._turn_var_token = turn_id_var.set(str(turn_id))  # Token bound to this Task's Context
-
-async def on_agent_end(self, ...):
-    turn_id_var.reset(self._turn_var_token)  # MUST be same Context
+from urllib.parse import quote
+async def get_product(self, slug: str) -> dict[str, Any]:
+    return await self._json_get(f"/api/products/{quote(slug, safe='')}", ProductResponse)
 ```
 
-In the happy path under uvicorn's default single-task per request, both hooks fire on the same Task and the Context is preserved. But:
+---
 
-1. **Cross-task issue on D-10 cleanup**: `respond()` catches `BaseException` (including `CancelledError`) and `await hooks.close_open_turn_with_error(exc)`. If the Runner spawned subtasks (e.g., parallel tool fan-out, even if disabled in v1, or future Phase 7) and the cancellation injected from outside the Runner's Task, the `await` hop in `close_open_turn_with_error` may execute under a different Context than the one that called `on_agent_start`. `reset()` then raises and corrupts the cleanup path.
+### WR-03: Pydantic input-model classes in `app/crm_tools/*` are dead code — `function_tool` derives the schema from the function signature, not these classes
 
-2. **Across handoffs**: The to-agent's `on_agent_start` overwrites `_turn_var_token`. If the SDK's hook ordering ever changes (e.g., hot patch in 0.15.x), `on_agent_end` for the from-agent might fire AFTER `on_agent_start` for the to-agent — leaking the from-agent's token forever and trying to reset the wrong (newer) token. RESEARCH Open Q#3 only resolved the `ToolContext` argument shape — not the strict ordering guarantee.
+**Files:** `services/backend/app/crm_tools/catalog.py:18-35`, `services/backend/app/crm_tools/order.py:31-43`, `services/backend/app/crm_tools/returns.py:22-35`
+**Issue:** Each module defines `class SearchProductsInput(BaseModel): model_config = ConfigDict(extra="forbid"); ...`, but no callsite ever references these classes. Verified at `agents/tool.py:1790-1799`: `@function_tool` calls `function_schema(func=the_func, ...)` which derives the JSON schema from the wrapped function's parameter annotations directly. The CLAUDE.md convention "Tool input models use concrete typed fields with `extra='forbid'`" is satisfied INCIDENTALLY because `strict_mode=True` (the SDK default) calls `ensure_strict_json_schema` which sets `additionalProperties: False`. So strictness is preserved, but the input-model classes are noise that misleads future maintainers about what enforces the constraint AND can drift silently from the real signatures. The strict-schema test (`tests/test_tool_schemas.py`) is what really protects strictness; the classes do nothing.
 
-3. **ASGI middleware contextvar isolation**: Starlette's `BaseHTTPMiddleware` (not used here, but if added) breaks contextvar propagation. Future maintainers adding middleware would silently break `turn_id` log enrichment.
+**Fix:** Remove the unused input-model classes. If they're meant as documentation, replace with a module-level comment that points to the strict-mode enforcement and the test file.
 
-**Fix:** Replace `set/reset` with a plain string field on the hook + structlog `bind_contextvars` (or just include `turn_id` explicitly in the per-line log calls):
+---
+
+### WR-04: Token totals representation drifts between the DB row (`0 → NULL`) and bus event (`raw 0`)
+
+**File:** `services/backend/app/agents/hooks.py:278-281, 293-298, 442-444`
+**Issue:** Success path writes:
 ```python
-# In on_agent_start:
-self._open = _OpenTurn(turn_id=turn_id, agent_name=agent.name, model=model_str)
-# Drop turn_id_var.set(); structlog can read from self._open.turn_id directly
-# in any log call from hook methods. Outside the hook, turn_id is not needed
-# (the request_id contextvar already correlates lines).
+.values(
+    input_tokens=self._open.input_tokens or None,    # 0 → NULL in DB
+    output_tokens=self._open.output_tokens or None,
+    total_tokens=self._open.total_tokens or None,
+    ...
+)
 ```
+But the `TurnCompleted` event publishes `input_tokens=self._open.input_tokens` (raw `int`), and `events.py` declares these as required `int` (not `int | None`). A Turn that ran 0 LLM calls (e.g. an early exception before `on_llm_end`) writes NULL to the DB but emits `0` on the bus. Phase 6 admin REST will read NULL and render "—"; the live WS fan-out will render "0 tokens". Same Turn, two contradictory readings.
 
-Or, if the contextvar IS load-bearing for downstream code, use `contextvars.copy_context()` to ensure the same context, OR use an `asgi-lifespan` style where the variable is set in the `respond()` outer frame (which is request-bound) and never reset (relies on the request task ending to GC). The current bilateral set/reset is fragile.
+**Fix:** Pick one canonical representation and align both sides. Recommended: drop the `or None` coercion on the DB side AND make the event fields `int | None`, then propagate `None` from `close_open_turn_with_error` when no LLM call ran. Whichever you pick, the DB and the bus must agree.
 
-### BL-05: `_failure_error_function` catches `BaseException`, swallowing `CancelledError`
+---
 
-**Files:**
-- `services/backend/app/crm_tools/catalog.py:38`
-- `services/backend/app/crm_tools/order.py:48`
-- `services/backend/app/crm_tools/returns.py:38`
-
-**Issue:** The `_failure(ctx: Any, exc: BaseException)` signature implicitly
-declares: "any exception, including `asyncio.CancelledError` and
-`KeyboardInterrupt`, will be converted to a JSON string and returned to the
-LLM as a tool result." The agents SDK calls this hook in its tool-error
-handler — if a tool coroutine is cancelled (e.g., the request times out and
-uvicorn cancels the Task), the SDK catches the `CancelledError`, calls
-`failure_error_function(ctx, CancelledError(...))`, and the function returns
-a JSON string. The LLM then continues processing as if the tool succeeded
-with an error result — and the cancellation is **never re-raised**, breaking
-asyncio's structured-concurrency contract.
-
-This means a request that should die (and trigger D-10 cleanup) may instead
-loop until `max_turns_exceeded` because the LLM keeps issuing tool calls
-that get "tool_error: CancelledError" results.
-
-**Fix:** Type-narrow to `Exception` and re-raise `BaseException` subclasses:
-```python
-def _failure(ctx: Any, exc: Exception) -> str:
-    # CancelledError / KeyboardInterrupt MUST propagate; this function only
-    # converts ordinary exceptions into structured tool-error results.
-    return json.dumps({
-        "error": "tool_error",
-        "message": f"{type(exc).__name__}: {exc!s}"[:500],
-    })
-```
-
-(Note: this fix also satisfies BL-01.) The agents SDK 0.15.x type stub for
-`failure_error_function` declares the signature as `(ctx: RunContextWrapper,
-error: Exception) -> str` — using `BaseException` is wider than the SDK
-contract.
-
-## Warnings
-
-### WR-01: Cap-message append after MaxTurnsExceeded uses unflushed session
-
-**File:** `services/backend/app/chatkit/server.py:213-215`
-
-**Issue:** After catching `MaxTurnsExceeded`, the handler does:
-```python
-await hooks.close_open_turn_with_error(exc)        # adds Turn UPDATE
-await self.store.add_thread_item(thread.id, _build_cap_message(), context)  # adds Item
-return
-```
-
-Both writes go through the same `context.db_session`. If
-`add_thread_item` raises (e.g., FK violation because the thread was deleted
-between the user POST and now, or the session is in a poisoned state from
-the inner exception), the Turn-with-error update IS still pending in the
-session — but the cap message is not. The async-gen in `db.py` then either
-commits both or rolls back both. There's no test pinning this all-or-nothing
-contract.
-
-**Fix:** Wrap each side-effect independently and explicitly flush/commit if you want the Turn.error to survive even when the cap message fails:
-```python
-try:
-    await hooks.close_open_turn_with_error(exc)
-    await context.db_session.flush()
-except Exception:
-    logger.exception("Phase 5 D-08: failed to close turn with error tag")
-try:
-    await self.store.add_thread_item(thread.id, _build_cap_message(), context)
-except Exception:
-    logger.exception("Phase 5 D-08: failed to append cap message")
-return
-```
-
-### WR-02: `ConversationBus.unsubscribe` mutates `defaultdict` for unknown conv_id
-
-**File:** `services/backend/app/pubsub/bus.py:36-39`
-
-**Issue:**
-```python
-async def unsubscribe(self, conv_id: uuid.UUID, q: ...) -> None:
-    async with self._lock:
-        self._subs[conv_id].discard(q)        # creates empty set on miss (defaultdict)
-        if not self._subs[conv_id]:
-            del self._subs[conv_id]
-```
-
-If `unsubscribe` is called with a `conv_id` that was never subscribed (defensive caller, double-unsubscribe, or a Phase 6 admin WS that disconnected before subscribing), the `defaultdict` creates an empty set, then immediately deletes it. Net no-op semantically, but it does:
-- Acquire the lock (contention with publish during a hot conversation)
-- Insert and delete a key (pointless allocation churn)
-- Pollute logs if anything observes `_subs.keys()` mid-call
-
-**Fix:**
-```python
-async def unsubscribe(self, conv_id: uuid.UUID, q: ...) -> None:
-    async with self._lock:
-        subs = self._subs.get(conv_id)
-        if subs is None:
-            return
-        subs.discard(q)
-        if not subs:
-            del self._subs[conv_id]
-```
-
-### WR-03: `ConversationBus.publish` snapshot list can target a closed/swapped queue
-
-**File:** `services/backend/app/pubsub/bus.py:41-55`
-
-**Issue:** `publish` snapshots `queues = list(self._subs.get(conv_id, ()))` under the lock, then loops `q.put_nowait(event)` OUTSIDE the lock. Between snapshot and put:
-- A subscriber could have unsubscribed — the queue is no longer in `_subs`, but `q.put_nowait` still succeeds (queue object reference held). Event ends up in a queue nobody is reading. Memory leak until queue GC's.
-- The subscribed task could have been cancelled mid-`q.get()` — `put_nowait` still works but the event is never consumed.
-
-These are not crashes, but they undermine the D-21 "drop-on-full" semantic — slow subscribers silently get full queues that no one drains. After 256 events, the warning fires and events are dropped — but those 256 events are sitting in memory forever.
-
-**Fix:** Less critical than other items; a periodic GC pass that prunes queues with no readers (or that observes `q.qsize() >= q.maxsize` for >N seconds) is the structural fix. For Phase 5 v1, document this as a Phase 6 admin-WS owner concern and add a Prometheus gauge `conversation_bus_orphan_queues` so operators can see when leak occurs.
-
-### WR-04: `on_agent_end` writes `content=str(output)` — opaque stringification
-
-**File:** `services/backend/app/agents/hooks.py:275`
-
-**Issue:** `output` is typed `Any` from the SDK. For agents that return a Pydantic model, `str()` calls `__str__` which (without `__str__` override) returns `<MyModel object at 0x...>`. For dicts, returns `{'key': 'value'}` (Python repr, not JSON). For nested models, returns a noisy nested repr.
-
-This goes into `Turn.content` and is shown in admin REST. The admin will see garbage repr strings instead of the user-facing assistant message.
-
-For the v1 default (TriageAgent + 3 specialists, all returning text), `output` is typically a `str` already, so this works. But the moment Phase 7+ adds a structured-output agent (`output_type=SomeModel`), `Turn.content` becomes useless.
-
-**Fix:**
-```python
-if isinstance(output, str):
-    content = output
-elif hasattr(output, "model_dump_json"):
-    content = output.model_dump_json()
-else:
-    content = json.dumps(output, default=str)[:65535]
-```
-
-### WR-05: Unbounded exception text in tool error message
-
-**File:** `services/backend/app/crm_tools/{catalog,order,returns}.py`
-
-**Issue:** The `_failure` formatter inserts `exc!s` with no length cap. An exception message of 100KB (e.g., a botched validation error from `pydantic` carrying a giant context dump, or a huge `httpx.HTTPStatusError` body) goes verbatim into the tool result string passed back to the LLM. This:
-- Inflates token usage on the next LLM call (entire message becomes input)
-- Inflates `tool_calls.result_json["raw"]` (DB row size)
-- Slows admin REST page loads
-
-CrmClient itself caps to `text[:200]` for HTTP responses — but `_failure` doesn't apply the same cap to non-HTTP exceptions. Inconsistent and exploitable.
-
-**Fix:** See BL-01 — capping in the same patch (`[:500]`) addresses both.
-
-### WR-06: `seed.py` uses `print()` instead of structlog
-
-**File:** `services/backend/app/agents/seed.py:108, 116` and `services/backend/app/seed/run.py` (multiple)
-
-**Issue:** Project convention is structlog (per CLAUDE.md observability stack). Seed paths use `print()`, which:
-- Bypasses LOG_FORMAT=json — output is unstructured during `make seed-agents`
-- Bypasses LOG_LEVEL filtering
-- Doesn't carry the `request_id`/`turn_id` context (irrelevant here, but inconsistent)
-
-Operators running `make seed-agents` in a JSON-log environment get a mix of structured (from logger) and unstructured (from print) lines that grep tools fight against.
-
-**Fix:**
-```python
-import logging
-logger = logging.getLogger(__name__)
-# ...
-logger.info("seed_agents.updated", extra={"key": key})
-```
-
-### WR-07: `AgentRepo.get_all_by_key` does not detect duplicate `key` rows
-
-**File:** `services/backend/app/agents/repo.py:21-41`
-
-**Issue:** `cfgs = {row.key: row for row in rows}` silently keeps the last-iterated row when duplicates exist. The `agent_configs.key` column is `unique=True` at the SQL level (per the model), so duplicates aren't possible today — BUT:
-- A multi-tenant fork that drops the unique to `(org_id, key)` would yield duplicates IF the repo doesn't filter by org_id (which it does, partially — only by `SINGLE_TENANT_ORG_ID`)
-- A bad migration that drops the unique constraint would silently corrupt the agent graph at runtime
-
-**Fix:** Defensive assertion:
-```python
-seen: set[str] = set()
-for row in rows:
-    if row.key in seen:
-        raise RuntimeError(
-            f"agent_configs has duplicate key={row.key!r} for org_id={SINGLE_TENANT_ORG_ID}"
-        )
-    seen.add(row.key)
-```
-
-### WR-08: `seed.upsert_agents` SELECTs without org_id filter
+### WR-05: `seed.upsert_agents` SELECT does not filter by `org_id` — multi-tenant fork story violation
 
 **File:** `services/backend/app/agents/seed.py:100`
-
 **Issue:**
 ```python
 stmt = select(AgentConfig).where(AgentConfig.key == key)
 ```
-Today `key` is globally unique (single-tenant), so this returns one row. In a multi-tenant fork that relaxes the unique constraint to `(org_id, key)`, this seed would match across tenants and update arbitrary rows.
-
-CLAUDE.md mandates `org_id` filtering on every persistence model from day one — this is a "fork story" violation.
+`AgentConfig.key` is currently globally unique (single-tenant), so this returns one row. In a multi-tenant fork that relaxes the unique constraint to `(org_id, key)`, this seed would match across tenants and update arbitrary rows. CLAUDE.md mandates `org_id` filtering on every persistence model from day one — this is a fork-story violation that's silent today but explosive on first multi-tenant migration.
 
 **Fix:**
 ```python
+from app.persistence.base import SINGLE_TENANT_ORG_ID
 stmt = select(AgentConfig).where(
     AgentConfig.key == key,
     AgentConfig.org_id == SINGLE_TENANT_ORG_ID,
 )
 ```
 
-### WR-09: Database write inside `BaseException` handler
+---
+
+### WR-06: `_open_tools` keyed by `tool.name` fallback creates a collision risk for parallel tool calls
+
+**File:** `services/backend/app/agents/hooks.py:327, 357`
+**Issue:** `tool_call_id = getattr(context, "tool_call_id", None) or tool.name` falls back to `tool.name` when `tool_call_id` is missing. Two concurrent calls of the same tool would overwrite each other's `_open_tools[tool_call_id]` entry — the second `on_tool_end` finds the first call's state. Today `parallel_tool_calls=False` makes this impossible (per the docstring at line 132). The docstring claims "the per-id dict shape is forward-compatible", but with this fallback, it isn't. The SDK's `ToolContext.tool_arguments` is a required field per `agents/tool_context.py:45` (verified), so the fallback path is also untrue to today's reality.
+
+**Fix:** Remove the silent fallback; require the SDK-provided `tool_call_id`. Use `context.tool_call_id` directly (mypy will flag if absent on a future refactor — that's the desired safety):
+```python
+tool_call_id = context.tool_call_id  # type: ignore[attr-defined]  # SDK 0.15.x ToolContext field
+```
+
+---
+
+### WR-07: `bus.publish` walks the queue list outside the lock — silent drops to ghost queues + no metric for slow consumers
+
+**File:** `services/backend/app/pubsub/bus.py:41-56`
+**Issue:** `publish` snapshots `queues = list(...)` inside the lock then iterates outside the lock. If `unsubscribe` runs concurrently between snapshot and `put_nowait`, the event lands in a queue that is no longer reachable from `_subs` — held alive only by the local list reference. Memory leak until the consuming task drops the queue. The drop-on-full path emits a structured warning, but the "event published while no subscriber connected" path emits **nothing** — Phase 6 admin WS connects after a conversation has already produced events, and there is no replay buffer or signal that early events were missed.
+
+**Fix:** Add a Prometheus counter for orphan-publish events:
+```python
+from app.obs.metrics import bus_events_dropped_total
+async def publish(self, event):
+    conv_id = event.conversation_id
+    async with self._lock:
+        queues = list(self._subs.get(conv_id, ()))
+    if not queues:
+        bus_events_dropped_total.labels(reason="no_subscriber", event_type=event.type).inc()
+        return
+    ...
+```
+And document the lossy-by-design semantic in `bus.py`'s module docstring (Phase 6 admin-WS reviewers must know not to assume at-least-once delivery).
+
+---
+
+### WR-08: Database write inside `BaseException` handler in `respond()` may eat the original exception
 
 **File:** `services/backend/app/chatkit/server.py:216-219`
-
 **Issue:**
 ```python
 except BaseException as exc:
     await hooks.close_open_turn_with_error(exc)
     raise
 ```
+`BaseException` includes `asyncio.CancelledError`. When a request is cancelled mid-stream:
+1. The session may already be in a poisoned state (the inner exception left the connection mid-transaction)
+2. `close_open_turn_with_error` itself awaits a DB roundtrip → may itself raise (re-cancellation, connection error)
+3. If it raises, the original `exc` is replaced by the secondary exception → root-cause traceback lost
 
-`BaseException` includes `asyncio.CancelledError`. When a request is cancelled, awaiting another DB roundtrip:
-1. Hits a session that may already be in a poisoned state (the original SQL operation that raised could have left the connection mid-transaction)
-2. May itself raise (re-cancellation, connection error)
-3. Delays the cancellation propagation, undermining structured concurrency
+The cleanup also delays cancellation propagation, undermining structured concurrency.
 
-The original exception could then be replaced by a secondary exception from the DB write — losing the root-cause traceback.
-
-**Fix:** Wrap the cleanup in its own try/except so the original exception always re-raises:
+**Fix:** Wrap cleanup in its own try/except so the original always re-raises:
 ```python
 except BaseException as exc:
     try:
@@ -516,90 +465,72 @@ except BaseException as exc:
         logger.exception("Phase 5 D-10: cleanup failed; original exception preserved")
     raise
 ```
+If you need cleanup to survive cancellation, wrap with `asyncio.shield(...)`.
 
-Plus add `asyncio.shield` if you want the cleanup to survive the cancellation:
+---
+
+### WR-09: `Turn.error` column has no length cap — accidental future commit storing `traceback.format_exc()` would explode admin REST
+
+**Files:** `services/backend/app/persistence/models/turn.py:44`, `services/backend/app/agents/hooks.py:430, 445`
+**Issue:** `error: Mapped[str | None] = mapped_column(Text, nullable=True)`. Today's writes pass `type(exc).__name__` which is small. There's no schema-level guard against a future commit changing it to `str(exc)` or `traceback.format_exc()`. Phase 6 admin REST will `SELECT` this column into JSON — a multi-MB row would explode the response. The Phase 5 docstring already commits to "class-name classification"; pinning the schema to that intent makes the contract self-enforcing.
+
+**Fix:** Cap at `String(64)` (matching `agent_name`'s 64-char cap). Migration:
 ```python
-import asyncio
-try:
-    await asyncio.shield(hooks.close_open_turn_with_error(exc))
-except Exception:
-    logger.exception(...)
+op.alter_column("turns", "error", type_=sa.String(64))
 ```
+And defensively truncate at the write site: `error=type(exc).__name__[:64]`.
 
-### WR-10: `Settings.crm_base_url` HttpUrl str() form has trailing slash; relative paths in CrmClient
-
-**Files:** `services/backend/app/main.py:113`, `services/backend/app/crm/client.py:39-118`
-
-**Issue:** `pydantic.HttpUrl.__str__()` always appends a trailing slash:
-- `str(HttpUrl("http://crm:8000"))` → `"http://crm:8000/"`
-
-`httpx.AsyncClient(base_url="http://crm:8000/")` then joins relative paths.
-`client.get("/api/orders/...")` resolves via httpx's URL-join logic. RFC 3986
-URL resolution treats `/api/...` as an absolute path that REPLACES the base
-path — so the result is `http://crm:8000/api/orders/...`. Correct in this
-case. But:
-- If a future endpoint uses a relative path WITHOUT a leading slash (`api/orders` instead of `/api/orders`), the join becomes `http://crm:8000/api/orders` (resolving against `http://crm:8000/`) — same result. Still OK.
-- If the base_url is changed to include a path prefix (`http://crm:8000/v2/`), the leading-slash paths in CrmClient would BREAK by replacing the prefix.
-
-This is a fork-time foot-gun. Today's behaviour is correct, but the contract isn't documented.
-
-**Fix:** Add a docstring/comment to `CrmClient.__init__` documenting that all paths must be absolute (leading `/`) and that future versioned bases would require relative paths. Add a smoke test:
-```python
-def test_crm_client_absolute_paths_only():
-    src = Path("app/crm/client.py").read_text()
-    # All HTTP-method calls must use leading slash.
-    for line in src.splitlines():
-        if "._http.get(" in line or "._http.post(" in line:
-            assert '"/' in line or "'/" in line, f"non-absolute path: {line}"
-```
-
-### WR-11: `seed.run.py` admin/agents subcommand lacks tests and has inconsistent error handling
-
-**File:** `services/backend/app/seed/run.py:40-61`
-
-**Issue:** The dispatcher raises `SystemExit` with helpful messages, but:
-- Test suite has tests for `test_seed_admin.py` (calls `upsert_admin` directly) and `test_seed_agents.py` (calls `upsert_agents` directly), but NO test that drives `python -m app.seed.run admin` / `agents` subcommands end-to-end. A typo in the dispatcher (e.g., dropping the `agents` branch) wouldn't be caught.
-- `_run_admin` and `_run_agents` print success/failure but don't return non-zero exit codes on partial failure (e.g., commit raised but engine.dispose succeeded).
-
-**Fix:** Add a CLI smoke test:
-```python
-def test_seed_run_unknown_subcommand_raises_systemexit(monkeypatch):
-    monkeypatch.setattr(sys, "argv", ["seed-run", "unknown"])
-    with pytest.raises(SystemExit, match="Unknown subcommand"):
-        asyncio.run(main())
-```
+---
 
 ## Info
 
-### IN-01: `ConversationBus` queue sizes are not exposed as Prometheus metric
+### IN-01: `arguments_json` stored as `{}` always — admin REST will display every tool call with empty args (Plan 05-05 Workaround B)
 
-**File:** `services/backend/app/pubsub/bus.py`
+**File:** `services/backend/app/agents/hooks.py:329-331`
+**Issue:** Per the module docstring, `arguments_json` is intentionally left empty pending v2 enrichment via a tool wrapper. But `ToolContext` carries `tool_arguments: str` (verified at `agents/tool_context.py:45` — required field, not optional), so the workaround is unnecessary. A single `json.loads(context.tool_arguments)` populates the column today.
 
-**Issue:** No way for operators to detect slow-subscriber backpressure (queue near `maxsize=256`) until the drop-on-full warning fires. Adding a gauge `conversation_bus_queue_depth{conv_id}` would help Phase 6 admin debugging. Out of v1 scope for performance — but flagging for Phase 6 owner.
-
-### IN-02: `_OpenTool.arguments_json` is unconditionally `{}` — empty dict in admin REST
-
-**File:** `services/backend/app/agents/hooks.py:330`
-
-**Issue:** Plan 05-05 Workaround B accepted this. Admin tool-call detail page will show `arguments: {}` until v2 wraps the function_tool to capture arguments. Documented in 05-05-SUMMARY.md.
-
-The SDK's `ToolContext.tool_arguments` is a JSON string available in `on_tool_start` — picking it up costs ~1 line:
+**Fix:**
 ```python
-raw = getattr(context, "tool_arguments", "{}") or "{}"
+raw_args = getattr(context, "tool_arguments", "") or ""
 try:
-    ot.arguments_json = json.loads(raw) if isinstance(raw, str) else raw
+    ot.arguments_json = json.loads(raw_args) if raw_args else {}
 except (TypeError, ValueError):
-    ot.arguments_json = {"raw": str(raw)[:1000]}
+    ot.arguments_json = {"_raw": raw_args[:1000]}
+```
+Defer if the v2-wrapper plan is intentional, but this is a one-line quality lift that materially improves admin REST usefulness during Phase 6.
+
+---
+
+### IN-02: Lifespan filter `m.startswith("gpt-5")` is fragile across model rebrands
+
+**File:** `services/backend/app/main.py:126`
+**Issue:** Hard-coding the family prefix means any model rebrand (the OpenAI catalog has changed lettering before — `gpt-4o` predates `gpt-5`) silently empties `available` and triggers the D-04 fallback. Operators should see WHY the list became empty.
+
+**Fix:** Log the unfiltered count when the filtered result is empty:
+```python
+if not available:
+    logger.warning(
+        "OpenAI returned %d models but none matched 'gpt-5*' prefix; falling back to D-04 seed",
+        len(all_ids),
+    )
+    raise RuntimeError("No GPT-5 models in /v1/models response")
 ```
 
-Plan 05-05 chose to defer this — but the cost-of-deferral is admin REST UX
-during Phase 6. Worth re-evaluating.
+---
 
-### IN-03: `_failure(ctx: Any, ...)` typing unhelpful
+### IN-03: `print(...)` in `app/agents/seed.py` bypasses structlog — mixed-format output during `make seed-agents`
 
-**File:** `services/backend/app/crm_tools/{catalog,order,returns}.py:38`
+**File:** `services/backend/app/agents/seed.py:108, 116`
+**Issue:** `print(f"[seed-agents] updated: {key}")` and `print(f"[seed-agents] inserted: {key}")` bypass the structlog JSON pipeline. `app/seed/run.py` is a CLI entry, so structlog isn't initialised — print is the convention. But mixing print with logging anywhere in the seed paths produces inconsistent output for operators piping `make seed-agents` through `jq`.
 
-**Issue:** `ctx: Any` defeats mypy's strict mode. Per the agents SDK signature, this should be `RunContextWrapper[AgentContext[AgentKitContext]]`. The `Any` is harmless but breaks the type-narrowing chain.
+**Fix:** Either use `logging.getLogger(__name__).info(...)` consistently, or keep `print` and document it as the CLI norm in the module docstring. Pick one.
+
+---
+
+### IN-04: `_failure(ctx: Any, ...)` typed `Any` defeats mypy strict mode
+
+**Files:** `services/backend/app/crm_tools/order.py:48`, `services/backend/app/crm_tools/catalog.py:38`, `services/backend/app/crm_tools/returns.py:38`
+**Issue:** `ctx: Any` and `exc: BaseException` defeat mypy's strict-mode flow. The agents-SDK signature for `failure_error_function` is `(ctx: RunContextWrapper[T], error: Exception) -> str` — using `BaseException` is wider than the SDK contract and (combined with the BL-04 fix narrowing to `Exception`) means `CancelledError` correctly propagates rather than being wrapped.
 
 **Fix:**
 ```python
@@ -607,31 +538,22 @@ def _failure(
     ctx: RunContextWrapper[AgentContext[AgentKitContext]],
     exc: Exception,
 ) -> str:
-    ...
+    return json.dumps({...})
 ```
-
-### IN-04: `triage.py` does not assert handoffs are non-empty at construction time
-
-**File:** `services/backend/app/agents/triage.py:24-30`
-
-**Issue:** If a future refactor accidentally passes `handoffs=[]` (e.g., during migration to a different routing strategy), the TriageAgent still constructs but has no path forward. The agent can't refuse-loop forever; eventually `max_turns_exceeded` fires. A defensive guard at construction time would surface the misconfiguration immediately:
-```python
-assert order is not None and catalog is not None and returns is not None, "Triage requires all 3 specialists"
-```
-
-This is forward-looking only — current code wires all three from `factory.py`.
 
 ---
 
 ## Notes on tested-but-incomplete invariants
 
-- The OBS-01 grep gate (`test_persist_run_hooks_is_only_turn_writer`) verifies `session.add(Turn(`/`session.add(ToolCall(` appear only in `hooks.py`. **It does NOT verify** that BL-03's missing in-flight tool-call drain is implemented — because there's no positive assertion that `close_open_turn_with_error` writes ToolCall rows.
-- `test_tool_schemas.py` enforces JSON schema strictness for tool inputs but doesn't validate the failure_error_function output (BL-01 invalid JSON).
-- `test_persist_run_hooks.py` exercises only success paths; the D-10 crash path with an in-flight tool call is missing.
-- `test_chatkit_server.py` source-greps for `hooks.close_open_turn_with_error(` but doesn't drive a real exception through respond() to verify the BaseException handler doesn't itself raise.
+- The strict-schema test (`tests/test_tool_schemas.py`) only validates the auto-generated schemas; it does NOT validate that the failure_error_function output is well-formed JSON (BL-04).
+- `tests/test_crm_client.py` only covers `get_order` (200 + 404). It does NOT round-trip a CRM-shaped product or order-list payload, so BL-01 / BL-03 escape the gate.
+- `tests/test_persist_run_hooks.py` exercises only success paths; the D-10 crash path with an in-flight tool call is missing — WR-01 escapes.
+- The OBS-01 grep gate (`test_persist_run_hooks_is_only_turn_writer`) verifies only the writer-of-Turn-rows constraint; it does NOT verify that `close_open_turn_with_error` writes ToolCall rows.
+- `tests/test_chatkit_server.py` source-greps for `hooks.close_open_turn_with_error(` but doesn't drive a real exception through `respond()` to verify the `BaseException` handler doesn't itself raise.
+- No test exercises `MaxTurnsExceeded` end-to-end — BL-05's "cap message persisted but never streamed" gap is invisible to the test suite.
 
 ---
 
-_Reviewed: 2026-05-04T12:00:00Z_
+_Reviewed: 2026-05-04T15:30:00Z_
 _Reviewer: Claude (gsd-code-reviewer)_
 _Depth: deep_
