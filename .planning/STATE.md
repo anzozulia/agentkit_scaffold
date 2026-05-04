@@ -3,15 +3,15 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: executing
-stopped_at: Phase 6 context gathered
-last_updated: "2026-05-04T17:26:15.211Z"
-last_activity: 2026-05-04 -- Phase 06 planning complete
+stopped_at: Completed 06-01-PLAN.md
+last_updated: "2026-05-04T17:50:46.550Z"
+last_activity: 2026-05-04 -- Plan 06-01 (Wave 0 foundation) complete
 progress:
   total_phases: 8
   completed_phases: 5
   total_plans: 58
-  completed_plans: 52
-  percent: 90
+  completed_plans: 53
+  percent: 91
 ---
 
 # Project State
@@ -21,22 +21,22 @@ progress:
 See: .planning/PROJECT.md (updated 2026-05-02)
 
 **Core value:** Show clients a working, polished AI customer-support solution that proves we can ship real agentic systems — and give our own team a clean foundation to fork from when starting commercial projects.
-**Current focus:** Phase 05 — multi-agent-ai-core-persist-observability
+**Current focus:** Phase 06 — admin-rest-websocket-live-stream
 
 ## Current Position
 
-Phase: 6
-Plan: Not started
-Status: Ready to execute
-Last activity: 2026-05-04 -- Phase 06 planning complete
+Phase: 06 (admin-rest-websocket-live-stream) — EXECUTING
+Plan: 2 of 6
+Status: Ready to execute (Wave 0 foundation complete)
+Last activity: 2026-05-04 -- Plan 06-01 complete (3 commits: 119c837 / a877ea7 / b5dedd2)
 
-Progress: [██████████] 100%
+Progress: [█████████░] 91%
 
 ## Performance Metrics
 
 **Velocity:**
 
-- Total plans completed: 52
+- Total plans completed: 53
 - Average duration: tracked per-plan in 01-XX-SUMMARY.md files
 - Total execution time: see per-plan SUMMARY metrics
 
@@ -49,12 +49,14 @@ Progress: [██████████] 100%
 | 02 | 11 | - | - |
 | 03 | 11 | - | - |
 | 05 | 8 | - | - |
+| 06 | 1 of 6 | in progress | - |
 
 **Recent Trend:**
 
-- Last 5 plans: 04-07, 04-08, 04-09, 04-10, 04-11 (all green; 04-11 had 1 auto-fixed Rule-1 plan-spec / disk-state checkbox-state reconciliation — preserved [x] markers per byte-for-byte UNCHANGED contract; pure doc-only plan, 2 edits in 2 files in 2 min)
+- Last 5 plans: 04-08, 04-09, 04-10, 04-11, 06-01 (all green; 06-01 was Phase 6 Wave 0 foundation — 3 tasks, 11 files, 7min, 5 documented Rule-1/Rule-3 deviations all auto-fixed inside the plan's `files_modified` list, full backend suite 194 passed + 8 skipped post-plan)
 - Trend: stable; per-plan SUMMARY files cite captured metrics
 - Phase 4 plan 01 (Wave 0 harness) duration: ~4 min for 3 tasks + 12 files; well under the 15-min budget
+- Phase 6 plan 01 (Wave 0 foundation) duration: ~7 min for 3 tasks + 11 files (4 modified + 7 created)
 
 *Updated after each plan completion. Plan 11 verification run on 2026-05-02 (16/16 acceptance criteria green; see 01-VERIFICATION.md). Plan 04-01 SUMMARY: .planning/phases/04-chatkit-integration/04-01-SUMMARY.md (43 tests pass + 6 skipped post-plan).*
 | Phase 04 P02 | 6min | - tasks | - files |
@@ -67,6 +69,7 @@ Progress: [██████████] 100%
 | Phase 04 P09 | 9min | 2 tasks | 3 files |
 | Phase 04 P10 | 4min | 3 tasks | 4 files |
 | Phase 04 P11 | 2min | 2 tasks | 2 files |
+| Phase 06 P01 | 7min | 3 tasks | 11 files |
 
 ## Accumulated Context
 
@@ -140,6 +143,11 @@ Recent decisions affecting current work:
 - [Phase 04]: Plan 04-10: Plan-spec reconciliation with prior-plan emergency fix — plan 04-02 added USER_SESSION_SECRET=user-session-secret-change-me to the original [Phase 4] block as a Rule-3 emergency fix (Settings module loads at import time). Plan 04-10 specs the var in a NEW [Phase 4] block; following literally would create a duplicate line, failing the verify gate `count==1`. Fix: move the line OUT of the original block and INTO the new block. D-07 lockstep preserved verbatim.
 - [Phase 04]: Plan 04-10: `docker compose down -v backend` removes the named volume (and may attempt to remove other project volumes if not in use). Safer alternative for Dockerfile-fix iterations: `docker volume rm <project_name>_<volume_name>` after `docker compose down backend` (more surgical). Documented for future plan executors editing Dockerfile + named volumes in lockstep.
 - [Phase 04]: Plan 04-11: Spec reconciliation in lockstep with already-shipped code — final-Wave doc-only plan replaces CHAT-03/04 prose verbatim from CONTEXT.md D-19 LOCKED text and appends an additive blockquote to ARCHITECTURE.md §3.8. Pattern: defer post-research spec edits to a Wave-N+1 doc-only plan vs. baking them into a code-bearing plan; LOCKED replacement text propagates CONTEXT.md → PLAN.md → executor-edit verbatim without an extra sync round. Rule-1 deviation: plan-spec referenced [ ] checkboxes for CHAT-* but disk state was [x] (set by plan 04-08); preserved [x] per byte-for-byte UNCHANGED contract and relaxed the verify grep to match any checkbox state.
+- [Phase 06]: Plan 06-01: Settings module path is `app.settings`, NOT `app.config` (the plan-spec said `from app.config import settings` — Rule 3 deviation). Verified by `tests/test_auth_me.py:24` and `app/auth/jwt.py:25`. Phase 6+ planners writing fixture/test code referencing the settings module MUST use `from app.settings import settings`.
+- [Phase 06]: Plan 06-01: `chatkit_items.thread_id` is FK → `chatkit_threads.id` (NOT `conversations.id`). The `seed_chatkit_items` fixture must seed a `ChatKitThread` row first using `id=str(seed_conversation.id)` to satisfy the FK; mirrors PgChatKitStore's save_thread-before-save_item ordering invariant (Plan 04-05). Future plans inserting `ChatKitItem` rows in tests must follow the same ordering.
+- [Phase 06]: Plan 06-01: `from app.persistence.models import ... tool_call ...` at top of `tests/conftest.py` (registered with Base.metadata for create_all) shadows any local variable named `tool_call`. Use `tc` or similar in fixture bodies to avoid Ruff F811. Same shadowing risk applies for `turn`, `conversation`, `chatkit_item`, etc. — all imported as module names by the existing conftest.
+- [Phase 06]: Plan 06-01: Plan-spec arithmetic error — text said "24 new Phase 6 schemas / 27 total" but the plan's enumerated code block lists 25 schema names (5 conversation detail + 2 list + 3 agents + 15 stats). Implementation matches the code block (28 total = 3 Phase 3 + 25 Phase 6). Phase 6 plans 06-02..06-06 verifying schema counts MUST use `28` as the truth (or `>=28` if their plan adds more), NOT `27`. The acceptance criterion `extra="forbid"` count `27` in plan-spec text reflects the same error: every model has `extra="forbid"` (28 total) but `ToolCallDetail`'s multi-line `ConfigDict` makes the single-line regex match 27 — both regex outcomes (`27` for single-line ConfigDict, `28` for any ConfigDict) are correct depending on regex shape.
+- [Phase 06]: Plan 06-01: macOS Docker Desktop overlay-fs / pyproject.toml inode race re-encountered (originally documented Phase 4 plan 04-06). Symptom: `uv sync --extra dev` fails with TOML parse error at line 78 col 2 even though the host file is well-formed. Fix: `docker compose restart backend` to re-bind the inode. Phase 8 docker-hardening (DEPL-04) should resolve permanently; until then, Phase 6+ plans editing `services/backend/pyproject.toml` and immediately running `uv sync` should expect to need a backend restart in between.
 
 ### Pending Todos
 
@@ -176,7 +184,7 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-05-04T14:43:33.785Z
-Stopped at: Phase 6 context gathered
-Resume file: .planning/phases/06-admin-rest-websocket-live-stream/06-CONTEXT.md
-Next action: Phase 4 fully landed (44/44 plans, all CHAT-* requirements complete). Run /gsd-verify-phase 4 acceptance gate, then /gsd-secure-phase 4 security gate. Phase 5 (multi-agent AI core via Agents SDK) is next planning target after Phase 4 acceptance.
+Last session: 2026-05-04T17:50:46.543Z
+Stopped at: Completed 06-01-PLAN.md
+Resume file: .planning/phases/06-admin-rest-websocket-live-stream/06-02-PLAN.md
+Next action: Plan 06-02 (ConversationBusProtocol + D-39 doc-comment + 2 unit tests for the SC #5 OR-clause swap-ready surface). Wave 0 deps + fixtures + 25 Pydantic schemas are in place; downstream plans 06-02..06-06 are unblocked. Full backend suite green (194 passed + 8 skipped — 1 pre-existing + 7 new Wave 0 stubs).

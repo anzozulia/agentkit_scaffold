@@ -181,7 +181,13 @@ Decimal phases appear between their surrounding integers in numeric order.
   3. `GET /api/admin/stats/overview` returns aggregated dashboard data (volume, p50/p95 turn latency, tool-call latency, tool-usage breakdown, durations + average messages per conversation) for a configurable time range and granularity
   4. `WS /api/admin/ws/conversations/{id}` authenticates via the `Sec-WebSocket-Protocol: Bearer.<jwt>` subprotocol, sends a snapshot frame on connect, then streams live turn/tool-call/completion events fan-out from `ConversationBus` — and is the only WS endpoint in v1
   5. Running the backend with `--workers 2` and opening two admin clients still results in both clients seeing every event for a watched conversation (i.e. either single-worker is pinned with a documented comment or the bus has a swappable Redis pub/sub interface verified by test)
-**Plans**: TBD
+**Plans:** 6 plans
+- [x] 06-01-PLAN.md — Wave 0: dependency setup (httpx-ws + freezegun) + 6 conftest fixtures + 7 test stubs + 25 Pydantic schemas appended to schemas.py (3 commits 119c837/a877ea7/b5dedd2; 28 BaseModel total in schemas.py per plan code block; full suite 194 passed + 8 skipped)
+- [ ] 06-02-PLAN.md — ConversationBusProtocol + D-39 doc-comment + 2 unit tests (SC #5 OR-clause swap-ready surface)
+- [ ] 06-03-PLAN.md — Conversations list + detail (REST-01/02 / D-26..D-30, D-40) + ConversationRepo + alembic indexes migration (D-51 ship)
+- [ ] 06-04-PLAN.md — Agents list + get + PATCH + sibling /models endpoint (REST-03/04 / D-41..D-44) + extended AgentRepo
+- [ ] 06-05-PLAN.md — Stats overview single endpoint (REST-05 / D-31..D-34, D-54..D-55) + StatsRepo with percentile_cont
+- [ ] 06-06-PLAN.md — WS auth helper + WS endpoint (WS-01..WS-04, AUTH-05) + 401-inheritance test (REST-06)
 **Guardrails (from PITFALLS.md)**:
   - Pitfall #3 (multi-worker WS pub/sub) — `--workers 1` pinned with comment OR `ConversationBus` interface tested with multi-worker via Redis swap; codified in compose
   - Pitfall #8 (WS session lifecycle) — sessions acquired-and-released per WS message processed, never held for connection lifetime
@@ -242,6 +248,6 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8
 | 3. Backend Foundations + Admin Auth | 11/11 | Complete   | 2026-05-03 |
 | 4. ChatKit Integration | 11/11 | Complete   | 2026-05-03 |
 | 5. Multi-Agent AI Core + Persist Observability | 0/TBD | Not started | - |
-| 6. Admin REST + WebSocket Live Stream | 0/TBD | Not started | - |
+| 6. Admin REST + WebSocket Live Stream | 0/6 | Planning complete | - |
 | 7. Frontends — User Chat + Admin Panel | 0/TBD | Not started | - |
 | 8. Observability Tooling, Containerisation & Demo Hardening | 0/TBD | Not started | - |
