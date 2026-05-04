@@ -1,16 +1,113 @@
-"""Tool-schema strict-mode contract — populated in plan 05-07 (Wave 2).
+"""AI-04 / Pitfall #5 — generated JSON schemas reject banned constructs.
 
-Covers: AI-04 (all `function_tool` JSON schemas pass strict-mode: no
-``additionalProperties: true``, no bare ``dict``, no bare arrays, no
-``Optional[Union[A,B,C]]``).
+Run via: docker compose exec -T backend uv run pytest tests/test_tool_schemas.py -x
+Make target: `make test-tool-schemas` (Phase 5 plan 05-07 added this target).
 
-Stub created in plan 05-01 (Wave 0). Plan 05-07 replaces the
-``pytest.skip(...)`` line in-place with real assertions per 05-PATTERNS.md.
+Banned constructs (per CLAUDE.md "Tool input models use concrete typed fields"):
+  - additionalProperties: true (Pydantic extra='allow' or default)
+  - "type": "object" without "properties" (anonymous Dict[str, Any])
+  - bare "type": "array" without "items" (bare list)
+  - "anyOf"/"oneOf" with 3+ branches (Optional[Union[A,B,C]])
+
+Populated in plan 05-07 (Wave 3). Depends on plan 05-04 (Wave 2) for the
+function_tool definitions in app.crm_tools.{order,catalog,returns}.
 """
 from __future__ import annotations
 
+from typing import Any
+
 import pytest
 
+# Import every function_tool module so the @function_tool decorator runs.
+import app.crm_tools.catalog
+import app.crm_tools.order
+import app.crm_tools.returns
 
-def test_tool_schema_no_additional_properties_true() -> None:
-    pytest.skip("Wave 0 stub - populated in plan 05-07")
+
+def _walk(schema: Any, path: str = "$") -> Any:
+    """Yield (path, node) for every dict node in a JSON schema."""
+    if isinstance(schema, dict):
+        yield path, schema
+        for k, v in schema.items():
+            yield from _walk(v, f"{path}.{k}")
+    elif isinstance(schema, list):
+        for i, v in enumerate(schema):
+            yield from _walk(v, f"{path}[{i}]")
+
+
+def _collect_function_tools(module: Any) -> list[Any]:
+    """Find every FunctionTool object exposed at module level."""
+    from agents import FunctionTool  # type from openai-agents 0.15
+    out: list[Any] = []
+    for name in dir(module):
+        obj = getattr(module, name)
+        if isinstance(obj, FunctionTool):
+            out.append(obj)
+    return out
+
+
+ALL_TOOLS = [
+    *_collect_function_tools(app.crm_tools.order),
+    *_collect_function_tools(app.crm_tools.catalog),
+    *_collect_function_tools(app.crm_tools.returns),
+]
+# Sanity — plan 05-04 ships exactly 9 tools (3 per module).
+assert len(ALL_TOOLS) == 9, (
+    f"Expected 9 function_tools (3 per crm_tools module); got {len(ALL_TOOLS)}: "
+    f"{[t.name for t in ALL_TOOLS]}"
+)
+
+
+@pytest.mark.parametrize("tool", ALL_TOOLS, ids=lambda t: t.name)
+def test_tool_schema_no_additional_properties_true(tool: Any) -> None:
+    schema = tool.params_json_schema
+    for path, node in _walk(schema):
+        if "additionalProperties" in node and node["additionalProperties"] is True:
+            pytest.fail(
+                f"{tool.name} has additionalProperties:true at {path} — "
+                f"add model_config = ConfigDict(extra='forbid') to the input model.",
+            )
+
+
+@pytest.mark.parametrize("tool", ALL_TOOLS, ids=lambda t: t.name)
+def test_tool_schema_no_anonymous_dict(tool: Any) -> None:
+    """Banned: type='object' without 'properties' (anonymous Dict[str, Any])."""
+    schema = tool.params_json_schema
+    for path, node in _walk(schema):
+        if node.get("type") == "object" and "properties" not in node:
+            # Allow $ref-only nodes
+            if "$ref" in node or "allOf" in node:
+                continue
+            pytest.fail(
+                f"{tool.name} has anonymous object at {path} — "
+                f"replace Dict[str, Any] with a concrete Pydantic model.",
+            )
+
+
+@pytest.mark.parametrize("tool", ALL_TOOLS, ids=lambda t: t.name)
+def test_tool_schema_no_bare_array(tool: Any) -> None:
+    """Banned: type='array' without 'items' (bare list)."""
+    schema = tool.params_json_schema
+    for path, node in _walk(schema):
+        if node.get("type") == "array" and "items" not in node:
+            pytest.fail(
+                f"{tool.name} has bare array at {path} — "
+                f"replace bare `list` with `list[ConcreteType]`.",
+            )
+
+
+@pytest.mark.parametrize("tool", ALL_TOOLS, ids=lambda t: t.name)
+def test_tool_schema_no_3plus_anyof(tool: Any) -> None:
+    """Banned: anyOf/oneOf with 3+ branches (Optional[Union[A,B,C]]).
+
+    Allowed: 2-branch nullable shorthand (`T | None` produces anyOf:[T, null]).
+    """
+    schema = tool.params_json_schema
+    for path, node in _walk(schema):
+        for key in ("anyOf", "oneOf"):
+            branches = node.get(key, [])
+            if isinstance(branches, list) and len(branches) >= 3:
+                pytest.fail(
+                    f"{tool.name} has {key} with {len(branches)} branches at "
+                    f"{path} — banned per CLAUDE.md 'no Optional[Union[A,B,C]]'.",
+                )
