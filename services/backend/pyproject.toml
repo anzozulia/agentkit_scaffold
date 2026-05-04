@@ -41,6 +41,8 @@ dev = [
   # the runtime image (Dockerfile uses `uv sync --no-dev`). Does not violate
   # D-02, which scopes its forbidden-list to runtime `dependencies`.
   "httpx>=0.27",
+  "httpx-ws==0.9.0",   # Phase 6 D-50 — in-process WS testing via ASGIWebSocketTransport
+  "freezegun==1.5.5",  # Phase 6 D-38 — deterministic 30s heartbeat test (server_ts assertions)
 ]
 
 [build-system]
@@ -74,6 +76,11 @@ files = ["app"]
 # Phase 4 (CHAT-*): filetype.py 1.2.0 ships no py.typed marker.
 [[tool.mypy.overrides]]
 module = ["asyncpg.*", "alembic.*", "prometheus_fastapi_instrumentator.*", "filetype.*"]
+ignore_missing_imports = true
+
+# Phase 6 (REST + WS): freezegun 1.5.5 ships no py.typed marker.
+[[tool.mypy.overrides]]
+module = "freezegun.*"
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]
