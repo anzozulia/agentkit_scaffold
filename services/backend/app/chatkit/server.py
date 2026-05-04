@@ -51,6 +51,7 @@ re-introduce them here, even in prose):
 """
 from __future__ import annotations
 
+import logging
 import uuid
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime
@@ -63,6 +64,7 @@ from chatkit.agents import AgentContext, simple_to_agent_input, stream_agent_res
 from chatkit.server import ChatKitServer
 from chatkit.types import (
     AssistantMessageItem,
+    ThreadItemDoneEvent,
     ThreadMetadata,
     ThreadStreamEvent,
     UserMessageItem,
@@ -74,6 +76,8 @@ from app.agents.hooks import PersistRunHooks
 from app.chatkit.attachments import AttachmentStoreImpl
 from app.chatkit.context import AgentKitContext
 from app.chatkit.store import PgChatKitStore
+
+logger = logging.getLogger(__name__)
 
 # D-08 user-facing cap message — locked wording. The user sees the generic
 # apology; admin sees the actual ``MaxTurnsExceeded`` class name on the open
@@ -209,11 +213,28 @@ class AgentKitServer(ChatKitServer[AgentKitContext]):
             async for event in stream_agent_response(agent_context, result):
                 yield event
         except MaxTurnsExceeded as exc:
-            # D-08: close the open Turn with error tag + append a polite cap message.
+            # D-08: close the open Turn with error tag + append a polite cap
+            # message AND yield a ThreadItemDoneEvent so the SSE stream
+            # terminates with the cap message visible on the user-side
+            # ChatKit panel (BL-05). Without the yield, store.add_thread_item
+            # writes the row to Postgres but the panel never sees it until
+            # the page is reloaded — D-08 explicitly requires "the user
+            # sees the generic apology" on the live stream.
             await hooks.close_open_turn_with_error(exc)
-            await self.store.add_thread_item(thread.id, _build_cap_message(), context)
+            cap_item = _build_cap_message()
+            await self.store.add_thread_item(thread.id, cap_item, context)
+            yield ThreadItemDoneEvent(item=cap_item)
             return
         except BaseException as exc:
-            # D-10: any other exception/cancellation closes the open Turn with error.
-            await hooks.close_open_turn_with_error(exc)
+            # D-10: any other exception/cancellation closes the open Turn with
+            # error. WR-08: cleanup is wrapped in its own try/except so the
+            # original exception's traceback survives even if the persist
+            # roundtrip itself raises (e.g. mid-cancellation, poisoned
+            # session); the original ``exc`` is always re-raised.
+            try:
+                await hooks.close_open_turn_with_error(exc)
+            except Exception:
+                logger.exception(
+                    "D-10 cleanup failed; original exception preserved",
+                )
             raise
