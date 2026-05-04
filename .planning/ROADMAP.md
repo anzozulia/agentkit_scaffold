@@ -183,7 +183,7 @@ Decimal phases appear between their surrounding integers in numeric order.
   5. Running the backend with `--workers 2` and opening two admin clients still results in both clients seeing every event for a watched conversation (i.e. either single-worker is pinned with a documented comment or the bus has a swappable Redis pub/sub interface verified by test)
 **Plans:** 6 plans
 - [x] 06-01-PLAN.md — Wave 0: dependency setup (httpx-ws + freezegun) + 6 conftest fixtures + 7 test stubs + 25 Pydantic schemas appended to schemas.py (3 commits 119c837/a877ea7/b5dedd2; 28 BaseModel total in schemas.py per plan code block; full suite 194 passed + 8 skipped)
-- [ ] 06-02-PLAN.md — ConversationBusProtocol + D-39 doc-comment + 2 unit tests (SC #5 OR-clause swap-ready surface)
+- [x] 06-02-PLAN.md — ConversationBusProtocol + D-39 doc-comment + 2 unit tests (SC #5 OR-clause swap-ready surface)
 - [ ] 06-03-PLAN.md — Conversations list + detail (REST-01/02 / D-26..D-30, D-40) + ConversationRepo + alembic indexes migration (D-51 ship)
 - [ ] 06-04-PLAN.md — Agents list + get + PATCH + sibling /models endpoint (REST-03/04 / D-41..D-44) + extended AgentRepo
 - [ ] 06-05-PLAN.md — Stats overview single endpoint (REST-05 / D-31..D-34, D-54..D-55) + StatsRepo with percentile_cont
@@ -248,6 +248,6 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8
 | 3. Backend Foundations + Admin Auth | 11/11 | Complete   | 2026-05-03 |
 | 4. ChatKit Integration | 11/11 | Complete   | 2026-05-03 |
 | 5. Multi-Agent AI Core + Persist Observability | 0/TBD | Not started | - |
-| 6. Admin REST + WebSocket Live Stream | 0/6 | Planning complete | - |
+| 6. Admin REST + WebSocket Live Stream | 2/6 | In Progress | - |
 | 7. Frontends — User Chat + Admin Panel | 0/TBD | Not started | - |
 | 8. Observability Tooling, Containerisation & Demo Hardening | 0/TBD | Not started | - |

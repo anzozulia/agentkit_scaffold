@@ -3,15 +3,15 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: executing
-stopped_at: Completed 06-01-PLAN.md
-last_updated: "2026-05-04T17:50:46.550Z"
-last_activity: 2026-05-04 -- Plan 06-01 (Wave 0 foundation) complete
+stopped_at: Completed 06-02-PLAN.md
+last_updated: "2026-05-04T18:02:56.655Z"
+last_activity: 2026-05-04 -- Plan 06-02 (ConversationBusProtocol + D-39 doc-comment + 2 unit tests) complete
 progress:
   total_phases: 8
   completed_phases: 5
   total_plans: 58
-  completed_plans: 53
-  percent: 91
+  completed_plans: 54
+  percent: 93
 ---
 
 # Project State
@@ -26,17 +26,17 @@ See: .planning/PROJECT.md (updated 2026-05-02)
 ## Current Position
 
 Phase: 06 (admin-rest-websocket-live-stream) — EXECUTING
-Plan: 2 of 6
-Status: Ready to execute (Wave 0 foundation complete)
-Last activity: 2026-05-04 -- Plan 06-01 complete (3 commits: 119c837 / a877ea7 / b5dedd2)
+Plan: 3 of 6
+Status: Ready to execute
+Last activity: 2026-05-04 -- Plan 06-02 complete (2 commits: 431dc8a / 7446c07; full suite 196 passed + 7 skipped)
 
-Progress: [█████████░] 91%
+Progress: [█████████░] 93%
 
 ## Performance Metrics
 
 **Velocity:**
 
-- Total plans completed: 53
+- Total plans completed: 54
 - Average duration: tracked per-plan in 01-XX-SUMMARY.md files
 - Total execution time: see per-plan SUMMARY metrics
 
@@ -49,14 +49,15 @@ Progress: [█████████░] 91%
 | 02 | 11 | - | - |
 | 03 | 11 | - | - |
 | 05 | 8 | - | - |
-| 06 | 1 of 6 | in progress | - |
+| 06 | 2 of 6 | in progress | - |
 
 **Recent Trend:**
 
-- Last 5 plans: 04-08, 04-09, 04-10, 04-11, 06-01 (all green; 06-01 was Phase 6 Wave 0 foundation — 3 tasks, 11 files, 7min, 5 documented Rule-1/Rule-3 deviations all auto-fixed inside the plan's `files_modified` list, full backend suite 194 passed + 8 skipped post-plan)
+- Last 5 plans: 04-09, 04-10, 04-11, 06-01, 06-02 (all green; 06-02 was the D-39 SC #5 OR-clause swap-ready surface — 2 tasks, 2 files, 4min, 3 documented Rule-1/Rule-3 deviations all auto-fixed inside the plan's `files_modified` list, full backend suite 196 passed + 7 skipped post-plan)
 - Trend: stable; per-plan SUMMARY files cite captured metrics
 - Phase 4 plan 01 (Wave 0 harness) duration: ~4 min for 3 tasks + 12 files; well under the 15-min budget
 - Phase 6 plan 01 (Wave 0 foundation) duration: ~7 min for 3 tasks + 11 files (4 modified + 7 created)
+- Phase 6 plan 02 (ConversationBusProtocol) duration: ~4 min for 2 tasks + 2 files (both modified; +179 lines net)
 
 *Updated after each plan completion. Plan 11 verification run on 2026-05-02 (16/16 acceptance criteria green; see 01-VERIFICATION.md). Plan 04-01 SUMMARY: .planning/phases/04-chatkit-integration/04-01-SUMMARY.md (43 tests pass + 6 skipped post-plan).*
 | Phase 04 P02 | 6min | - tasks | - files |
@@ -70,6 +71,7 @@ Progress: [█████████░] 91%
 | Phase 04 P10 | 4min | 3 tasks | 4 files |
 | Phase 04 P11 | 2min | 2 tasks | 2 files |
 | Phase 06 P01 | 7min | 3 tasks | 11 files |
+| Phase 06 P02 | 4min | 2 tasks | 2 files |
 
 ## Accumulated Context
 
@@ -148,6 +150,9 @@ Recent decisions affecting current work:
 - [Phase 06]: Plan 06-01: `from app.persistence.models import ... tool_call ...` at top of `tests/conftest.py` (registered with Base.metadata for create_all) shadows any local variable named `tool_call`. Use `tc` or similar in fixture bodies to avoid Ruff F811. Same shadowing risk applies for `turn`, `conversation`, `chatkit_item`, etc. — all imported as module names by the existing conftest.
 - [Phase 06]: Plan 06-01: Plan-spec arithmetic error — text said "24 new Phase 6 schemas / 27 total" but the plan's enumerated code block lists 25 schema names (5 conversation detail + 2 list + 3 agents + 15 stats). Implementation matches the code block (28 total = 3 Phase 3 + 25 Phase 6). Phase 6 plans 06-02..06-06 verifying schema counts MUST use `28` as the truth (or `>=28` if their plan adds more), NOT `27`. The acceptance criterion `extra="forbid"` count `27` in plan-spec text reflects the same error: every model has `extra="forbid"` (28 total) but `ToolCallDetail`'s multi-line `ConfigDict` makes the single-line regex match 27 — both regex outcomes (`27` for single-line ConfigDict, `28` for any ConfigDict) are correct depending on regex shape.
 - [Phase 06]: Plan 06-01: macOS Docker Desktop overlay-fs / pyproject.toml inode race re-encountered (originally documented Phase 4 plan 04-06). Symptom: `uv sync --extra dev` fails with TOML parse error at line 78 col 2 even though the host file is well-formed. Fix: `docker compose restart backend` to re-bind the inode. Phase 8 docker-hardening (DEPL-04) should resolve permanently; until then, Phase 6+ plans editing `services/backend/pyproject.toml` and immediately running `uv sync` should expect to need a backend restart in between.
+- [Phase ?]: Phase 6 Plan 06-02: ConversationBusProtocol Protocol class declared in app/pubsub/bus.py with @runtime_checkable; ConversationBus passes isinstance via structural typing without explicit inheritance — D-39 SC #5 OR-clause swap surface verified by 2 unit tests (isinstance + 5-event round-trip).
+- [Phase ?]: Phase 6 Plan 06-02: Plan-spec instructed trailing-position import for 'from typing import Protocol, runtime_checkable' but ruff E402 blocks this — promoted to top-level imports (Rule 3 deviation). Future plans editing services/backend/app/pubsub/bus.py: imports stay at the top; only the doc-comment block + Protocol class go at the bottom.
+- [Phase ?]: Phase 6 Plan 06-02: D-39 OR-clause is half-done — Protocol surface verified by test_pubsub_bus_protocol.py; the matching app/api/admin/ws.py module-docstring code-comment about single-worker dependency + Redis swap path is owned by Plan 06-06 (the WS handler plan).
 
 ### Pending Todos
 
@@ -184,7 +189,7 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-05-04T17:50:46.543Z
-Stopped at: Completed 06-01-PLAN.md
-Resume file: .planning/phases/06-admin-rest-websocket-live-stream/06-02-PLAN.md
-Next action: Plan 06-02 (ConversationBusProtocol + D-39 doc-comment + 2 unit tests for the SC #5 OR-clause swap-ready surface). Wave 0 deps + fixtures + 25 Pydantic schemas are in place; downstream plans 06-02..06-06 are unblocked. Full backend suite green (194 passed + 8 skipped — 1 pre-existing + 7 new Wave 0 stubs).
+Last session: 2026-05-04T18:02:56.644Z
+Stopped at: Completed 06-02-PLAN.md
+Resume file: .planning/phases/06-admin-rest-websocket-live-stream/06-03-PLAN.md
+Next action: Plan 06-03 (Conversations REST list + detail + ConversationRepo + alembic indexes migration — D-26..D-30, D-40, D-51 ship). Wave 1 plan 06-02 is complete; ConversationBusProtocol surface is verified by isinstance + 5-event round-trip. D-39 SC #5 OR-clause is half-done; Plan 06-06 owns the matching app/api/admin/ws.py code-comment when the WS handler ships. Full backend suite green (196 passed + 7 skipped — 1 pre-existing + 6 remaining Wave 0 stubs to be populated by plans 06-03..06-06).
