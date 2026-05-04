@@ -280,3 +280,14 @@ async def test_post_chatkit_persists_thread_and_item_exactly_once(
         f"{(post_items or 0) - (pre_items or 0)}, expected ≥2 "
         f"(1 user + 1 assistant)"
     )
+
+
+@pytest.mark.asyncio
+async def test_one_message_writes_thread_items_and_turns() -> None:
+    """OBS-04: a single user message produces +1 turn row + 0..N tool_call rows
+    in addition to the Phase 4 thread + items invariants.
+
+    Stub - populated in plan 05-08 (Wave 3) when the swap lands and PersistRunHooks
+    starts firing.
+    """
+    pytest.skip("Wave 0 stub - populated in plan 05-08")

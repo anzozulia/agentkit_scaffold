@@ -31,6 +31,8 @@ import re
 from collections.abc import AsyncIterator
 from pathlib import Path
 
+import pytest
+
 # --------------------------------------------------------------------------
 # Test fixtures
 # --------------------------------------------------------------------------
@@ -312,3 +314,20 @@ def test_phase_5_swap_point_is_two_lines() -> None:
     assert stream_count == 1, (
         f"Expected exactly 1 stream_agent_response call site, found {stream_count}"
     )
+
+
+def test_runner_call_has_no_session() -> None:
+    """AI-06: respond() never passes Session=... to Runner.run_streamed (D-05).
+
+    Stub - populated in plan 05-08 (Wave 3) when the swap lands.
+    """
+    pytest.skip("Wave 0 stub - populated in plan 05-08")
+
+
+def test_runner_call_has_max_turns_and_filter() -> None:
+    """AI-07: Runner.run_streamed receives max_turns=MAX_TURNS_PER_RUN +
+    handoff_input_filter + nest_handoff_history (D-06 + D-07).
+
+    Stub - populated in plan 05-08 (Wave 3) when the swap lands.
+    """
+    pytest.skip("Wave 0 stub - populated in plan 05-08")
