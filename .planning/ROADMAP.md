@@ -212,7 +212,23 @@ Decimal phases appear between their surrounding integers in numeric order.
   3. The Conversations list renders a paginated, filterable table (date range, status, agent, has-tool-calls, user-name search); active filters show as removable chips with URL-encoded state; clicking a row opens the two-card detail layout (chat history left with expandable per-AI-turn metadata showing tool calls + timings + token usage, conversation info right) and the "Live" toggle subscribes to the WS endpoint with auto-scroll-when-at-bottom + jump-to-latest UX
   4. The Agents page lists configurable agents and the edit form accepts model (dropdown of models loaded from the backend) + prompt instructions; saving via PATCH validates the model and returns to the list, and the edit takes effect on the next user message without restart
   5. Both frontends are responsive across `sm`/`md`/`lg` breakpoints (sidebar collapses to a hamburger on mobile, tables become card lists or scroll cleanly), support dark mode, use a cohesive accent colour with hover transitions, and the user FE's theme is consistent with the admin panel's
-**Plans**: TBD (parallel: user FE and admin FE plans can run concurrently; admin FE plans for Dashboard / Conversations / Agents can also run concurrently once Login + Layout shell exists)
+**Plans:** 16 plans
+- [ ] 07-01-PLAN.md — User FE deps + Vitest harness + lib/config + lib/uploads + BrandMark
+- [ ] 07-02-PLAN.md — Pre-chat name screen + useChatSession hook (UFE-02)
+- [ ] 07-03-PLAN.md — App shell + Home + ChatKitPanel + ThemeToggle + useColorScheme (UFE-01/03/04/07)
+- [ ] 07-04-PLAN.md — ChatKit error fallback + attachment allowlist test extension (UFE-06/07)
+- [ ] 07-05-PLAN.md — User FE wave-end smoke + manual UAT checkpoint (D-04 hard checkpoint)
+- [ ] 07-06-PLAN.md — Admin FE deps + Vitest + apiClient/queryClient/jwt + TailAdmin contexts + types/api.ts + FRONTEND_ORIGINS 5174 (AFE-01)
+- [ ] 07-07-PLAN.md — Admin FE routing + ProtectedRoute + SignInForm + AppLayout/Header/Sidebar + placeholder pages (AFE-02..06)
+- [ ] 07-08-PLAN.md — Backend extension: kpi_sparklines on /stats/overview (D-24 reconciliation option a; precedes 07-09)
+- [ ] 07-09-PLAN.md — Dashboard: 6 KPI tiles + 4 Recharts charts + range/granularity dropdown + shared Skeleton/Empty/Error triplet (DASH-01..06)
+- [ ] 07-10-PLAN.md — Conversations List: TanStack Table + 5 filters + chips + URL state + table-to-cards swap (CONV-01..04)
+- [ ] 07-11-PLAN.md — Conversation Detail: two-card layout + right-pane swap + ToolCallCard + agent-name pill (CONV-05..08)
+- [ ] 07-12-PLAN.md — useConversationStream hook (Pitfall #15 mitigation) + LiveToggle + JumpToLatestPill + IntersectionObserver (CONV-09/10)
+- [ ] 07-13-PLAN.md — Agents List + Edit page (CodeMirror + dropdown + dirty guard + nav-away confirm + 422 mapping + toast) (AGNT-01..05)
+- [ ] 07-14-PLAN.md — Cross-cutting polish: hover-only state wrap + global jsdom shims + dark-mode token sweep
+- [ ] 07-15-PLAN.md — Admin FE wave-end smoke + manual UAT checkpoint (full route walk + AGNT-05 no-restart end-to-end)
+- [ ] 07-16-PLAN.md — Cross-cutting cleanup: REQUIREMENTS.md UFE-05 supersedence + 07-VALIDATION.md task IDs + Makefile test-frontends aggregate
 **Guardrails (from PITFALLS.md)**:
   - Pitfall #15 (TanStack Query + WS double-source) — WS handler does `queryClient.setQueryData`, never local state; sequence-number resync on reconnect
   - Pitfall #23 (mobile responsiveness) — explicit per-screen breakpoint pass; tested on real device or device emulator; hover-only states wrapped in `@media (hover: hover)`
@@ -257,5 +273,5 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8
 | 4. ChatKit Integration | 11/11 | Complete   | 2026-05-03 |
 | 5. Multi-Agent AI Core + Persist Observability | 8/8 | Complete (HUMAN-UAT pending) | 2026-05-04 |
 | 6. Admin REST + WebSocket Live Stream | 6/6 | Complete   | 2026-05-04 |
-| 7. Frontends — User Chat + Admin Panel | 0/TBD | Not started | - |
+| 7. Frontends — User Chat + Admin Panel | 0/16 | Planned       | - |
 | 8. Observability Tooling, Containerisation & Demo Hardening | 0/TBD | Not started | - |
