@@ -1,0 +1,308 @@
+"""ConversationRepo — admin list + detail SQL (Phase 6 D-26..D-30, D-40).
+
+Single-SELECT-fat-repo idiom mirroring app/agents/repo.py. ADR 0001 org_id filter
+on every query. Three public methods:
+
+- get_by_id(conv_id)
+  Lightweight existence check used by the WS handler (Plan 06-06) BEFORE the full
+  snapshot read. Returns Conversation | None, org_id-filtered (ADR 0001). Used to
+  avoid leaking cross-org existence via the snapshot read path.
+
+- list_with_filters(*, from_, to, status, has_tool_calls, agent, user_name, page, page_size)
+  Returns (items: list[ConversationListItem], total: int). Caller computes has_next.
+
+- get_full_detail(conv_id)
+  Returns ConversationDetailResponse | None (None when row missing or org mismatch).
+  3 round-trips per Pattern 2 Option A:
+    1) Conversation row + aggregate counters (subqueries)
+    2) Turns + their ToolCalls via LEFT JOIN
+    3) ChatKitItems for the same thread_id
+"""
+from __future__ import annotations
+
+import uuid
+from datetime import datetime
+from typing import Literal
+
+from sqlalchemy import and_, exists, func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.api.admin.schemas import (
+    ChatKitItemSummary,
+    ConversationDetailResponse,
+    ConversationListItem,
+    ConversationSummary,
+    ToolCallDetail,
+    TurnDetail,
+)
+from app.persistence.base import SINGLE_TENANT_ORG_ID
+from app.persistence.models.chatkit_item import ChatKitItem
+from app.persistence.models.conversation import Conversation
+from app.persistence.models.tool_call import ToolCall
+from app.persistence.models.turn import Turn
+
+
+def _derive_status(ended_at: datetime | None) -> Literal["active", "ended"]:
+    """D-26: status = 'active' if ended_at is None else 'ended'."""
+    return "ended" if ended_at is not None else "active"
+
+
+class ConversationRepo:
+    """Admin conversation read repo (D-49)."""
+
+    def __init__(self, db: AsyncSession) -> None:
+        self._db = db
+
+    async def get_by_id(self, conv_id: uuid.UUID) -> Conversation | None:
+        """Lightweight existence check (ADR 0001 / Plan 06-06 B2 mitigation).
+
+        Used by the WS handler to verify the conversation exists BEFORE issuing
+        the full snapshot read; routing through this repo (rather than a raw
+        SELECT in the WS handler) ensures the org_id filter is applied uniformly
+        and prevents cross-org existence leakage to authenticated admins.
+        """
+        stmt = select(Conversation).where(
+            Conversation.id == conv_id,
+            Conversation.org_id == SINGLE_TENANT_ORG_ID,
+        )
+        return (await self._db.execute(stmt)).scalar_one_or_none()
+
+    async def list_with_filters(
+        self,
+        *,
+        from_: datetime | None = None,
+        to: datetime | None = None,
+        status: Literal["active", "ended"] | None = None,
+        has_tool_calls: bool | None = None,
+        agent: str | None = None,
+        user_name: str | None = None,
+        page: int = 1,
+        page_size: int = 50,
+    ) -> tuple[list[ConversationListItem], int]:
+        """List + filter + paginate; returns (items, total). D-27 / D-28 / D-30.
+
+        Single COUNT(*) over filtered set + single SELECT with subqueries for
+        per-row aggregate counters. Sort = last_activity_at DESC (D-28).
+        """
+        # Base WHERE — org_id (ADR 0001) + optional D-27 filters.
+        where = [Conversation.org_id == SINGLE_TENANT_ORG_ID]
+        if from_ is not None:
+            where.append(Conversation.created_at >= from_)
+        if to is not None:
+            where.append(Conversation.created_at < to)  # right-open
+        if status == "active":
+            where.append(Conversation.ended_at.is_(None))
+        elif status == "ended":
+            where.append(Conversation.ended_at.is_not(None))
+        if user_name is not None:
+            where.append(Conversation.user_name.ilike(f"%{user_name}%"))
+        if has_tool_calls is True:
+            where.append(
+                exists().where(
+                    and_(
+                        Turn.conversation_id == Conversation.id,
+                        ToolCall.turn_id == Turn.id,
+                    )
+                )
+            )
+        elif has_tool_calls is False:
+            where.append(
+                ~exists().where(
+                    and_(
+                        Turn.conversation_id == Conversation.id,
+                        ToolCall.turn_id == Turn.id,
+                    )
+                )
+            )
+        if agent is not None:
+            where.append(
+                exists().where(
+                    and_(
+                        Turn.conversation_id == Conversation.id,
+                        Turn.agent_name == agent,
+                    )
+                )
+            )
+
+        # Total count.
+        count_stmt = select(func.count()).select_from(Conversation).where(*where)
+        total = (await self._db.execute(count_stmt)).scalar_one()
+
+        # Per-row aggregate subqueries.
+        turn_count_sq = (
+            select(func.count(Turn.id))
+            .where(Turn.conversation_id == Conversation.id)
+            .correlate(Conversation)
+            .scalar_subquery()
+            .label("total_turns")
+        )
+        tool_count_sq = (
+            select(func.count(ToolCall.id))
+            .join(Turn, ToolCall.turn_id == Turn.id)
+            .where(Turn.conversation_id == Conversation.id)
+            .correlate(Conversation)
+            .scalar_subquery()
+            .label("total_tool_calls")
+        )
+        agents_sq = (
+            select(func.array_agg(func.distinct(Turn.agent_name)))
+            .where(Turn.conversation_id == Conversation.id)
+            .correlate(Conversation)
+            .scalar_subquery()
+            .label("agents")
+        )
+
+        # Page query.
+        list_stmt = (
+            select(Conversation, turn_count_sq, tool_count_sq, agents_sq)
+            .where(*where)
+            .order_by(Conversation.last_activity_at.desc())  # D-28
+            .offset((page - 1) * page_size)
+            .limit(page_size)
+        )
+        rows = (await self._db.execute(list_stmt)).all()
+
+        items = [
+            ConversationListItem(
+                id=conv.id,
+                user_name=conv.user_name,
+                created_at=conv.created_at,
+                last_activity_at=conv.last_activity_at,
+                ended_at=conv.ended_at,
+                status=_derive_status(conv.ended_at),
+                total_turns=int(turns_n or 0),
+                total_tool_calls=int(tools_n or 0),
+                agents=list(agents_arr or []),
+            )
+            for conv, turns_n, tools_n, agents_arr in rows
+        ]
+        return items, int(total)
+
+    async def get_full_detail(
+        self, conv_id: uuid.UUID
+    ) -> ConversationDetailResponse | None:
+        """Full detail (D-40). 3 round-trips:
+
+        1) conversation row + 3 aggregates (turns count, tool_calls count, agents_involved,
+           token totals)
+        2) turns + their tool_calls via LEFT JOIN, sorted by Turn.started_at asc
+        3) chatkit_items for thread_id == str(conv_id), sorted by created_at asc
+
+        Returns None if the conversation doesn't exist OR its org_id doesn't match
+        SINGLE_TENANT_ORG_ID (ADR 0001 / Spoofing T-06-03-02).
+        """
+        # Step 1: conversation row.
+        conv = (
+            await self._db.execute(
+                select(Conversation).where(
+                    Conversation.id == conv_id,
+                    Conversation.org_id == SINGLE_TENANT_ORG_ID,
+                )
+            )
+        ).scalar_one_or_none()
+        if conv is None:
+            return None
+
+        # Aggregate counters for the ConversationSummary.
+        agg_stmt = select(
+            func.count(Turn.id).label("total_turns"),
+            func.coalesce(func.sum(Turn.input_tokens), 0).label("total_input_tokens"),
+            func.coalesce(func.sum(Turn.output_tokens), 0).label("total_output_tokens"),
+            func.coalesce(func.sum(Turn.total_tokens), 0).label("total_tokens"),
+            func.array_agg(func.distinct(Turn.agent_name)).label("agents_involved"),
+        ).where(Turn.conversation_id == conv.id)
+        agg = (await self._db.execute(agg_stmt)).one()
+
+        tools_count_stmt = (
+            select(func.count(ToolCall.id))
+            .join(Turn, ToolCall.turn_id == Turn.id)
+            .where(Turn.conversation_id == conv.id)
+        )
+        total_tool_calls = (
+            await self._db.execute(tools_count_stmt)
+        ).scalar_one()
+
+        # Step 2: turns + tool_calls.
+        turns_stmt = (
+            select(Turn, ToolCall)
+            .where(
+                Turn.conversation_id == conv_id,
+                Turn.org_id == SINGLE_TENANT_ORG_ID,
+            )
+            .outerjoin(ToolCall, ToolCall.turn_id == Turn.id)
+            .order_by(Turn.started_at.asc(), ToolCall.started_at.asc())
+        )
+        rows = (await self._db.execute(turns_stmt)).all()
+
+        turn_map: dict[uuid.UUID, tuple[Turn, list[ToolCall]]] = {}
+        for turn, tool_call in rows:
+            if turn.id not in turn_map:
+                turn_map[turn.id] = (turn, [])
+            if tool_call is not None:
+                turn_map[turn.id][1].append(tool_call)
+
+        # Step 3: chatkit_items (string-PK thread).
+        items_stmt = (
+            select(ChatKitItem)
+            .where(
+                ChatKitItem.thread_id == str(conv_id),
+                ChatKitItem.org_id == SINGLE_TENANT_ORG_ID,
+            )
+            .order_by(ChatKitItem.created_at.asc())
+        )
+        items = list((await self._db.execute(items_stmt)).scalars().all())
+
+        # Map to Pydantic.
+        summary = ConversationSummary(
+            id=conv.id,
+            user_name=conv.user_name,
+            created_at=conv.created_at,
+            last_activity_at=conv.last_activity_at,
+            ended_at=conv.ended_at,
+            title=conv.title,
+            status=_derive_status(conv.ended_at),
+            total_turns=int(agg.total_turns or 0),
+            total_tool_calls=int(total_tool_calls or 0),
+            total_input_tokens=int(agg.total_input_tokens) if agg.total_input_tokens else None,
+            total_output_tokens=int(agg.total_output_tokens) if agg.total_output_tokens else None,
+            total_tokens=int(agg.total_tokens) if agg.total_tokens else None,
+            agents_involved=list(agg.agents_involved or []),
+        )
+        turn_details = [
+            TurnDetail.model_validate(
+                {
+                    **{
+                        col: getattr(t, col)
+                        for col in (
+                            "id", "agent_name", "role", "content",
+                            "started_at", "completed_at", "duration_ms",
+                            "input_tokens", "output_tokens", "total_tokens",
+                            "reasoning_tokens", "model", "error",
+                        )
+                    },
+                    "tool_calls": [
+                        ToolCallDetail.model_validate(tc, from_attributes=True)
+                        for tc in tcs
+                    ],
+                }
+            )
+            for t, tcs in turn_map.values()
+        ]
+        item_summaries = [
+            ChatKitItemSummary(
+                id=it.id,
+                role=(
+                    str(it.data.get("role", "unknown"))
+                    if isinstance(it.data, dict)
+                    else "unknown"
+                ),
+                content=it.data if isinstance(it.data, dict) else {},
+                created_at=it.created_at,
+            )
+            for it in items
+        ]
+        return ConversationDetailResponse(
+            conversation=summary,
+            turns=turn_details,
+            chatkit_items=item_summaries,
+        )
