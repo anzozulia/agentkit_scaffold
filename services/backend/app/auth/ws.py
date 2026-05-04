@@ -31,6 +31,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.jwt import decode_token
+from app.persistence.base import SINGLE_TENANT_ORG_ID
 from app.persistence.models.admin_user import AdminUser
 
 
@@ -82,9 +83,17 @@ async def authenticate_ws(
         admin_uuid = uuid.UUID(payload.sub)
     except (jwt.InvalidTokenError, ValueError) as e:
         raise WSAuthError("invalid token") from e
+    # BL-03: filter on org_id even though admin_uuid collisions across orgs
+    # are statistically zero in v1 — ADR 0001 mandates org_id on every
+    # SELECT so a future multi-tenant fork doesn't have to retrofit this
+    # filter on the fastest-changing security path. AdminUser has the
+    # org_id column shipped by Phase 3 D-08.
     admin = (
         await session.execute(
-            select(AdminUser).where(AdminUser.id == admin_uuid),
+            select(AdminUser).where(
+                AdminUser.id == admin_uuid,
+                AdminUser.org_id == SINGLE_TENANT_ORG_ID,
+            ),
         )
     ).scalar_one_or_none()
     if admin is None:
