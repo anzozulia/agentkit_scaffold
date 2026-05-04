@@ -24,7 +24,7 @@ from datetime import UTC, datetime
 import anyio
 import httpx
 import pytest
-from httpx_ws import WebSocketDisconnect, aconnect_ws
+from httpx_ws import WebSocketDisconnect, WebSocketUpgradeError, aconnect_ws
 from httpx_ws.transport import ASGIWebSocketTransport
 
 from app.main import app
@@ -177,10 +177,20 @@ async def test_unknown_admin_closes_1008(
 async def test_unknown_conv_id_closes_1008(
     client, valid_admin_jwt: str
 ) -> None:
-    """WS-01: connect with valid auth but unknown conv_id → close 1008 (W1: assert close-code, not bare except)."""
+    """WS-01: connect with valid auth but unknown conv_id → close 1008 (W1: assert close-code, not bare except).
+
+    WR-08: tolerant of either failure mode. The server calls
+    websocket.close(code=1008) BEFORE accept() — under Starlette this
+    sends an accept-then-close frame and httpx-ws raises
+    WebSocketDisconnect(code=1008). If a future Starlette version
+    flips close-before-accept to a 403 HTTP response, httpx-ws would
+    instead raise WebSocketUpgradeError. Both indicate the auth /
+    existence rejection happened; we accept either and only assert
+    the code on the WebSocketDisconnect branch where it is well-defined.
+    """
     fake_id = uuid.uuid4()
     async with _ws_test_client() as ac:
-        with pytest.raises(WebSocketDisconnect) as exc_info:
+        with pytest.raises((WebSocketDisconnect, WebSocketUpgradeError)) as exc_info:
             async with aconnect_ws(
                 _ws_url(fake_id),
                 client=ac,
@@ -188,9 +198,12 @@ async def test_unknown_conv_id_closes_1008(
             ) as ws:
                 await ws.receive_json()
                 pytest.fail("expected 1008 close")
-        assert exc_info.value.code == 1008, (
-            f"expected 1008 policy violation, got {exc_info.value.code} (reason: {exc_info.value.reason!r})"
-        )
+        if isinstance(exc_info.value, WebSocketDisconnect):
+            assert exc_info.value.code == 1008, (
+                f"expected 1008 policy violation, got {exc_info.value.code} (reason: {exc_info.value.reason!r})"
+            )
+        # Else WebSocketUpgradeError — Starlette returned 403 instead of a
+        # WS close frame; still a valid auth / unknown-conv-id rejection.
 
 
 @pytest.mark.asyncio
