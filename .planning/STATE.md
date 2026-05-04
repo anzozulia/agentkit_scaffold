@@ -2,16 +2,16 @@
 gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
-status: executing
-stopped_at: Completed 06-05-PLAN.md
-last_updated: "2026-05-04T19:17:17.414Z"
+status: verifying
+stopped_at: Completed 06-06-PLAN.md
+last_updated: "2026-05-04T20:01:54.671Z"
 last_activity: 2026-05-04
 progress:
   total_phases: 8
-  completed_phases: 5
+  completed_phases: 6
   total_plans: 58
-  completed_plans: 57
-  percent: 98
+  completed_plans: 58
+  percent: 100
 ---
 
 # Project State
@@ -27,10 +27,10 @@ See: .planning/PROJECT.md (updated 2026-05-02)
 
 Phase: 06 (admin-rest-websocket-live-stream) — EXECUTING
 Plan: 6 of 6
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-05-04
 
-Progress: [██████████] 98%
+Progress: [██████████] 100%
 
 ## Performance Metrics
 
@@ -75,6 +75,7 @@ Progress: [██████████] 98%
 | Phase 06 P06-03 | 35min | 4 tasks | 8 files |
 | Phase 06 P04 | 6min | 3 tasks | 4 files |
 | Phase 06 P06-05 | 12min | 3 tasks | 5 files |
+| Phase 06 P06-06 | 37min | 3 tasks | 5 files |
 
 ## Accumulated Context
 
@@ -167,6 +168,12 @@ Recent decisions affecting current work:
 - [Phase 06]: Plan 06-05: SQLAlchemy 2.0 column-name collision with mypy — when a func.count(...).label('count') result is accessed as row.count, mypy resolves to the func.count callable instead of the column value. Workaround: use unique label names (n, err_n) instead of count/error_count. Same pattern applies to any aggregate label sharing a name with a func.* callable.
 - [Phase 06]: Plan 06-05: FastAPI 0.135+ deprecated status.HTTP_422_UNPROCESSABLE_ENTITY in favor of HTTP_422_UNPROCESSABLE_CONTENT. Use the literal int 422 in HTTPException to remain stable across FastAPI versions; emits no DeprecationWarning.
 - [Phase 06]: Plan 06-05: Test seeds at the cur/prev window boundary (e.g., now - 24h exactly) race the handler's later datetime.now(UTC) call. Offset boundary-sensitive seeds by 30 minutes from the boundary in both delta_pct tests so timing slop in datetime.now() between seed and handler can no longer push a row across the boundary.
+- [Phase ?]: [Phase 06]: Plan 06-06: test decision
+- [Phase ?]: [Phase 06]: Plan 06-06: D-46 supersedence — authenticate_ws returns tuple[AdminUser, str] (admin, full_bearer_string for RFC 6455 §4.2.2 echo-back), raises WSAuthError, reads scope['subprotocols']. Helper composability + browser handshake compliance.
+- [Phase ?]: [Phase 06]: Plan 06-06: WS handler routes BOTH existence pre-check (ConversationRepo.get_by_id) AND snapshot read (get_full_detail) through repo (B2). No raw select(Conversation) in app/api/admin/ws.py — ADR 0001 org_id discipline uniform across REST + WS.
+- [Phase ?]: [Phase 06]: Plan 06-06 Rule 1 fix: BLE001 broad except was swallowing asyncio.CancelledError — broke shutdown + false 'pump error' logs on test transport teardown. Added explicit except asyncio.CancelledError: raise BEFORE broad catch; finally still runs on raise.
+- [Phase ?]: [Phase 06]: Plan 06-06 Rule 1 fix: httpx-ws 0.9.0 narrow EndOfStream catch only catches httpx_ws._api.EndOfStream not anyio.EndOfStream — ASGIWebSocketTransport teardown raises anyio.EndOfStream. _ws_test_client() helper suppresses via BaseExceptionGroup leaf check. Production unchanged.
+- [Phase ?]: [Phase 06]: Plan 06-06 Rule 3: pytest fixture-graph leaves resolve left-to-right; conftest's client fixture TRUNCATEs DB. WS tests order client BEFORE seed/jwt fixtures so seeds aren't wiped. Phase 7+ tests with both client + seed must follow this — mirrors test_admin_conversations_list.py + test_auth_me.py.
 
 ### Pending Todos
 
@@ -203,7 +210,6 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-05-04T19:17:17.407Z
-Stopped at: Completed 06-05-PLAN.md
+Last session: 2026-05-04T20:01:54.664Z
+Stopped at: Completed 06-06-PLAN.md
 Resume file: 
-None

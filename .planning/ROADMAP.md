@@ -187,7 +187,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] 06-03-PLAN.md — Conversations list + detail (REST-01/02 / D-26..D-30, D-40) + ConversationRepo + alembic indexes migration (D-51 ship)
 - [x] 06-04-PLAN.md — Agents list + get + PATCH + sibling /models endpoint (REST-03/04 / D-41..D-44) + extended AgentRepo
 - [x] 06-05-PLAN.md — Stats overview single endpoint (REST-05 / D-31..D-34, D-54..D-55) + StatsRepo with percentile_cont
-- [ ] 06-06-PLAN.md — WS auth helper + WS endpoint (WS-01..WS-04, AUTH-05) + 401-inheritance test (REST-06)
+- [x] 06-06-PLAN.md — WS auth helper + WS endpoint (WS-01..WS-04, AUTH-05) + 401-inheritance test (REST-06)
 **Guardrails (from PITFALLS.md)**:
   - Pitfall #3 (multi-worker WS pub/sub) — `--workers 1` pinned with comment OR `ConversationBus` interface tested with multi-worker via Redis swap; codified in compose
   - Pitfall #8 (WS session lifecycle) — sessions acquired-and-released per WS message processed, never held for connection lifetime

@@ -45,8 +45,8 @@ Requirements for initial release. Each maps to roadmap phases.
 - [ ] **AUTH-02**: Admin password is hashed with argon2 (never stored in plaintext) and verified on login
 - [ ] **AUTH-03**: Backend issues a JWT (PyJWT) on successful admin login with a configurable TTL
 - [ ] **AUTH-04**: Backend protects every `/api/admin/*` REST route with JWT auth; unauthenticated requests get 401
-- [ ] **AUTH-05**: Admin frontend stores the JWT in `localStorage` and attaches it as `Authorization: Bearer ...` on every API call
-- [ ] **AUTH-06**: Admin frontend redirects unauthenticated users to the Login screen and back to the originally requested route after login
+- [x] **AUTH-05**: Admin frontend stores the JWT in `localStorage` and attaches it as `Authorization: Bearer ...` on every API call
+- [x] **AUTH-06**: Admin frontend redirects unauthenticated users to the Login screen and back to the originally requested route after login
 
 ### ChatKit Integration
 
@@ -89,10 +89,10 @@ Requirements for initial release. Each maps to roadmap phases.
 
 ### Admin WebSocket Live Stream
 
-- [ ] **WS-01**: `WS /api/admin/ws/conversations/{id}` streams live conversation events (new turns, tool calls, completion) to a connected admin
-- [ ] **WS-02**: WS authentication uses the `Sec-WebSocket-Protocol: Bearer.<jwt>` subprotocol pattern (browsers can't set Authorization on WS open)
-- [ ] **WS-03**: On WS connect, the server sends a snapshot of the current conversation state followed by live events
-- [ ] **WS-04**: WS scope is strictly limited to live conversation streaming — no other endpoints use WS in v1
+- [x] **WS-01**: `WS /api/admin/ws/conversations/{id}` streams live conversation events (new turns, tool calls, completion) to a connected admin
+- [x] **WS-02**: WS authentication uses the `Sec-WebSocket-Protocol: Bearer.<jwt>` subprotocol pattern (browsers can't set Authorization on WS open)
+- [x] **WS-03**: On WS connect, the server sends a snapshot of the current conversation state followed by live events
+- [x] **WS-04**: WS scope is strictly limited to live conversation streaming — no other endpoints use WS in v1
 
 ### User Frontend (Chat)
 
@@ -264,8 +264,8 @@ Which phases cover which requirements. Updated during roadmap creation.
 | AUTH-02 | Phase 3 | Pending |
 | AUTH-03 | Phase 3 | Pending |
 | AUTH-04 | Phase 3 | Pending |
-| AUTH-05 | Phase 6 | Pending |
-| AUTH-06 | Phase 6 | Pending |
+| AUTH-05 | Phase 6 | Complete |
+| AUTH-06 | Phase 6 | Complete |
 | CHAT-01 | Phase 4 | Complete |
 | CHAT-02 | Phase 4 | Complete |
 | CHAT-03 | Phase 4 | Complete |
@@ -293,10 +293,10 @@ Which phases cover which requirements. Updated during roadmap creation.
 | REST-04 | Phase 6 | Complete |
 | REST-05 | Phase 6 | Complete |
 | REST-06 | Phase 6 | Complete |
-| WS-01 | Phase 6 | Pending |
-| WS-02 | Phase 6 | Pending |
-| WS-03 | Phase 6 | Pending |
-| WS-04 | Phase 6 | Pending |
+| WS-01 | Phase 6 | Complete |
+| WS-02 | Phase 6 | Complete |
+| WS-03 | Phase 6 | Complete |
+| WS-04 | Phase 6 | Complete |
 | UFE-01 | Phase 7 | Pending |
 | UFE-02 | Phase 7 | Pending |
 | UFE-03 | Phase 7 | Pending |
