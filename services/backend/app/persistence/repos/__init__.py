@@ -19,6 +19,6 @@ from __future__ import annotations
 
 from app.agents.repo import AgentRepo  # extend-in-place per researcher D-49
 from app.persistence.repos.conversation import ConversationRepo
+from app.persistence.repos.stats import StatsRepo
 
-__all__ = ["AgentRepo", "ConversationRepo"]
-# StatsRepo added in plan 06-05.
+__all__ = ["AgentRepo", "ConversationRepo", "StatsRepo"]
