@@ -162,7 +162,15 @@ async def admin_conversation_ws(
     except WebSocketDisconnect:
         # Normal client close — no logging noise.
         pass
-    except Exception:  # noqa: BLE001 — defensive catch; log + 1011 close
+    except asyncio.CancelledError:
+        # Rule 1 (Plan 06-06 deviation): re-raise CancelledError so asyncio's
+        # task-cancellation contract is honoured. The defensive `except Exception`
+        # below MUST NOT swallow cancellation — that breaks shutdown on the
+        # ASGIWebSocketTransport test path (and on production when uvicorn
+        # signals shutdown). The finally block below still runs and unsubscribes
+        # cleanly because Python guarantees finally execution on raise.
+        raise
+    except Exception:  # noqa: BLE001 — defensive catch for non-cancel errors only
         logger.exception("admin_conversation_ws pump error", extra={"conv_id": str(conv_id)})
         try:
             await websocket.close(code=1011, reason="internal error")
