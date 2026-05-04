@@ -16,6 +16,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends
 
+from app.api.admin.agents import router as agents_router
 from app.api.admin.auth import protected_router as auth_protected_router
 from app.api.admin.auth import public_router as auth_public_router
 from app.api.admin.conversations import router as conversations_router
@@ -31,6 +32,7 @@ admin_router.include_router(auth_public_router, prefix="/auth")
 authenticated_router = APIRouter(dependencies=[Depends(get_current_admin)])
 authenticated_router.include_router(auth_protected_router, prefix="/auth")
 authenticated_router.include_router(conversations_router, prefix="/conversations")
+authenticated_router.include_router(agents_router, prefix="/agents")
 admin_router.include_router(authenticated_router)
 
 __all__ = ["admin_router"]
