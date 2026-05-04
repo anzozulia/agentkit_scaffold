@@ -18,6 +18,7 @@ import asyncio
 import logging
 import uuid
 from collections import defaultdict
+from typing import Protocol, runtime_checkable
 
 from app.obs.metrics import bus_events_dropped_total
 from app.pubsub.events import ConversationEvent
@@ -72,3 +73,61 @@ class ConversationBus:
                         "event_type": event.type,
                     },
                 )
+
+
+# ============================================================================
+# Phase 6 D-39: ConversationBusProtocol — swap-ready interface for SC #5.
+# ============================================================================
+#
+# Single-worker uvicorn dependency (BEND-07 / Pitfall #3): the in-process
+# asyncio.Queue impl above only fans out within ONE process. ROADMAP Phase 6
+# success criterion #5 reads:
+#
+#   "Running the backend with --workers 2 and opening two admin clients still
+#    results in both clients seeing every event for a watched conversation
+#    (i.e. either single-worker is pinned with a documented comment or the bus
+#    has a swappable Redis pub/sub interface verified by test)"
+#
+# Phase 6 satisfies via the OR clause:
+#   - --workers 1 is pinned in services/backend/Dockerfile + compose (Phase 5 D-25)
+#   - This Protocol declaration asserts the swap surface
+#   - tests/test_pubsub_bus_protocol.py asserts ConversationBus conforms
+#   - app/api/admin/ws.py module docstring (Plan 06-06) explains the dependency
+#
+# A commercial fork swapping to Redis pub/sub builds a class implementing
+# ConversationBusProtocol (e.g., RedisConversationBus); the WS handler stays
+# unchanged because it only depends on this Protocol shape, not the concrete
+# class. See ARCHITECTURE.md §11 Pattern 4.
+# ============================================================================
+
+
+@runtime_checkable
+class ConversationBusProtocol(Protocol):
+    """Swap-ready ConversationBus surface (D-39 / SC #5 / Pitfall #3 mitigation).
+
+    Future Redis-backed implementations conform to this Protocol so the WS
+    handler in app/api/admin/ws.py swaps without code changes. The
+    runtime-checkable decorator above enables ``isinstance(bus,
+    ConversationBusProtocol)`` at test time.
+
+    Note: Protocols are structural — a class is considered a subtype if it
+    implements all three async methods with matching signatures. ConversationBus
+    above already does, so `isinstance(ConversationBus(), ConversationBusProtocol)`
+    returns True without any explicit inheritance.
+    """
+
+    async def subscribe(self, conv_id: uuid.UUID) -> asyncio.Queue[ConversationEvent]:
+        """Subscribe to events for a conversation. Returns a fresh Queue."""
+        ...
+
+    async def unsubscribe(
+        self,
+        conv_id: uuid.UUID,
+        q: asyncio.Queue[ConversationEvent],
+    ) -> None:
+        """Stop fanning out events to this queue. Safe to call multiple times."""
+        ...
+
+    async def publish(self, event: ConversationEvent) -> None:
+        """Fan out event to all subscribers of event.conversation_id."""
+        ...
