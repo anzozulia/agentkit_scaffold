@@ -70,10 +70,14 @@ class ProductResponse(BaseModel):
     id: uuid.UUID
     slug: str
     name: str
-    description: str
+    kbju: str | None = None
+    volume: str | None = None
+    composition: str | None = None
     price_cents: int
+    discount_cents: int | None = None
     in_stock: bool
-    image_url: str | None = None
+    image_filename: str | None = None
+    created_at: datetime
 
 
 class ProductsPage(BaseModel):
