@@ -1,24 +1,60 @@
-"""AgentFactory contract — populated in plan 05-04 (Wave 1).
+"""AgentFactory tests — covers AI-01, AI-02, AI-05.
 
-Covers: AI-01 (4 native ``Agent`` instances; no wrapper class names),
-AI-02 (one-way Triage -> {Order, Catalog, Returns}; no specialist->triage edge),
-AI-05 (``AgentFactory`` rebuilds graph from live ``agent_configs`` each call).
-
-Stub created in plan 05-01 (Wave 0). Plan 05-04 replaces the
-``pytest.skip(...)`` lines in-place with real assertions per 05-PATTERNS.md.
+Populated in plan 05-04 (Wave 2). Depends on
+``app/agents/seed.py::upsert_agents`` (which is Task 3 of this same plan).
 """
 from __future__ import annotations
 
 import pytest
+from agents import Agent
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.agents.factory import AgentFactory
+from app.agents.seed import upsert_agents
+from app.persistence.models.agent_config import AgentConfig
 
 
-def test_build_triage_returns_agent_with_3_handoffs() -> None:
-    pytest.skip("Wave 0 stub - populated in plan 05-04")
+@pytest.mark.asyncio
+async def test_build_triage_returns_agent_with_3_handoffs(session: AsyncSession) -> None:
+    """AI-01 + AI-02: Triage has exactly 3 native Agents-SDK handoff entries."""
+    await upsert_agents(session)
+    await session.commit()
+    triage = await AgentFactory(session).build_triage()
+    assert isinstance(triage, Agent)
+    assert triage.name == "TriageAgent"
+    handoff_names = {h.name for h in triage.handoffs}
+    assert handoff_names == {"OrderLookupAgent", "CatalogAgent", "ReturnsAgent"}
 
 
-def test_one_way_topology() -> None:
-    pytest.skip("Wave 0 stub - populated in plan 05-04")
+@pytest.mark.asyncio
+async def test_one_way_topology(session: AsyncSession) -> None:
+    """AI-02: specialists do NOT carry handoffs back to Triage (one-way only)."""
+    await upsert_agents(session)
+    await session.commit()
+    triage = await AgentFactory(session).build_triage()
+    for sub in triage.handoffs:
+        assert sub.handoffs == [], (
+            f"{sub.name} has unexpected handoffs (one-way violation): {sub.handoffs}"
+        )
 
 
-def test_factory_reads_db_each_call() -> None:
-    pytest.skip("Wave 0 stub - populated in plan 05-04")
+@pytest.mark.asyncio
+async def test_factory_reads_db_each_call(session: AsyncSession) -> None:
+    """AI-05 SC3: admin edit to ``agent_configs`` is visible on the next factory build."""
+    await upsert_agents(session)
+    await session.commit()
+    triage_v1 = await AgentFactory(session).build_triage()
+    initial_model = triage_v1.model
+
+    cfg = (
+        await session.execute(
+            select(AgentConfig).where(AgentConfig.key == "triage"),
+        )
+    ).scalar_one()
+    cfg.model = "gpt-5.4-mini"
+    await session.commit()
+
+    triage_v2 = await AgentFactory(session).build_triage()
+    assert triage_v2.model == "gpt-5.4-mini"
+    assert triage_v2.model != initial_model
