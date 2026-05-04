@@ -82,8 +82,8 @@ Requirements for initial release. Each maps to roadmap phases.
 
 - [x] **REST-01**: `GET /api/admin/conversations` lists conversations with filters (date range, status, has-tool-calls, agent, user-name search) and pagination
 - [x] **REST-02**: `GET /api/admin/conversations/{id}` returns the full conversation: turns + tool calls + timings + token usage + user name + start/end timestamps + total messages
-- [ ] **REST-03**: `GET /api/admin/agents` returns the configurable agent list (name, role, model, prompt, last_edited)
-- [ ] **REST-04**: `PATCH /api/admin/agents/{id}` accepts model + prompt instructions edits (and other configurable fields), validates against allowed models, and returns the updated agent
+- [x] **REST-03**: `GET /api/admin/agents` returns the configurable agent list (name, role, model, prompt, last_edited)
+- [x] **REST-04**: `PATCH /api/admin/agents/{id}` accepts model + prompt instructions edits (and other configurable fields), validates against allowed models, and returns the updated agent
 - [ ] **REST-05**: `GET /api/admin/stats/overview` returns aggregated dashboard data (volume by day/hour with comparison period, p50/p95 turn latency, tool-call latency, tool-usage breakdown, durations + average messages per conversation) for a configurable time range and granularity
 - [ ] **REST-06**: All admin REST responses use Pydantic schemas; pagination is consistent across endpoints
 
@@ -289,8 +289,8 @@ Which phases cover which requirements. Updated during roadmap creation.
 | OBS-05 | Phase 5 | Pending |
 | REST-01 | Phase 6 | Complete |
 | REST-02 | Phase 6 | Complete |
-| REST-03 | Phase 6 | Pending |
-| REST-04 | Phase 6 | Pending |
+| REST-03 | Phase 6 | Complete |
+| REST-04 | Phase 6 | Complete |
 | REST-05 | Phase 6 | Pending |
 | REST-06 | Phase 6 | Pending |
 | WS-01 | Phase 6 | Pending |

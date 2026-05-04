@@ -185,7 +185,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] 06-01-PLAN.md — Wave 0: dependency setup (httpx-ws + freezegun) + 6 conftest fixtures + 7 test stubs + 25 Pydantic schemas appended to schemas.py (3 commits 119c837/a877ea7/b5dedd2; 28 BaseModel total in schemas.py per plan code block; full suite 194 passed + 8 skipped)
 - [x] 06-02-PLAN.md — ConversationBusProtocol + D-39 doc-comment + 2 unit tests (SC #5 OR-clause swap-ready surface)
 - [x] 06-03-PLAN.md — Conversations list + detail (REST-01/02 / D-26..D-30, D-40) + ConversationRepo + alembic indexes migration (D-51 ship)
-- [ ] 06-04-PLAN.md — Agents list + get + PATCH + sibling /models endpoint (REST-03/04 / D-41..D-44) + extended AgentRepo
+- [x] 06-04-PLAN.md — Agents list + get + PATCH + sibling /models endpoint (REST-03/04 / D-41..D-44) + extended AgentRepo
 - [ ] 06-05-PLAN.md — Stats overview single endpoint (REST-05 / D-31..D-34, D-54..D-55) + StatsRepo with percentile_cont
 - [ ] 06-06-PLAN.md — WS auth helper + WS endpoint (WS-01..WS-04, AUTH-05) + 401-inheritance test (REST-06)
 **Guardrails (from PITFALLS.md)**:
