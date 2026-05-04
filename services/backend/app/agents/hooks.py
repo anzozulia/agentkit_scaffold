@@ -65,7 +65,7 @@ from app.obs.metrics import (
 )
 from app.persistence.base import SINGLE_TENANT_ORG_ID
 from app.persistence.models.tool_call import ToolCall
-from app.persistence.models.turn import Turn
+from app.persistence.models.turn import TURN_ERROR_MAX_LEN, Turn
 from app.pubsub.events import (
     Handoff,
     ToolCallCompleted,
@@ -73,6 +73,29 @@ from app.pubsub.events import (
     TurnCompleted,
     TurnStarted,
 )
+
+
+def _resolve_tool_call_id(context: Any, tool: Tool) -> str:
+    """Pick a stable, unique-per-invocation key for ``_open_tools`` (WR-06).
+
+    Order of preference:
+      1. ``context.tool_call_id`` — the SDK's per-invocation id (verified
+         required field on ``ToolContext`` at agents/tool_context.py:42-46).
+      2. ``str(id(tool))`` — Python object id of the Tool instance. Two
+         concurrent tool calls always produce distinct ``id(tool)`` values
+         when the SDK constructs separate ``ToolContext`` wrappers, so this
+         remains collision-free even if the SDK reverts to plain
+         ``RunContextWrapper`` or a test shim drops the ``tool_call_id``
+         field.
+
+    Crucially does NOT fall back to ``tool.name``, which would collide on
+    two concurrent invocations of the same tool (forward-compatibility issue
+    once Phase 7 turns on ``parallel_tool_calls``).
+    """
+    tool_call_id = getattr(context, "tool_call_id", None)
+    if tool_call_id:
+        return str(tool_call_id)
+    return f"oid-{id(tool)}"
 
 
 def _model_to_str(model: Any) -> str | None:
@@ -268,6 +291,15 @@ class PersistRunHooks(RunHooks[AgentContext[AgentKitContext]]):
             return
         completed_at = datetime.now(UTC)
         duration_ms = int((completed_at - self._open.started_at).total_seconds() * 1000)
+        # WR-04: NULL ("no measurement") vs 0 ("zero tokens") — pick NULL
+        # uniformly when no LLM call ran (early agent-end before on_llm_end
+        # fired). Apply the same coercion to BOTH the DB row AND the bus
+        # event so admin REST and the live WS fan-out agree on the same
+        # representation.
+        input_tokens = self._open.input_tokens or None
+        output_tokens = self._open.output_tokens or None
+        total_tokens = self._open.total_tokens or None
+        reasoning_tokens = self._open.reasoning_tokens or None
         await self._ctx.db_session.execute(
             update(Turn)
             .where(Turn.id == self._open.turn_id)
@@ -275,10 +307,10 @@ class PersistRunHooks(RunHooks[AgentContext[AgentKitContext]]):
                 content=str(output),
                 completed_at=completed_at,
                 duration_ms=duration_ms,
-                input_tokens=self._open.input_tokens or None,
-                output_tokens=self._open.output_tokens or None,
-                total_tokens=self._open.total_tokens or None,
-                reasoning_tokens=self._open.reasoning_tokens or None,
+                input_tokens=input_tokens,
+                output_tokens=output_tokens,
+                total_tokens=total_tokens,
+                reasoning_tokens=reasoning_tokens,
             )
         )
         ai_turn_duration_seconds.labels(agent=agent.name).observe(duration_ms / 1000.0)
@@ -290,9 +322,9 @@ class PersistRunHooks(RunHooks[AgentContext[AgentKitContext]]):
                 agent_name=agent.name,
                 completed_at=completed_at,
                 duration_ms=duration_ms,
-                input_tokens=self._open.input_tokens,
-                output_tokens=self._open.output_tokens,
-                total_tokens=self._open.total_tokens,
+                input_tokens=input_tokens,
+                output_tokens=output_tokens,
+                total_tokens=total_tokens,
                 error=None,
             )
         )
@@ -313,21 +345,38 @@ class PersistRunHooks(RunHooks[AgentContext[AgentKitContext]]):
 
         ``context`` at runtime is a ``ToolContext`` (subclass of
         ``RunContextWrapper``) which exposes ``tool_call_id`` and
-        ``tool_arguments`` attributes. ``getattr(...)`` with a fallback to
-        ``tool.name`` keeps the hook robust if the SDK reverts to plain
-        ``RunContextWrapper`` or if v1 tests use a synthetic context shim
-        without these fields.
+        ``tool_arguments`` attributes (verified at agents/tool_context.py:42-46
+        — both required fields).
 
-        Per Plan 05-05 Workaround B: ``arguments_json`` is set to ``{}``
-        unconditionally. Admin REST will see empty arg JSON until v2
-        enriches via tool wrapper. Documented in 05-05-SUMMARY.md.
+        WR-06: keying by ``tool.name`` was forward-incompatible — two
+        concurrent calls of the same tool would overwrite each other's
+        ``_open_tools`` entry. Use the SDK's ``tool_call_id`` when available
+        and fall back to ``str(id(tool))`` (not ``tool.name``) so test shims
+        and any future SDK revert still produce a unique-per-call key.
+
+        IN-01: ``ToolContext.tool_arguments`` carries the raw JSON arguments
+        string from the model — populate ``arguments_json`` from it via
+        ``json.loads`` so admin REST shows real input rather than ``{}``.
+        Falls back to ``{"_raw": ...}`` (capped at 1000 chars) if the string
+        is non-JSON or absent (test shims, SDK revert).
         """
         if self._open is None:
             return
-        tool_call_id = getattr(context, "tool_call_id", None) or tool.name
+        tool_call_id = _resolve_tool_call_id(context, tool)
         ot = _OpenTool(turn_id=self._open.turn_id, tool_name=tool.name)
-        # Plan 05-05 Workaround B — keep the shape, leave the dict empty.
-        ot.arguments_json = {}
+        # IN-01: extract resolved arguments from ToolContext.tool_arguments.
+        raw_args = getattr(context, "tool_arguments", "") or ""
+        if raw_args:
+            try:
+                parsed_args = json.loads(raw_args)
+                ot.arguments_json = (
+                    parsed_args if isinstance(parsed_args, dict)
+                    else {"_value": parsed_args}
+                )
+            except (TypeError, ValueError):
+                ot.arguments_json = {"_raw": raw_args[:1000]}
+        else:
+            ot.arguments_json = {}
         self._open_tools[tool_call_id] = ot
         await self._ctx.bus.publish(  # Plan 05-08 D-19: bus is now a typed AgentKitContext field
             ToolCallStarted(
@@ -354,7 +403,7 @@ class PersistRunHooks(RunHooks[AgentContext[AgentKitContext]]):
         ``{"error": ..., "message": ...}`` convention emitted by
         ``failure_error_function``.
         """
-        tool_call_id = getattr(context, "tool_call_id", None) or tool.name
+        tool_call_id = _resolve_tool_call_id(context, tool)
         ot = self._open_tools.pop(tool_call_id, None)
         if ot is None:
             return
@@ -413,25 +462,71 @@ class PersistRunHooks(RunHooks[AgentContext[AgentKitContext]]):
         cancellation (D-10). Idempotent — no-op if ``on_agent_end`` already
         fired (``self._open`` is None on the success path).
 
-        Writes ``Turn.error = type(exc).__name__`` (the column added by Plan
-        05-01). Stack traces are NOT stored; the class-name classification
-        is sufficient for admin operator triage and avoids leaking sensitive
-        runtime detail (T-05-05-06 disposition).
+        Writes ``Turn.error = type(exc).__name__`` (Plan 05-01 added this
+        column; WR-09 capped it at VARCHAR(64)). Stack traces are NOT
+        stored; class-name classification is sufficient for admin operator
+        triage and avoids leaking sensitive runtime detail.
+
+        WR-01: drains ``_open_tools`` first — every in-flight tool call gets
+        a ``tool_calls`` row with ``error=type(exc).__name__`` and Prometheus
+        ``tool_calls_total{status="error"}`` is incremented. Without this,
+        the D-10 contract "ToolCall rows still committed" was violated for
+        any tool that started before the crash but never reached
+        ``on_tool_end``.
+
+        BL-07: does NOT overwrite ``Turn.content``. Previously the helper
+        unconditionally set ``content=""`` which destroyed any partial
+        assistant text streamed before the failure. The ``error`` tag is
+        sufficient signal for the admin path.
         """
+        completed_at = datetime.now(UTC)
+        # WR-09: defensive truncation in case a future caller passes a longer
+        # string. The column is VARCHAR(64); silently truncate rather than
+        # let the DB raise.
+        error_tag = type(exc).__name__[:TURN_ERROR_MAX_LEN]
+
+        # WR-01: flush every in-flight tool as an error ToolCall row.
+        for _tool_call_id, ot in list(self._open_tools.items()):
+            tool_duration_ms = int(
+                (completed_at - ot.started_at).total_seconds() * 1000,
+            )
+            self._ctx.db_session.add(
+                ToolCall(
+                    id=uuid.uuid4(),
+                    org_id=SINGLE_TENANT_ORG_ID,
+                    turn_id=ot.turn_id,
+                    tool_name=ot.tool_name,
+                    arguments_json=ot.arguments_json,
+                    result_json={"error": "interrupted", "message": error_tag},
+                    started_at=ot.started_at,
+                    completed_at=completed_at,
+                    duration_ms=tool_duration_ms,
+                    error=error_tag,
+                )
+            )
+            ai_tool_call_duration_seconds.labels(
+                tool=ot.tool_name, status="error",
+            ).observe(tool_duration_ms / 1000.0)
+            tool_calls_total.labels(tool=ot.tool_name, status="error").inc()
+        self._open_tools.clear()
+
         if self._open is None:
             return
-        completed_at = datetime.now(UTC)
         duration_ms = int((completed_at - self._open.started_at).total_seconds() * 1000)
+        # BL-07: drop content="" from values() — keep whatever partial
+        # assistant text was streamed before the failure. The error tag
+        # alone is sufficient signal.
         await self._ctx.db_session.execute(
             update(Turn)
             .where(Turn.id == self._open.turn_id)
             .values(
-                content="",
-                error=type(exc).__name__,  # Plan 05-01 added this column
+                error=error_tag,
                 completed_at=completed_at,
                 duration_ms=duration_ms,
             )
         )
+        # WR-04: align bus event with the DB row — emit None for "no
+        # measurement" rather than 0, matching on_agent_end.
         await self._ctx.bus.publish(  # Plan 05-08 D-19: bus is now a typed AgentKitContext field
             TurnCompleted(
                 conversation_id=self._ctx.user_session.conversation_id,
@@ -439,10 +534,10 @@ class PersistRunHooks(RunHooks[AgentContext[AgentKitContext]]):
                 agent_name=self._open.agent_name,
                 completed_at=completed_at,
                 duration_ms=duration_ms,
-                input_tokens=self._open.input_tokens,
-                output_tokens=self._open.output_tokens,
-                total_tokens=self._open.total_tokens,
-                error=type(exc).__name__,
+                input_tokens=self._open.input_tokens or None,
+                output_tokens=self._open.output_tokens or None,
+                total_tokens=self._open.total_tokens or None,
+                error=error_tag,
             )
         )
         if self._turn_var_token is not None:

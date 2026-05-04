@@ -13,6 +13,12 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.persistence.base import SINGLE_TENANT_ORG_ID, Base
 
+# WR-09: cap the error column at the same 64-char cap as agent_name. Phase 5
+# always stores ``type(exc).__name__`` (small); pinning the schema makes the
+# "no traceback / no str(exc)" intent self-enforcing — a future commit that
+# tried to store a multi-MB traceback would fail at the DB layer.
+TURN_ERROR_MAX_LEN = 64
+
 
 class Turn(Base):
     __tablename__ = "turns"
@@ -41,7 +47,9 @@ class Turn(Base):
     total_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
     reasoning_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
     model: Mapped[str | None] = mapped_column(String(128), nullable=True)
-    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    error: Mapped[str | None] = mapped_column(
+        String(TURN_ERROR_MAX_LEN), nullable=True,
+    )
 
     __table_args__ = (
         Index("ix_turns_org_id_id", "org_id", "id"),

@@ -65,6 +65,16 @@ tool_calls_total = Counter(
 )
 
 
+# WR-07: ConversationBus drops — Phase 6 admin WS reviewers need a signal
+# distinguishing "no subscriber connected" (early-events lossy-by-design) from
+# "queue full" (slow consumer).
+bus_events_dropped_total = Counter(
+    "bus_events_dropped_total",
+    "Total ConversationBus events dropped before delivery.",
+    labelnames=("reason", "event_type"),
+)
+
+
 def register(app: FastAPI) -> None:
     """Mount /metrics + the prometheus-fastapi-instrumentator stock HTTP metrics.
 

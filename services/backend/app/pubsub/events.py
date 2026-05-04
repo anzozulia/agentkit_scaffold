@@ -36,9 +36,15 @@ class TurnCompleted(_BaseEvent):
     agent_name: str
     completed_at: datetime
     duration_ms: int
-    input_tokens: int
-    output_tokens: int
-    total_tokens: int
+    # WR-04: token fields are nullable to match the DB row representation
+    # (turns.input_tokens / output_tokens / total_tokens are all nullable).
+    # A Turn that ran 0 LLM calls writes NULL to the DB; the bus event must
+    # carry the same None so admin REST and the live WS fan-out agree on
+    # "no measurement" rather than reporting "0 tokens" on one side and
+    # "—" on the other.
+    input_tokens: int | None = None
+    output_tokens: int | None = None
+    total_tokens: int | None = None
     error: str | None = None
 
 
