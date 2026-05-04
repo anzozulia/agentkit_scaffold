@@ -148,16 +148,54 @@ async def client(engine: AsyncEngine) -> AsyncIterator[AsyncClient]:
     (e.g. /api/chatkit, /api/chatkit/attachments/*) get an AttributeError
     without this manual bind. Mirrors how the engine + sessionmaker are bound
     above.
+
+    Phase 5 lockstep (per STATE.md "[Phase 04]: Plan 04-09"): ASGITransport
+    does NOT run the FastAPI lifespan, so the production-bound ``app.state``
+    attrs added in plan 05-06's lifespan extension MUST also be set manually
+    here for handlers reading ``request.app.state.{bus,crm_client,available_models}``
+    (Phase 5 chatkit endpoint, Phase 6 admin endpoints) to work under
+    ASGITransport. Tests that need real CRM behaviour use ``httpx.MockTransport``
+    in the test body (per ``tests/test_crm_client.py``); the sentinel
+    AsyncClient bound here will surface ``transport_error`` dicts (D-15
+    error-as-tool-result) for tests that accidentally hit it.
     """
     # Local import to avoid module-load-time cycles + so this fixture remains
     # usable in test files that don't otherwise import AgentKitServer.
+    import httpx as _httpx
+
     from app.chatkit.server import AgentKitServer
+    from app.crm.client import CrmClient
+    from app.pubsub.bus import ConversationBus
 
     await _truncate_all(engine)
     sessionmaker = async_sessionmaker(engine, expire_on_commit=False)
     app.state.engine = engine
     app.state.sessionmaker = sessionmaker
     app.state.chatkit_server = AgentKitServer()
+
+    # Phase 5 lockstep — ConversationBus is a no-arg in-process pubsub.
+    app.state.bus = ConversationBus()
+
+    # Phase 5 lockstep — sentinel CRM HTTP client bound to a non-routable URL.
+    # Tests exercising real CRM behaviour install httpx.MockTransport in the
+    # test body; tests that don't need the CRM see transport_error dicts
+    # (D-15 error-as-tool-result), not AttributeError.
+    _crm_http = _httpx.AsyncClient(base_url="http://crm-test:8000", timeout=10.0)
+    app.state.crm_client = CrmClient(_crm_http)
+
+    # Phase 5 lockstep — D-04 fallback model list. Tests exercising the
+    # catalog flow override via direct ``app.state.available_models = [...]``
+    # in the test body.
+    app.state.available_models = ["gpt-5.4", "gpt-5.4-mini"]
+
     transport = ASGITransport(app=app)
-    async with AsyncClient(transport=transport, base_url="http://test") as ac:
-        yield ac
+    try:
+        async with AsyncClient(transport=transport, base_url="http://test") as ac:
+            yield ac
+    finally:
+        # Best-effort close of the sentinel CRM client (mirrors the production
+        # lifespan finally block).
+        try:
+            await _crm_http.aclose()
+        except Exception:  # noqa: BLE001
+            pass
