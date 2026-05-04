@@ -18,8 +18,8 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 2: Dummy CRM Service + Seed** - Isolated FastAPI CRM with own DB schema, catalog/orders/returns endpoints, deterministic seed (completed 2026-05-02)
 - [x] **Phase 3: Backend Foundations + Admin Auth** - FastAPI app factory, persistence models with `org_id`, structlog, JWT-protected admin auth seeded from env (completed 2026-05-03)
 - [x] **Phase 4: ChatKit Integration** - `PgChatKitStore` as the single thread-persistence seam, ChatKit endpoints, attachment validation (completed 2026-05-03)
-- [ ] **Phase 5: Multi-Agent AI Core + Persist Observability** - Triage + 3 subagents with native handoffs, dynamic models, `PersistRunHooks` writing turns/tool calls + emitting metrics + publishing to bus
-- [ ] **Phase 6: Admin REST + WebSocket Live Stream** - Admin REST surface (conversations, agents, stats) and the single sanctioned WS for live-conversation streaming
+- [x] **Phase 5: Multi-Agent AI Core + Persist Observability** - Triage + 3 subagents with native handoffs, dynamic models, `PersistRunHooks` writing turns/tool calls + emitting metrics + publishing to bus (completed 2026-05-04; HUMAN-UAT pending for 4 live-LLM items)
+- [x] **Phase 6: Admin REST + WebSocket Live Stream** - Admin REST surface (conversations, agents, stats) and the single sanctioned WS for live-conversation streaming (completed 2026-05-04; 12 code-review findings resolved post-verification)
 - [ ] **Phase 7: Frontends — User Chat + Admin Panel** - User pre-chat + ChatKit panel and admin login/dashboard/conversations/agents pages, built in parallel
 - [ ] **Phase 8: Observability Tooling, Containerisation & Demo Hardening** - Grafana provisioning, Dockerfiles + compose profiles, realistic seed, deviation-tested `make demo`, fork checklist finalised
 
@@ -159,7 +159,15 @@ Decimal phases appear between their surrounding integers in numeric order.
   4. Available models for `agent_config.model` are loaded dynamically from OpenAI's `/v1/models` at backend startup with caching; saving an unknown model ID is rejected server-side with a clear error
   5. `make test-tool-schemas` passes — every `function_tool` input model uses concrete typed fields with `extra='forbid'` and the generated JSON schema contains no banned constructs (`additionalProperties: true`, anonymous `dict`, bare arrays, `Optional[Union[A,B,C]]`)
   6. Each subagent's instructions include the anti-hallucination soft guardrail ("if unsure, say so; don't invent facts"); `max_turns` is capped (e.g. 8) and a `handoff_input_filter` trims context across handoff boundaries
-**Plans**: TBD
+**Plans:** 8 plans
+- [x] 05-01-PLAN.md — Wave 0 foundation: deps, fixtures, schemas, test stubs (AI-01..05 setup)
+- [x] 05-02-PLAN.md — Tool schemas: 9 `function_tool` input models with `extra='forbid'` + strict-mode JSON schema gate
+- [x] 05-03-PLAN.md — Persist run hooks: `PersistRunHooks` writing `Turn` + `ToolCall` rows, emitting Prometheus metrics, publishing `ConversationEvent` to in-process `ConversationBus`
+- [x] 05-04-PLAN.md — Multi-agent factory: triage + 3 subagents (Order Lookup, Catalog, Returns) with one-way handoff topology + `max_turns` cap + `handoff_input_filter`
+- [x] 05-05-PLAN.md — Dynamic models: OpenAI `/v1/models` startup load + GPT-5 family filter + offline-first fallback + `app.state.available_models`
+- [x] 05-06-PLAN.md — Agent configs seed: 4 rows (`triage|order|catalog|returns`) via `make seed-agents`; idempotent upsert by `key`
+- [x] 05-07-PLAN.md — Tool schema validation: `make test-tool-schemas` enforces strict-mode in CI
+- [x] 05-08-PLAN.md — ChatKit server swap: respond() wired to multi-agent triage via 2-line swap; `AgentFactory` rebuilds graph per request from live `agent_configs`
 **Guardrails (from PITFALLS.md)**:
   - Pitfall #2 (no wrappers) — `Agent`, `Runner`, `function_tool` mounted directly; no `MyAgent` class
   - Pitfall #4 (hardcoded models) — `/v1/models` dynamic load + cached; server-side validation on save; `reasoning_tokens` captured per turn
@@ -247,7 +255,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8
 | 2. Dummy CRM Service + Seed | 11/11 | Complete   | 2026-05-02 |
 | 3. Backend Foundations + Admin Auth | 11/11 | Complete   | 2026-05-03 |
 | 4. ChatKit Integration | 11/11 | Complete   | 2026-05-03 |
-| 5. Multi-Agent AI Core + Persist Observability | 0/TBD | Not started | - |
-| 6. Admin REST + WebSocket Live Stream | 2/6 | In Progress | - |
+| 5. Multi-Agent AI Core + Persist Observability | 8/8 | Complete (HUMAN-UAT pending) | 2026-05-04 |
+| 6. Admin REST + WebSocket Live Stream | 6/6 | Complete   | 2026-05-04 |
 | 7. Frontends — User Chat + Admin Panel | 0/TBD | Not started | - |
 | 8. Observability Tooling, Containerisation & Demo Hardening | 0/TBD | Not started | - |

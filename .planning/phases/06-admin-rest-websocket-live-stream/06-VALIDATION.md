@@ -1,11 +1,15 @@
 ---
 phase: 6
 slug: admin-rest-websocket-live-stream
-status: draft
-nyquist_compliant: false
-wave_0_complete: false
+status: executed
+nyquist_compliant: true
+wave_0_complete: true
 created: 2026-05-04
+executed: 2026-05-04
 ---
+
+> **Post-execution note:** All Wave 0 dependencies installed (httpx-ws==0.9.0 + freezegun==1.5.5 in services/backend/pyproject.toml; both verified inside the backend container). All 7 Wave 0 test stub files populated by their owning plans (06-02 → test_pubsub_bus_protocol.py; 06-03 → test_admin_conversations_list.py + test_admin_conversation_detail.py; 06-04 → test_admin_agents.py; 06-05 → test_admin_stats_overview.py; 06-06 → test_admin_ws_conversation.py + test_admin_no_unauth.py). Per-task verification map was implemented as `<acceptance_criteria>` blocks inside each PLAN.md task rather than centralized here — the canonical truth is the per-plan PLAN.md acceptance criteria + the corresponding SUMMARY.md commit grids. Final test suite: **253 passed, 1 skipped** (zero regressions). Phase 6 verification: PASSED 5/5 must-haves (see 06-VERIFICATION.md).
+
 
 # Phase 6 — Validation Strategy
 

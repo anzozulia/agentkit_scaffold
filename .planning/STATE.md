@@ -3,7 +3,7 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: ready_to_plan
-stopped_at: Completed 06-06-PLAN.md
+stopped_at: Phase 6 complete (verification passed; 12 code-review findings resolved); ready to discuss Phase 7
 last_updated: "2026-05-04T20:01:54.671Z"
 last_activity: 2026-05-04
 progress:
@@ -21,7 +21,7 @@ progress:
 See: .planning/PROJECT.md (updated 2026-05-02)
 
 **Core value:** Show clients a working, polished AI customer-support solution that proves we can ship real agentic systems — and give our own team a clean foundation to fork from when starting commercial projects.
-**Current focus:** Phase 06 — admin-rest-websocket-live-stream
+**Current focus:** Phase 7 — frontends-—-user-chat-+-admin-panel (Phase 6 complete; ready to discuss/plan)
 
 ## Current Position
 
@@ -48,16 +48,21 @@ Progress: [██████████] 100%
 | 01 | 11 | - | - |
 | 02 | 11 | - | - |
 | 03 | 11 | - | - |
-| 05 | 8 | - | - |
-| 06 | 6 | - | - |
+| 04 | 11 | - | - |
+| 05 | 8  | - | - |
+| 06 | 6  | - | - |
 
 **Recent Trend:**
 
-- Last 5 plans: 04-09, 04-10, 04-11, 06-01, 06-02 (all green; 06-02 was the D-39 SC #5 OR-clause swap-ready surface — 2 tasks, 2 files, 4min, 3 documented Rule-1/Rule-3 deviations all auto-fixed inside the plan's `files_modified` list, full backend suite 196 passed + 7 skipped post-plan)
+- Last 5 plans: 06-02, 06-03, 06-04, 06-05, 06-06 (all green; 06-06 closed Phase 6 with the single sanctioned WS endpoint + 401-inheritance test; full backend suite 253 passed + 1 skipped post-phase, zero regressions)
+- Phase 6 follow-up: 12 code-review findings (4 BLOCKER + 8 WARNING) auto-fixed in 13 atomic commits via `gsd-code-fixer`; REVIEW.md `status: fixed`; full suite still 253 passed + 1 skipped
 - Trend: stable; per-plan SUMMARY files cite captured metrics
-- Phase 4 plan 01 (Wave 0 harness) duration: ~4 min for 3 tasks + 12 files; well under the 15-min budget
-- Phase 6 plan 01 (Wave 0 foundation) duration: ~7 min for 3 tasks + 11 files (4 modified + 7 created)
-- Phase 6 plan 02 (ConversationBusProtocol) duration: ~4 min for 2 tasks + 2 files (both modified; +179 lines net)
+- Phase 6 plan 01 (Wave 0 foundation) duration: ~7 min for 3 tasks + 11 files
+- Phase 6 plan 02 (ConversationBusProtocol) duration: ~4 min for 2 tasks + 2 files
+- Phase 6 plan 03 (Conversations REST + indexes) duration: ~35 min for 4 tasks + 8 files (largest plan in the phase — 17 new tests)
+- Phase 6 plan 04 (Agents REST) duration: ~6 min for 3 tasks + 4 files
+- Phase 6 plan 05 (Stats overview) duration: ~12 min for 3 tasks + 5 files
+- Phase 6 plan 06 (WS endpoint + 401-inheritance) duration: ~37 min for 3 tasks + 5 files (WS handler complexity + httpx-ws teardown quirk)
 
 *Updated after each plan completion. Plan 11 verification run on 2026-05-02 (16/16 acceptance criteria green; see 01-VERIFICATION.md). Plan 04-01 SUMMARY: .planning/phases/04-chatkit-integration/04-01-SUMMARY.md (43 tests pass + 6 skipped post-plan).*
 | Phase 04 P02 | 6min | - tasks | - files |
@@ -72,10 +77,11 @@ Progress: [██████████] 100%
 | Phase 04 P11 | 2min | 2 tasks | 2 files |
 | Phase 06 P01 | 7min | 3 tasks | 11 files |
 | Phase 06 P02 | 4min | 2 tasks | 2 files |
-| Phase 06 P06-03 | 35min | 4 tasks | 8 files |
+| Phase 06 P03 | 35min | 4 tasks | 8 files |
 | Phase 06 P04 | 6min | 3 tasks | 4 files |
-| Phase 06 P06-05 | 12min | 3 tasks | 5 files |
-| Phase 06 P06-06 | 37min | 3 tasks | 5 files |
+| Phase 06 P05 | 12min | 3 tasks | 5 files |
+| Phase 06 P06 | 37min | 3 tasks | 5 files |
+| Phase 06 review-fix | 12 commits | 12 findings | 8 files (4 BLOCKER + 8 WARNING resolved) |
 
 ## Accumulated Context
 
