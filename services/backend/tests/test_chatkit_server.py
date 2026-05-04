@@ -1,4 +1,5 @@
 """Plan 04-07 — pin AgentKitServer contract (CHAT-01 server-side).
+   Plan 05-08 — Phase 5 swap landed: echo agent deleted, multi-agent triage wired.
 
 RED before GREEN. AgentKitServer is the single allowed ChatKit-SDK subclass
 (Pitfall #2 / CLAUDE.md "Don't wrap ChatKit/Agents primitives" — one of the
@@ -10,21 +11,24 @@ This test file pins the structural contract:
 - Subclass relationship: AgentKitServer is ``ChatKitServer[AgentKitContext]``.
 - ``__init__`` instantiates PgChatKitStore + AttachmentStoreImpl and threads
   them through ``super().__init__(store=..., attachment_store=...)``.
-- ``_echo_agent`` field exists with name='EchoAgent', model="gpt-4o-mini" literal
-  (plan 05-03 removed the settings.echo_stub_model indirection per D-18; plan 05-08
-  deletes this module entirely), tools=[], and a non-empty instructions string
-  mentioning Phase 4 echo.
+- After Plan 05-08 swap: ``_echo_agent`` field is GONE; the triage graph is
+  built per-request via :class:`AgentFactory` inside ``respond()``.
 - ``respond`` exists, is async, has the correct signature (thread, user_message,
   context), and returns an ``AsyncIterator[ThreadStreamEvent]`` (annotated).
 - Anti-pattern grep: source has NO ``ConversationService`` / ``IChatKitGateway`` /
-  ``MyAgent`` / ``BaseAgent`` / ``sessions.create`` / ``PersistRunHooks`` lines
-  (Pitfall #2 + D-19 + Phase-5-swap-deferral).
-- The Phase 5 swap point is preserved as exactly two lines (one Runner.run_streamed
-  call, one stream_agent_response call).
-
-The full integration smoke test (POST /api/chatkit -> SC5 row-count) lands in
-plan 04-09. This file's tests are static-contract + import-smoke only — no real
-HTTP request is fired here because the chatkit router lives in plan 04-08.
+  ``MyAgent`` / ``BaseAgent`` / ``sessions.create`` (Pitfall #2 + D-19).
+- Plan 05-08 inversions: ``PersistRunHooks`` is now REQUIRED to be imported and
+  wired into ``respond()``; ``settings.echo_stub_model`` reference must NOT
+  appear (Plan 05-03 deleted the field).
+- The Phase 5 swap point invariant ``test_phase_5_swap_point_is_two_lines`` is
+  preserved post-swap (exactly one Runner.run_streamed + one
+  stream_agent_response call site).
+- AI-06 / AI-07 / D-08 / D-10 source-grep invariants: no ``session=`` kwarg on
+  Runner.run_streamed (D-05); ``max_turns=MAX_TURNS_PER_RUN`` +
+  ``handoff_input_filter=handoff_filters.remove_all_tools`` are present (D-06,
+  D-07); ``except MaxTurnsExceeded`` + ``_build_cap_message()`` (D-08);
+  ``except BaseException`` + ``hooks.close_open_turn_with_error`` + ``raise``
+  (D-10).
 """
 from __future__ import annotations
 
@@ -113,39 +117,33 @@ def test_init_calls_super_with_store_and_attachment_store() -> None:
 
 
 # --------------------------------------------------------------------------
-# Echo Agent field
+# Phase 5 swap (Plan 05-08): echo agent field is GONE; triage graph is built
+# per-request inside respond() via AgentFactory.
 # --------------------------------------------------------------------------
 
 
-def test_echo_agent_has_locked_shape() -> None:
-    """_echo_agent is built with name='EchoAgent', model="gpt-4o-mini" literal,
-    tools=[], instructions != ''.
-
-    Plan 05-03 (D-18) removed the settings.echo_stub_model indirection — the
-    field is gone from Settings; the literal lives directly in server.py until
-    plan 05-08 deletes the whole module.
+def test_no_echo_agent_field_post_swap() -> None:
+    """Plan 05-08 deleted the ``self._echo_agent`` field. The triage graph is
+    built per-request inside ``respond()`` so admin edits via Phase 7 AGNT-03
+    take effect on the next user message (AI-05 SC3).
     """
     from app.chatkit.server import AgentKitServer
 
     server = AgentKitServer()
-    agent = server._echo_agent
-    assert agent.name == "EchoAgent"
-    assert agent.model == "gpt-4o-mini"
-    assert agent.tools == []
-    assert agent.instructions is not None
-    assert isinstance(agent.instructions, str)
-    assert len(agent.instructions) > 20
-    # Must mention Phase 4 / echo so plan 04-09's integration test can assert
-    # the echo prefix in the streamed response.
-    assert "echo" in agent.instructions.lower() or "Echo" in agent.instructions
+    assert not hasattr(server, "_echo_agent"), (
+        "Plan 05-08 must delete the _echo_agent field; AgentFactory builds the "
+        "triage graph per-request inside respond()"
+    )
 
 
-def test_echo_agent_built_with_literal_model() -> None:
-    """Source uses the literal ``model="gpt-4o-mini"`` — plan 05-03 removed the
-    settings.echo_stub_model indirection (D-18); plan 05-08 deletes the whole
-    module. The literal serves as a swap-point grep target for plan 05-08."""
+def test_no_settings_echo_stub_model_reference() -> None:
+    """Plan 05-03 (D-18) removed the ``settings.echo_stub_model`` field; Plan
+    05-08 swap also strips any literal echo model reference from the source.
+    """
     src = _read_server_source()
-    assert 'model="gpt-4o-mini"' in src
+    assert "settings.echo_stub_model" not in src, (
+        "Plan 05-03 deleted settings.echo_stub_model; reference must not return"
+    )
 
 
 # --------------------------------------------------------------------------
@@ -198,12 +196,19 @@ def test_respond_builds_agentcontext_with_request_context() -> None:
 
 
 def test_respond_calls_runner_run_streamed() -> None:
-    """Source calls Runner.run_streamed with the echo agent + RunConfig."""
+    """Source calls Runner.run_streamed with the triage agent + RunConfig.
+
+    Plan 05-08 post-swap: the echo agent is gone; the source builds a
+    ``triage_agent`` per-request via :class:`AgentFactory`. RunConfig + ModelSettings
+    still apply (deterministic temperature; D-07 handoff_input_filter +
+    nest_handoff_history added by Plan 05-08).
+    """
     src = _read_server_source()
     assert "Runner.run_streamed(" in src
-    # Echo agent is the starting agent in Phase 4
-    assert "self._echo_agent" in src
-    # RunConfig + ModelSettings keep echo deterministic
+    # Plan 05-08: triage_agent is the starting agent (built by AgentFactory)
+    assert "triage_agent" in src
+    assert "AgentFactory" in src
+    # RunConfig + ModelSettings still appear (deterministic temperature)
     assert "RunConfig(" in src
     assert "ModelSettings(" in src
 
@@ -275,13 +280,15 @@ def test_no_sessions_create_call() -> None:
     )
 
 
-def test_no_persistrunhooks_phase5_swap_preserved() -> None:
-    """Phase 5 swap point: PersistRunHooks lands in Phase 5 (OBS-05).
-    No premature import / use here."""
+def test_persistrunhooks_imported_post_swap() -> None:
+    """Plan 05-08 swap (post-Phase-5): PersistRunHooks MUST be imported and
+    wired into respond() — the single observability seam (OBS-01)."""
     src = _read_server_source()
-    assert "PersistRunHooks" not in src, (
-        "Phase 5 deferral violation: PersistRunHooks must not appear in Phase 4"
+    assert "PersistRunHooks" in src, (
+        "Phase 5 swap regression: PersistRunHooks must be imported + wired into respond()"
     )
+    assert "from app.agents.hooks import PersistRunHooks" in src
+    assert "hooks=hooks" in src or "hooks=PersistRunHooks(" in src
 
 
 def test_no_customer_profile_prepend() -> None:
@@ -324,17 +331,75 @@ def test_phase_5_swap_point_is_two_lines() -> None:
 
 
 def test_runner_call_has_no_session() -> None:
-    """AI-06: respond() never passes Session=... to Runner.run_streamed (D-05).
-
-    Stub - populated in plan 05-08 (Wave 3) when the swap lands.
-    """
-    pytest.skip("Wave 0 stub - populated in plan 05-08")
+    """AI-06: respond() never passes ``session=...`` to ``Runner.run_streamed``
+    — D-05 (ChatKit history is the only memory)."""
+    src = _read_server_source()
+    # Strict regex check — match `session=` only when it appears as a kwarg
+    # inside Runner.run_streamed(...) (multi-line tolerant).
+    pattern = re.compile(r"Runner\.run_streamed\([^)]*\bsession\s*=", re.DOTALL)
+    assert not pattern.search(src), (
+        "AI-06 violation: Runner.run_streamed(session=...) — D-05 forbids the SDK Session kwarg"
+    )
 
 
 def test_runner_call_has_max_turns_and_filter() -> None:
-    """AI-07: Runner.run_streamed receives max_turns=MAX_TURNS_PER_RUN +
-    handoff_input_filter + nest_handoff_history (D-06 + D-07).
+    """AI-07: Runner.run_streamed receives ``max_turns=MAX_TURNS_PER_RUN`` and
+    the ``handoff_input_filter`` kwarg (D-06 + D-07)."""
+    src = _read_server_source()
+    assert "max_turns=MAX_TURNS_PER_RUN" in src, (
+        "D-06 violation: max_turns=MAX_TURNS_PER_RUN missing from Runner.run_streamed call"
+    )
+    assert "handoff_input_filter=handoff_filters.remove_all_tools" in src, (
+        "D-07 violation: handoff_input_filter=handoff_filters.remove_all_tools "
+        "missing from RunConfig"
+    )
 
-    Stub - populated in plan 05-08 (Wave 3) when the swap lands.
+
+def test_runner_call_uses_nest_handoff_history() -> None:
+    """AI-07 (D-07 nest_handoff_history): when the SDK 0.15.x exposes the
+    ``nest_handoff_history`` field, respond() sets it to True. If a 0.15.x
+    patch renamed the field, this test SKIPs with the rename cited (RESEARCH
+    §'Open Questions' #4 fallback).
     """
-    pytest.skip("Wave 0 stub - populated in plan 05-08")
+    from agents import RunConfig
+    if "nest_handoff_history" not in dir(RunConfig):
+        pytest.skip(
+            "RunConfig.nest_handoff_history field not present in this 0.15.x "
+            "patch — fallback path active (handoff_input_filter alone)"
+        )
+    src = _read_server_source()
+    assert "nest_handoff_history=True" in src, (
+        "D-07 violation: nest_handoff_history=True missing from RunConfig"
+    )
+
+
+def test_respond_catches_max_turns_exceeded_and_appends_cap_message() -> None:
+    """D-08: respond() wraps Runner.run_streamed in ``except MaxTurnsExceeded``
+    and appends a polite cap message via
+    ``self.store.add_thread_item(thread.id, _build_cap_message(), context)``.
+    """
+    src = _read_server_source()
+    assert "from agents.exceptions import MaxTurnsExceeded" in src
+    assert "except MaxTurnsExceeded" in src
+    assert "_build_cap_message()" in src
+    # The literal cap message wording is locked by D-08 — match a stable substring.
+    assert "rephrase" in src.lower() and "try again" in src.lower(), (
+        "D-08 cap message wording must contain 'rephrase' and 'try again'"
+    )
+
+
+def test_respond_closes_open_turn_in_finally_path() -> None:
+    """D-10: respond() catches BaseException and calls
+    ``hooks.close_open_turn_with_error(exc)`` before re-raising.
+    """
+    src = _read_server_source()
+    assert "except BaseException" in src
+    assert "hooks.close_open_turn_with_error(" in src
+    # The BaseException path must close the open Turn AND re-raise (multi-line tolerant).
+    pattern = re.compile(
+        r"except BaseException.*?:.*?await\s+hooks\.close_open_turn_with_error\(.*?\).*?\braise\b",
+        re.DOTALL,
+    )
+    assert pattern.search(src), (
+        "D-10 violation: BaseException path must close the open Turn AND re-raise"
+    )

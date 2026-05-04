@@ -6,11 +6,7 @@ Store, the attachment store, and the per-request context dataclass).
 
 The class wires the two Wave 2 sibling stores into chatkit-python's framework
 via the SDK constructor; see :meth:`AgentKitServer.__init__` below for the
-exact call shape. The echo-stub agent is built once at construction time with
-a hardcoded model literal (``"gpt-4o-mini"``); the previous indirection through
-``settings.echo_stub_model`` was removed in plan 05-03 (D-18 — the Settings
-field is gone). Plan 05-08 deletes this whole module and replaces it with
-admin-configurable per-agent configs.
+exact call shape.
 
 The :meth:`AgentKitServer.respond` body mirrors the canonical customer-support
 sample shape (RESEARCH §6.2):
@@ -18,43 +14,108 @@ sample shape (RESEARCH §6.2):
 1. Load recent thread items (most-recent-first), reverse to chronological.
 2. Convert ChatKit items to Agents-SDK input via ``simple_to_agent_input``.
 3. Build the per-run SDK context wrapping the per-request dataclass.
-4. Drive the Agents SDK runner with the echo agent + a deterministic RunConfig.
+4. Drive the Agents SDK runner with the multi-agent triage graph + a deterministic
+   ``RunConfig`` carrying ``handoff_input_filter`` and ``nest_handoff_history``.
 5. Yield each ThreadStreamEvent emitted by chatkit-python's helper, which
    itself calls ``Store.add_thread_item`` exactly once per finalized item
    (the SC5 / CHAT-02 load-bearing invariant).
 
-Phase 5 swap (TWO LINES; RESEARCH §6.2): the run-streamed call inside respond()
-is replaced with a triage-agent lookup + a ``hooks=`` argument that wires the
-Phase-5 observability hook class. Both lines live inside :meth:`respond` —
-no other edits to this module.
+Phase 5 swap (RESEARCH §6.2): the run-streamed call inside ``respond()`` was
+replaced with an :class:`AgentFactory`-built triage graph and a ``hooks=``
+argument carrying :class:`PersistRunHooks` — the single observability seam
+(OBS-01). The Phase 4 echo agent field is deleted.
+
+Phase 5 deviations from the Phase 4 echo-stub shape:
+
+- The Phase 4 echo-agent field is REMOVED — the triage graph is rebuilt
+  per-request from ``agent_configs`` so admin edits take effect on the very
+  next message (AI-05 SC3).
+- ``Runner.run_streamed`` carries ``hooks=PersistRunHooks(context)``,
+  ``max_turns=MAX_TURNS_PER_RUN`` (D-06 = 20), and a ``RunConfig(...)`` with
+  ``handoff_input_filter=handoff_filters.remove_all_tools`` and
+  ``nest_handoff_history=True`` (D-07).
+- Per D-08, ``MaxTurnsExceeded`` is caught: the open Turn is closed with the
+  error tag and a polite cap message is appended via
+  ``self.store.add_thread_item(thread.id, _build_cap_message(), context)``.
+- Per D-10, any other exception/cancellation closes the open Turn via
+  ``hooks.close_open_turn_with_error(exc)`` and re-raises.
 
 Pitfall #2 anti-patterns to AVOID (Phase 4 grep gates enforce these — do not
 re-introduce them here, even in prose):
 
 - A ``Conversation``-flavored service class wrapping ``process()``.
 - An ``IChatKit``-style gateway interface "for testability".
-- An ``Agent`` subclass for "custom behavior".
+- A subclass of ``Agent`` for "custom behavior".
 - A common-base agent abstraction.
 - Calls to the OpenAI-hosted ChatKit ``session`` factory — D-19 self-hosted.
 """
 from __future__ import annotations
 
+import uuid
 from collections.abc import AsyncIterator
+from datetime import UTC, datetime
 
-from agents import Agent, RunConfig, Runner
+from agents import RunConfig, Runner
+from agents.exceptions import MaxTurnsExceeded
+from agents.extensions import handoff_filters
 from agents.model_settings import ModelSettings
 from chatkit.agents import AgentContext, simple_to_agent_input, stream_agent_response
 from chatkit.server import ChatKitServer
-from chatkit.types import ThreadMetadata, ThreadStreamEvent, UserMessageItem
+from chatkit.types import (
+    AssistantMessageItem,
+    ThreadMetadata,
+    ThreadStreamEvent,
+    UserMessageItem,
+)
 
+from app.agents.constants import MAX_TURNS_PER_RUN
+from app.agents.factory import AgentFactory
+from app.agents.hooks import PersistRunHooks
 from app.chatkit.attachments import AttachmentStoreImpl
 from app.chatkit.context import AgentKitContext
 from app.chatkit.store import PgChatKitStore
 
+# D-08 user-facing cap message — locked wording. The user sees the generic
+# apology; admin sees the actual ``MaxTurnsExceeded`` class name on the open
+# Turn's ``error`` column (T-05-08-04 mitigation: no internal cap leaked).
+CAP_MESSAGE_TEXT = (
+    "Sorry — I wasn't able to complete that in one go. Could you rephrase "
+    "or try again?"
+)
+
+
+def _build_cap_message() -> AssistantMessageItem:
+    """Build the polite cap message item for D-08.
+
+    The literal ``CAP_MESSAGE_TEXT`` wording is locked by D-08. The
+    ``thread_id`` is set by ``Store.add_thread_item`` per ChatKit contract
+    (the store call sets the FK column; this object's ``thread_id`` field is
+    just transport metadata for the model's ``model_dump(mode='json')``).
+
+    Resolved against openai-chatkit 1.6.x: ``AssistantMessageItem`` ctor takes
+    ``id``, ``thread_id``, ``created_at``; ``content`` is an instance attr set
+    via the type-discriminated default ``[]`` and populated by appending
+    ``AssistantMessageContent`` (type='output_text', text=..., annotations=[]).
+    """
+    return AssistantMessageItem.model_validate(
+        {
+            "id": f"cap-{uuid.uuid4().hex[:12]}",
+            "thread_id": "",  # filled by Store.add_thread_item
+            "created_at": datetime.now(UTC),
+            "type": "assistant_message",
+            "content": [
+                {
+                    "type": "output_text",
+                    "text": CAP_MESSAGE_TEXT,
+                    "annotations": [],
+                },
+            ],
+        }
+    )
+
 
 class AgentKitServer(ChatKitServer[AgentKitContext]):
-    """Phase 4: echo stub. Phase 5 swaps in the real triage Agent + the
-    Phase-5 observability hook class.
+    """Phase 5 multi-agent triage server (post-swap).
 
     Generic-typed against the per-request :class:`AgentKitContext` dataclass
     (NOT the ``chatkit.agents.AgentContext``, which is the per-run wrapper
@@ -62,8 +123,9 @@ class AgentKitServer(ChatKitServer[AgentKitContext]):
     lifetimes:
 
     - :class:`AgentKitContext` (ours): per-request; carries
-      ``(request, db_session, user_session)``. Built by ``app/api/chatkit.py``
-      from the FastAPI dep chain (plan 04-08).
+      ``(request, db_session, user_session, bus, crm)``. Built by
+      ``app/api/chatkit.py`` from the FastAPI dep chain (plan 04-08, extended
+      in plan 05-08 D-19 with ``bus`` + ``crm``).
     - ``chatkit.agents.AgentContext`` (SDK's): per-Agent-run; carries
       ``(thread, store, request_context=our_AgentKitContext)``. Built inside
       :meth:`respond`.
@@ -74,21 +136,10 @@ class AgentKitServer(ChatKitServer[AgentKitContext]):
             store=PgChatKitStore(),
             attachment_store=AttachmentStoreImpl(),
         )
-        # Phase 4: hardcoded echo Agent. Phase 5 deletes this field and replaces
-        # the run-streamed call inside respond() with an agents-factory lookup
-        # of the triage agent.
-        self._echo_agent: Agent[AgentContext[AgentKitContext]] = Agent[
-            AgentContext[AgentKitContext]
-        ](
-            name="EchoAgent",
-            model="gpt-4o-mini",  # plan 05-03 (D-18): literal; settings.echo_stub_model removed; whole module deleted in plan 05-08
-            instructions=(
-                "You are a Phase 4 echo stub. Return the user's last message verbatim, "
-                "prefixed with '[Phase 4 echo] '. Phase 5 will replace you with a real "
-                "triage agent."
-            ),
-            tools=[],
-        )
+        # Phase 5 swap (D-18): the Phase 4 echo-agent field was deleted here. The
+        # triage graph is rebuilt per-request inside :meth:`respond` via
+        # :class:`AgentFactory` so admin edits via Phase 7 AGNT-03 take effect on
+        # the very next user message (AI-05 SC3).
 
     async def respond(
         self,
@@ -96,24 +147,33 @@ class AgentKitServer(ChatKitServer[AgentKitContext]):
         user_message: UserMessageItem | None,
         context: AgentKitContext,
     ) -> AsyncIterator[ThreadStreamEvent]:
-        """Stream a single echo-style assistant response.
+        """Stream a single multi-agent triage response.
 
         Mirrors the customer-support sample's :meth:`respond` shape (RESEARCH §6.2 —
         fetched from ``openai-chatkit-advanced-samples/main/examples/customer-support
-        /backend/app/server.py``). Phase 4 strips the customer-profile prepend and
-        the title-generation task — both are Phase 5 concerns layered on top of
-        this same code path.
+        /backend/app/server.py``).
+
+        Phase 5 (post-swap) wiring:
+
+        - Triage graph built per-request from ``agent_configs`` (D-17 / AI-05).
+        - ``hooks=PersistRunHooks(context)`` — the single observability seam (OBS-01).
+        - ``max_turns=MAX_TURNS_PER_RUN`` (D-06 = 20).
+        - ``RunConfig(handoff_input_filter=handoff_filters.remove_all_tools,
+          nest_handoff_history=True)`` (D-07 — strips inherited tool defs at
+          handoff so destination agents only see their own tool surface; nests
+          handoff history so per-turn token cost stays bounded across handoffs).
+        - ``except MaxTurnsExceeded`` (D-08) — closes open Turn + appends a polite
+          cap message via the Store; user sees only the generic apology.
+        - ``except BaseException`` (D-10) — closes open Turn with the exception
+          class name and re-raises so the streaming generator surfaces the error.
         """
         # 1. Load recent history (last 20 items, descending → reverse to chronological).
-        #    PgChatKitStore.load_thread_items reads from chatkit_items via context.db_session.
         items_page = await self.store.load_thread_items(
             thread.id, None, 20, "desc", context,
         )
         items = list(reversed(items_page.data))
 
-        # 2. Convert ChatKit items → Agents-SDK input format. Phase 5 will swap
-        #    this for a custom ThreadItemConverter when attachment-handling lands
-        #    inside the agent input (RESEARCH §7.4 — Phase 5 concern).
+        # 2. Convert ChatKit items → Agents-SDK input format.
         input_items = await simple_to_agent_input(items)
 
         # 3. Build the per-run AgentContext. The SDK's AgentContext is its own
@@ -125,17 +185,35 @@ class AgentKitServer(ChatKitServer[AgentKitContext]):
             request_context=context,
         )
 
-        # 4. Run the Agent. Phase 5 adds the ``hooks=`` observability arg
-        #    pointing at the Phase-5 hook class (see module docstring).
-        result = Runner.run_streamed(
-            self._echo_agent,
-            input_items,
-            context=agent_context,
-            run_config=RunConfig(model_settings=ModelSettings(temperature=0.0)),
-        )
-
-        # 5. SC5 LOAD-BEARING — chatkit.agents.stream_agent_response calls
-        #    Store.add_thread_item exactly once per finalized ThreadItem. Do NOT
-        #    add parallel writes to chatkit_items from anywhere else (Pitfall #1).
-        async for event in stream_agent_response(agent_context, result):
-            yield event
+        # 4. Run the multi-agent triage. Phase 5 swap (D-18 + RESEARCH §"Code Examples" #2):
+        #    - SWAP LINE 1: triage agent built per-request from agent_configs (D-17 / AI-05).
+        #    - SWAP LINE 2: Runner.run_streamed kwargs expand to add hooks / max_turns /
+        #      handoff_input_filter / nest_handoff_history (D-06 / D-07 / OBS-01).
+        triage_agent = await AgentFactory(context.db_session).build_triage()
+        hooks = PersistRunHooks(context)
+        try:
+            result = Runner.run_streamed(
+                triage_agent,
+                input_items,
+                context=agent_context,
+                run_config=RunConfig(
+                    model_settings=ModelSettings(temperature=0.0),
+                    handoff_input_filter=handoff_filters.remove_all_tools,
+                    nest_handoff_history=True,  # D-07 — verified present in 0.15.x
+                ),
+                hooks=hooks,
+                max_turns=MAX_TURNS_PER_RUN,
+            )
+            # 5. SC5 LOAD-BEARING — chatkit.agents.stream_agent_response calls
+            #    Store.add_thread_item exactly once per finalized ThreadItem.
+            async for event in stream_agent_response(agent_context, result):
+                yield event
+        except MaxTurnsExceeded as exc:
+            # D-08: close the open Turn with error tag + append a polite cap message.
+            await hooks.close_open_turn_with_error(exc)
+            await self.store.add_thread_item(thread.id, _build_cap_message(), context)
+            return
+        except BaseException as exc:
+            # D-10: any other exception/cancellation closes the open Turn with error.
+            await hooks.close_open_turn_with_error(exc)
+            raise
