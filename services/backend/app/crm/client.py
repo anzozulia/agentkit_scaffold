@@ -17,7 +17,7 @@ import uuid
 from typing import Any
 
 import httpx
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 
 from app.crm.schemas import (
     OrderResponse,
@@ -45,25 +45,34 @@ class CrmClient:
     async def list_orders_by_customer_name(
         self, customer_name: str,
     ) -> dict[str, Any]:
+        """List orders by customer name (ILIKE per Phase 2 D-02).
+
+        BL-03: CRM /api/orders returns ``Page[OrderRead]`` — an envelope
+        ``{items, total, limit, offset}``, never a bare list. Extract the
+        ``items`` field, validate each against ``OrderResponse``, and pass
+        the envelope's ``total`` through so the LLM can decide whether to
+        ask the user to narrow the query.
+        """
         try:
             resp = await self._http.get(
                 "/api/orders", params={"customer_name": customer_name},
             )
             resp.raise_for_status()
-            data = resp.json()
-            # CRM Phase 2 returns either a list or a single envelope — accept both
-            if isinstance(data, list):
-                return {
-                    "orders": [
-                        OrderResponse.model_validate(d).model_dump(mode="json")
-                        for d in data
-                    ]
-                }
-            return OrderResponse.model_validate(data).model_dump(mode="json")
+            page_raw = resp.json()
+            items = page_raw.get("items", []) if isinstance(page_raw, dict) else []
+            return {
+                "orders": [
+                    OrderResponse.model_validate(d).model_dump(mode="json")
+                    for d in items
+                ],
+                "total": page_raw.get("total", 0) if isinstance(page_raw, dict) else 0,
+            }
         except httpx.HTTPStatusError as exc:
             return _error_dict(exc)
         except httpx.HTTPError as exc:
             return {"error": "transport_error", "message": str(exc)[:200]}
+        except ValidationError as exc:
+            return {"error": "contract_drift", "message": str(exc)[:200]}
 
     async def get_order_tracking(self, order_id: uuid.UUID) -> dict[str, Any]:
         return await self._json_get(
@@ -79,6 +88,8 @@ class CrmClient:
             return _error_dict(exc)
         except httpx.HTTPError as exc:
             return {"error": "transport_error", "message": str(exc)[:200]}
+        except ValidationError as exc:
+            return {"error": "contract_drift", "message": str(exc)[:200]}
 
     # ---- Products ---------------------------------------------------------
 
@@ -109,6 +120,8 @@ class CrmClient:
             return _error_dict(exc)
         except httpx.HTTPError as exc:
             return {"error": "transport_error", "message": str(exc)[:200]}
+        except ValidationError as exc:
+            return {"error": "contract_drift", "message": str(exc)[:200]}
 
     async def get_product(self, slug: str) -> dict[str, Any]:
         return await self._json_get(f"/api/products/{slug}", ProductResponse)
@@ -134,6 +147,8 @@ class CrmClient:
             return _error_dict(exc)
         except httpx.HTTPError as exc:
             return {"error": "transport_error", "message": str(exc)[:200]}
+        except ValidationError as exc:
+            return {"error": "contract_drift", "message": str(exc)[:200]}
 
     async def get_return_status(self, return_id: uuid.UUID) -> dict[str, Any]:
         return await self._json_get(f"/api/returns/{return_id}", ReturnResponse)
@@ -151,6 +166,8 @@ class CrmClient:
             return _error_dict(exc)
         except httpx.HTTPError as exc:
             return {"error": "transport_error", "message": str(exc)[:200]}
+        except ValidationError as exc:
+            return {"error": "contract_drift", "message": str(exc)[:200]}
 
 
 def _error_dict(exc: httpx.HTTPStatusError) -> dict[str, Any]:
