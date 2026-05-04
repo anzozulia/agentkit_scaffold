@@ -23,6 +23,10 @@ dependencies = [
   "openai>=2.33,<3",                # transitive dep; floor pinned for GPT-5 model literals; upper bound per project's <N+1 convention (CR-03)
   "filetype>=1.2,<2",               # pure-Python MIME sniff (NO libmagic — D-07 LOCKED)
   "python-multipart>=0.0.20",       # multipart/form-data for attachment upload (verify presence)
+  # Phase 5 (D-15) — promoted from dev to runtime: CrmClient wraps httpx.AsyncClient,
+  # constructed in app/main.py lifespan (plan 05-06). Was dev-only through Phase 4
+  # (TestClient uses it transitively). Lockfile regen on this plan.
+  "httpx>=0.27,<1",
 ]
 
 [project.optional-dependencies]

@@ -1,0 +1,159 @@
+"""CrmClient — thin wrapper around httpx.AsyncClient (D-15).
+
+Single-file swap point for commercial forks (Pitfall #14): swap the implementation
+to talk to a real CRM by replacing this file alone.
+
+Error semantics: HTTPStatusError -> {"error": status_code, "message": text[:200]}
+so the LLM can apologise and recover; PersistRunHooks captures the same error in
+tool_calls.error (admin-only). NO automatic retries (D-15) — surfacing errors to
+the agent is more useful than silent retry.
+
+Constructed in app/main.py lifespan (plan 05-06); bound to app.state.crm_client;
+exposed to tools via AgentKitContext.crm (plan 05-08).
+"""
+from __future__ import annotations
+
+import uuid
+from typing import Any
+
+import httpx
+from pydantic import BaseModel
+
+from app.crm.schemas import (
+    OrderResponse,
+    ProductResponse,
+    ProductsPage,
+    ReturnResponse,
+    TrackingResponse,
+)
+
+
+class CrmClient:
+    """HTTP wrapper around httpx.AsyncClient — D-15 + Pitfall #14."""
+
+    def __init__(self, http: httpx.AsyncClient) -> None:
+        self._http = http
+
+    # ---- Order ------------------------------------------------------------
+
+    async def get_order(self, order_id: uuid.UUID) -> dict[str, Any]:
+        return await self._json_get(
+            f"/api/orders/{order_id}", OrderResponse,
+        )
+
+    async def list_orders_by_customer_name(
+        self, customer_name: str,
+    ) -> dict[str, Any]:
+        try:
+            resp = await self._http.get(
+                "/api/orders", params={"customer_name": customer_name},
+            )
+            resp.raise_for_status()
+            data = resp.json()
+            # CRM Phase 2 returns either a list or a single envelope — accept both
+            if isinstance(data, list):
+                return {
+                    "orders": [
+                        OrderResponse.model_validate(d).model_dump(mode="json")
+                        for d in data
+                    ]
+                }
+            return OrderResponse.model_validate(data).model_dump(mode="json")
+        except httpx.HTTPStatusError as exc:
+            return _error_dict(exc)
+        except httpx.HTTPError as exc:
+            return {"error": "transport_error", "message": str(exc)[:200]}
+
+    async def get_order_tracking(self, order_id: uuid.UUID) -> dict[str, Any]:
+        return await self._json_get(
+            f"/api/orders/{order_id}/tracking", TrackingResponse,
+        )
+
+    async def cancel_order(self, order_id: uuid.UUID) -> dict[str, Any]:
+        try:
+            resp = await self._http.post(f"/api/orders/{order_id}/cancel")
+            resp.raise_for_status()
+            return OrderResponse.model_validate(resp.json()).model_dump(mode="json")
+        except httpx.HTTPStatusError as exc:
+            return _error_dict(exc)
+        except httpx.HTTPError as exc:
+            return {"error": "transport_error", "message": str(exc)[:200]}
+
+    # ---- Products ---------------------------------------------------------
+
+    async def search_products(
+        self,
+        *,
+        q: str | None = None,
+        in_stock: bool | None = None,
+        min_price_cents: int | None = None,
+        max_price_cents: int | None = None,
+        limit: int = 20,
+        offset: int = 0,
+    ) -> dict[str, Any]:
+        params: dict[str, Any] = {"limit": limit, "offset": offset}
+        if q is not None:
+            params["q"] = q
+        if in_stock is not None:
+            params["in_stock"] = in_stock
+        if min_price_cents is not None:
+            params["min_price_cents"] = min_price_cents
+        if max_price_cents is not None:
+            params["max_price_cents"] = max_price_cents
+        try:
+            resp = await self._http.get("/api/products", params=params)
+            resp.raise_for_status()
+            return ProductsPage.model_validate(resp.json()).model_dump(mode="json")
+        except httpx.HTTPStatusError as exc:
+            return _error_dict(exc)
+        except httpx.HTTPError as exc:
+            return {"error": "transport_error", "message": str(exc)[:200]}
+
+    async def get_product(self, slug: str) -> dict[str, Any]:
+        return await self._json_get(f"/api/products/{slug}", ProductResponse)
+
+    async def check_availability(self, slug: str) -> dict[str, Any]:
+        return await self._json_get(
+            f"/api/products/{slug}/availability", ProductResponse,
+        )
+
+    # ---- Returns ----------------------------------------------------------
+
+    async def create_return(
+        self, order_id: uuid.UUID, reason: str,
+    ) -> dict[str, Any]:
+        try:
+            resp = await self._http.post(
+                "/api/returns",
+                json={"order_id": str(order_id), "reason": reason},
+            )
+            resp.raise_for_status()
+            return ReturnResponse.model_validate(resp.json()).model_dump(mode="json")
+        except httpx.HTTPStatusError as exc:
+            return _error_dict(exc)
+        except httpx.HTTPError as exc:
+            return {"error": "transport_error", "message": str(exc)[:200]}
+
+    async def get_return_status(self, return_id: uuid.UUID) -> dict[str, Any]:
+        return await self._json_get(f"/api/returns/{return_id}", ReturnResponse)
+
+    # ---- Internal helper --------------------------------------------------
+
+    async def _json_get(
+        self, path: str, model: type[BaseModel],
+    ) -> dict[str, Any]:
+        try:
+            resp = await self._http.get(path)
+            resp.raise_for_status()
+            return model.model_validate(resp.json()).model_dump(mode="json")
+        except httpx.HTTPStatusError as exc:
+            return _error_dict(exc)
+        except httpx.HTTPError as exc:
+            return {"error": "transport_error", "message": str(exc)[:200]}
+
+
+def _error_dict(exc: httpx.HTTPStatusError) -> dict[str, Any]:
+    return {
+        "error": exc.response.status_code,
+        "message": exc.response.text[:200],
+    }
