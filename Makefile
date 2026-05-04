@@ -72,7 +72,8 @@ backend-up: ## Bring up only the backend service (build if needed) — Phase 3 S
 .PHONY: lint fmt test test-unit test-integration e2e \
         lint-backend lint-crm lint-user-frontend lint-admin-frontend \
         fmt-backend  fmt-crm  fmt-user-frontend  fmt-admin-frontend \
-        test-backend test-crm test-user-frontend test-admin-frontend
+        test-backend test-crm test-user-frontend test-admin-frontend \
+        test-tool-schemas
 
 lint: lint-backend lint-crm lint-user-frontend lint-admin-frontend ## Lint all services
 
@@ -108,6 +109,11 @@ test: test-backend test-crm test-user-frontend test-admin-frontend ## Run all te
 
 test-backend: ## Run pytest in the backend container
 	docker compose exec -T backend uv run pytest
+
+test-tool-schemas: ## AI-04 / Pitfall #5 — verify every function_tool schema is OpenAI-strict-compatible (Phase 5 SC5)
+	@docker compose ps -q backend 2>/dev/null | grep -q . || \
+	 (echo "ERROR: backend container is not running. Run 'make demo' or 'make dev' first." && exit 1)
+	docker compose exec -T backend uv run pytest tests/test_tool_schemas.py -x
 
 test-crm: ## Run pytest in the crm container
 	docker compose exec -T crm uv run pytest
