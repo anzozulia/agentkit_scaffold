@@ -42,9 +42,17 @@ class ConversationBus:
     async def unsubscribe(
         self, conv_id: uuid.UUID, q: asyncio.Queue[ConversationEvent],
     ) -> None:
+        # WR-02: read via .get() so a never-subscribed conv_id doesn't trigger
+        # the defaultdict factory (which would create + immediately delete an
+        # empty set under the lock). Idempotent on never-subscribed input AND
+        # robust against future Protocol impls (e.g. RedisConversationBus)
+        # that don't carry a defaultdict fingerprint.
         async with self._lock:
-            self._subs[conv_id].discard(q)
-            if not self._subs[conv_id]:
+            queues = self._subs.get(conv_id)
+            if queues is None:
+                return
+            queues.discard(q)
+            if not queues:
                 del self._subs[conv_id]
 
     async def publish(self, event: ConversationEvent) -> None:
