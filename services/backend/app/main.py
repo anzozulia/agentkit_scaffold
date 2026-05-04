@@ -31,8 +31,10 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Any
 
+import httpx
 from fastapi import FastAPI, Request, Response, status
 from fastapi.middleware.cors import CORSMiddleware
+from openai import AsyncOpenAI
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker, create_async_engine
 
@@ -49,9 +51,11 @@ import app.persistence.models as _models  # noqa: F401
 from app.api.admin import admin_router
 from app.api.chatkit import chatkit_protected_router, chatkit_session_router
 from app.chatkit.server import AgentKitServer
+from app.crm.client import CrmClient
 from app.obs.logging import configure_structlog, make_correlation_id_middleware
 from app.obs.metrics import db_pool_in_use
 from app.obs.metrics import register as register_metrics
+from app.pubsub.bus import ConversationBus
 from app.settings import settings
 
 logger = logging.getLogger(__name__)
@@ -96,7 +100,43 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     #    SessionDep that depends on app.state.sessionmaker.
     app.state.chatkit_server = AgentKitServer()
 
-    # 4. Spawn the db_pool gauge tick task. (register_metrics is invoked at
+    # 4a. Phase 5 D-25 — in-process ConversationBus (no DB dep, pure asyncio).
+    #     Single-worker uvicorn dependency (BEND-07 / Pitfall #3); swappable
+    #     to Redis pub/sub via the same interface for commercial forks.
+    app.state.bus = ConversationBus()
+
+    # 4b. Phase 5 D-15 — singleton httpx.AsyncClient + CrmClient wrapper.
+    #     timeout=10.0 (Phase 8 may tune via Grafana data); no automatic
+    #     retries (errors surface to the LLM via D-15 error-as-tool-result
+    #     convention). Closed best-effort in the finally block below.
+    crm_http = httpx.AsyncClient(
+        base_url=str(settings.crm_base_url),
+        timeout=10.0,
+    )
+    app.state.crm_client = CrmClient(crm_http)
+
+    # 4c. Phase 5 D-14 — dynamic /v1/models load with fallback.
+    #     Phase 6 will validate agent_config.model saves against this list.
+    #     NO periodic refresh in v1; demos must boot offline-first, so any
+    #     failure (auth error, network, empty result) falls back to D-04 seed.
+    openai_client = AsyncOpenAI(api_key=settings.openai_api_key.get_secret_value())
+    try:
+        page = await openai_client.models.list()
+        all_ids = [m.id async for m in page]
+        available = sorted(m for m in all_ids if m.startswith("gpt-5"))
+        if not available:
+            raise RuntimeError("No GPT-5 models in /v1/models response")
+        app.state.available_models = available
+    except Exception as exc:  # noqa: BLE001 - explicit catch-all for offline-first boot per D-14
+        logger.warning(
+            "OpenAI /v1/models fetch failed; using D-04 seed fallback: %s",
+            exc,
+        )
+        app.state.available_models = ["gpt-5.4", "gpt-5.4-mini"]
+    finally:
+        await openai_client.close()
+
+    # 5. Spawn the db_pool gauge tick task. (register_metrics is invoked at
     #    module level below — Starlette forbids add_middleware() once the
     #    app has started, and Instrumentator() calls app.add_middleware().)
     db_pool_task = asyncio.create_task(_db_pool_tick(engine))
@@ -110,6 +150,14 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         db_pool_task.cancel()
         with contextlib.suppress(asyncio.CancelledError):
             await db_pool_task
+
+        # Phase 5: close the CRM HTTP client (best-effort; same WR-08-style
+        # try/except as engine.dispose() — failure must not mask an earlier
+        # shutdown error or print a noisy traceback during `make clean`).
+        try:
+            await crm_http.aclose()
+        except Exception:  # noqa: BLE001
+            logger.warning("crm_http.aclose failed during shutdown", exc_info=True)
 
         # WR-08: best-effort dispose. If Postgres dies during shutdown (common
         # during `make clean`), engine.dispose() can raise and FastAPI then
