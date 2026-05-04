@@ -48,9 +48,19 @@ class AdminMeResponse(BaseModel):
 class ToolCallDetail(BaseModel):
     """Per-tool-call detail row embedded under each TurnDetail (D-40).
 
-    DB columns are arguments_json/result_json; wire shape is args/result via
-    Pydantic Field(alias=...). populate_by_name=True lets ORM construction work
-    via from_attributes while the JSON serializer uses the alias name.
+    DB columns are arguments_json/result_json; wire shape is args/result.
+    Implementation: validation_alias points to the DB column name so ORM
+    construction via from_attributes can read arguments_json/result_json,
+    while serialization uses the field name (args/result) — Pydantic v2's
+    validation_alias is one-directional (validation only). populate_by_name
+    additionally lets validation accept either the field name or the alias.
+
+    Rule 1 fix during plan 06-03: the original 06-01 schema used
+    Field(alias=...) which made BOTH input AND output use the DB column
+    name, so /conversations/{id} responses emitted 'arguments_json'/'result_json'
+    instead of the documented 'args'/'result' wire shape (FastAPI defaults
+    response_model_by_alias=True). validation_alias keeps the ORM-side
+    behavior identical while restoring the intended wire shape.
     """
     model_config = ConfigDict(
         from_attributes=True,
@@ -60,8 +70,8 @@ class ToolCallDetail(BaseModel):
 
     id: uuid.UUID
     tool_name: str
-    args: dict[str, Any] = Field(alias="arguments_json")
-    result: dict[str, Any] | None = Field(alias="result_json")
+    args: dict[str, Any] = Field(validation_alias="arguments_json")
+    result: dict[str, Any] | None = Field(validation_alias="result_json")
     started_at: datetime
     completed_at: datetime
     duration_ms: int

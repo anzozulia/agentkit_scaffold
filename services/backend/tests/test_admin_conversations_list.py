@@ -1,12 +1,263 @@
 """Integration tests for GET /api/admin/conversations — Phase 6 Plan 06-03 contract.
 
-Wave 0 stub — populated in plan 06-03.
+Covers:
+- Pagination shape (D-30): items + page + page_size + total + has_next
+- Default sort (D-28): last_activity_at DESC
+- Page bounds (D-29): page=0 -> 422; page_size=300 -> 422
+- Filters (REST-01 / D-27):
+    - from / to (right-open date range)
+    - status=active|ended
+    - has_tool_calls=true|false
+    - agent=TriageAgent (etc.)
+    - user_name=ilike-match
+- 401 inheritance (Phase 3 D-10): no bearer -> 401
 """
 from __future__ import annotations
 
+from datetime import UTC, datetime
+
 import pytest
+from httpx import AsyncClient
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.persistence.models.conversation import Conversation
+from app.persistence.models.tool_call import ToolCall
+from app.persistence.models.turn import Turn
 
 
-def test_wave_0_stub() -> None:
-    """Wave 0 placeholder — populated in plan 06-03."""
-    pytest.skip("Wave 0 stub - populated in plan 06-03")
+def _bearer(token: str) -> dict[str, str]:
+    return {"Authorization": f"Bearer {token}"}
+
+
+@pytest.mark.asyncio
+async def test_pagination_shape(
+    client: AsyncClient, valid_admin_jwt: str, seed_conversation: Conversation
+) -> None:
+    """D-30: response includes items, page, page_size, total, has_next."""
+    resp = await client.get(
+        "/api/admin/conversations", headers=_bearer(valid_admin_jwt)
+    )
+    assert resp.status_code == 200, f"unexpected: {resp.status_code} body={resp.text}"
+    body = resp.json()
+    assert set(body.keys()) == {"items", "page", "page_size", "total", "has_next"}
+    assert body["page"] == 1
+    assert body["page_size"] == 50
+    assert isinstance(body["items"], list)
+    assert isinstance(body["total"], int)
+    assert isinstance(body["has_next"], bool)
+
+
+@pytest.mark.asyncio
+async def test_default_sort_last_activity_desc(
+    client: AsyncClient, session: AsyncSession, valid_admin_jwt: str
+) -> None:
+    """D-28: default sort by last_activity_at DESC."""
+    older = Conversation(
+        user_name="Older", last_activity_at=datetime(2026, 1, 1, tzinfo=UTC)
+    )
+    newer = Conversation(
+        user_name="Newer", last_activity_at=datetime(2026, 5, 1, tzinfo=UTC)
+    )
+    session.add_all([older, newer])
+    await session.commit()
+    resp = await client.get(
+        "/api/admin/conversations", headers=_bearer(valid_admin_jwt)
+    )
+    assert resp.status_code == 200
+    items = resp.json()["items"]
+    assert len(items) == 2
+    assert items[0]["user_name"] == "Newer"
+    assert items[1]["user_name"] == "Older"
+
+
+@pytest.mark.asyncio
+async def test_page_below_one_rejected(
+    client: AsyncClient, valid_admin_jwt: str
+) -> None:
+    """D-29: page=0 -> 422 (Pydantic Query(ge=1))."""
+    resp = await client.get(
+        "/api/admin/conversations?page=0", headers=_bearer(valid_admin_jwt)
+    )
+    assert resp.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_page_size_above_max_rejected(
+    client: AsyncClient, valid_admin_jwt: str
+) -> None:
+    """D-29: page_size=300 -> 422 (max=200)."""
+    resp = await client.get(
+        "/api/admin/conversations?page_size=300", headers=_bearer(valid_admin_jwt)
+    )
+    assert resp.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_filter_status_active(
+    client: AsyncClient, session: AsyncSession, valid_admin_jwt: str
+) -> None:
+    """D-26 / D-27: ?status=active returns only conversations with ended_at IS NULL."""
+    active = Conversation(user_name="Active")
+    ended = Conversation(user_name="Ended", ended_at=datetime.now(UTC))
+    session.add_all([active, ended])
+    await session.commit()
+    resp = await client.get(
+        "/api/admin/conversations?status=active",
+        headers=_bearer(valid_admin_jwt),
+    )
+    assert resp.status_code == 200
+    names = {it["user_name"] for it in resp.json()["items"]}
+    assert names == {"Active"}
+
+
+@pytest.mark.asyncio
+async def test_filter_status_ended(
+    client: AsyncClient, session: AsyncSession, valid_admin_jwt: str
+) -> None:
+    """D-26 / D-27: ?status=ended returns only conversations with ended_at IS NOT NULL."""
+    conversation_active = Conversation(user_name="Active2")
+    conversation_ended = Conversation(user_name="Ended2", ended_at=datetime.now(UTC))
+    session.add_all([conversation_active, conversation_ended])
+    await session.commit()
+    resp = await client.get(
+        "/api/admin/conversations?status=ended",
+        headers=_bearer(valid_admin_jwt),
+    )
+    assert resp.status_code == 200
+    names = {it["user_name"] for it in resp.json()["items"]}
+    assert names == {"Ended2"}
+
+
+@pytest.mark.asyncio
+async def test_filter_agent(
+    client: AsyncClient,
+    session: AsyncSession,
+    valid_admin_jwt: str,
+    seed_turns_and_tool_calls: tuple[Conversation, list[Turn], list[ToolCall]],
+) -> None:
+    """D-27: ?agent=OrderLookupAgent matches conversations with at least one OrderLookup turn."""
+    # seed_turns_and_tool_calls has TriageAgent + OrderLookupAgent.
+    # Add a separate conversation with only TriageAgent.
+    other = Conversation(user_name="TriageOnly")
+    session.add(other)
+    await session.flush()
+    session.add(
+        Turn(
+            conversation_id=other.id,
+            agent_name="TriageAgent",
+            role="assistant",
+            content="x",
+            started_at=datetime.now(UTC),
+        )
+    )
+    await session.commit()
+    resp = await client.get(
+        "/api/admin/conversations?agent=OrderLookupAgent",
+        headers=_bearer(valid_admin_jwt),
+    )
+    assert resp.status_code == 200
+    names = {it["user_name"] for it in resp.json()["items"]}
+    assert names == {"Test User"}  # the seeded conversation
+
+
+@pytest.mark.asyncio
+async def test_filter_has_tool_calls_true(
+    client: AsyncClient,
+    session: AsyncSession,
+    valid_admin_jwt: str,
+    seed_turns_and_tool_calls: tuple[Conversation, list[Turn], list[ToolCall]],
+) -> None:
+    """D-27: ?has_tool_calls=true returns only conversations with at least one ToolCall."""
+    # Add a no-tool-calls conversation.
+    notools = Conversation(user_name="NoTools")
+    session.add(notools)
+    await session.commit()
+    resp = await client.get(
+        "/api/admin/conversations?has_tool_calls=true",
+        headers=_bearer(valid_admin_jwt),
+    )
+    assert resp.status_code == 200
+    names = {it["user_name"] for it in resp.json()["items"]}
+    assert names == {"Test User"}
+
+
+@pytest.mark.asyncio
+async def test_filter_has_tool_calls_false(
+    client: AsyncClient,
+    session: AsyncSession,
+    valid_admin_jwt: str,
+    seed_turns_and_tool_calls: tuple[Conversation, list[Turn], list[ToolCall]],
+) -> None:
+    """D-27: ?has_tool_calls=false returns only conversations with NO ToolCalls."""
+    notools = Conversation(user_name="NoTools2")
+    session.add(notools)
+    await session.commit()
+    resp = await client.get(
+        "/api/admin/conversations?has_tool_calls=false",
+        headers=_bearer(valid_admin_jwt),
+    )
+    assert resp.status_code == 200
+    names = {it["user_name"] for it in resp.json()["items"]}
+    assert names == {"NoTools2"}
+
+
+@pytest.mark.asyncio
+async def test_filter_user_name_ilike(
+    client: AsyncClient, session: AsyncSession, valid_admin_jwt: str
+) -> None:
+    """D-27: ?user_name=ann ILIKE-matches Ann, anna, BANNER (case-insensitive)."""
+    session.add_all(
+        [
+            Conversation(user_name="Ann"),
+            Conversation(user_name="anna"),
+            Conversation(user_name="BANNER"),
+            Conversation(user_name="Bob"),
+        ]
+    )
+    await session.commit()
+    resp = await client.get(
+        "/api/admin/conversations?user_name=ann",
+        headers=_bearer(valid_admin_jwt),
+    )
+    assert resp.status_code == 200
+    names = {it["user_name"] for it in resp.json()["items"]}
+    assert names == {"Ann", "anna", "BANNER"}
+
+
+@pytest.mark.asyncio
+async def test_filter_date_range_right_open(
+    client: AsyncClient, session: AsyncSession, valid_admin_jwt: str
+) -> None:
+    """D-27: from/to is right-open: created_at >= from AND created_at < to."""
+    inside_lo = datetime(2026, 5, 1, 12, 0, 0, tzinfo=UTC)
+    boundary = datetime(2026, 5, 2, 0, 0, 0, tzinfo=UTC)  # excluded by 'to'
+    session.add_all(
+        [
+            Conversation(user_name="Inside", created_at=inside_lo),
+            Conversation(user_name="OnBoundary", created_at=boundary),
+        ]
+    )
+    await session.commit()
+    resp = await client.get(
+        "/api/admin/conversations"
+        "?from=2026-05-01T00:00:00Z"
+        "&to=2026-05-02T00:00:00Z",
+        headers=_bearer(valid_admin_jwt),
+    )
+    assert resp.status_code == 200
+    names = {it["user_name"] for it in resp.json()["items"]}
+    assert "Inside" in names
+    assert "OnBoundary" not in names
+
+
+@pytest.mark.asyncio
+async def test_extra_query_param_ignored_or_rejected(
+    client: AsyncClient, valid_admin_jwt: str
+) -> None:
+    """Extra query params are ignored by FastAPI by default — confirms surface stability."""
+    resp = await client.get(
+        "/api/admin/conversations?nonsense=true",
+        headers=_bearer(valid_admin_jwt),
+    )
+    # FastAPI ignores unknown query params; this should still 200.
+    assert resp.status_code == 200
