@@ -221,9 +221,15 @@ class StatsRepo:
         )
 
         def _avg_msg_per_conv(turns: float, convs: float) -> float | None:
+            # WR-05: do NOT round here. _delta_pct downstream rounds the
+            # final percentage at the schema boundary (2dp, D-33). Rounding
+            # the operands first feeds pre-rounded values into the delta
+            # computation, double-rounding and biasing the result on small
+            # current/previous magnitudes. Wire-level value stays full
+            # precision; the FE display layer rounds at render time.
             if convs == 0:
                 return None
-            return round(turns / convs, 2)
+            return turns / convs
 
         cur_avg_msg = _avg_msg_per_conv(cur_total_turns, cur_total_conv)
         prev_avg_msg = _avg_msg_per_conv(prev_total_turns, prev_total_conv)
