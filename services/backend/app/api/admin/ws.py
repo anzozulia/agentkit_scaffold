@@ -61,14 +61,25 @@ def _event_ts(event) -> str:  # type: ignore[no-untyped-def]
     Phase 5 events.py: TurnStarted.started_at, TurnCompleted.completed_at,
     ToolCallStarted.started_at, ToolCallCompleted.completed_at, Handoff.at.
 
-    Returns ISO8601 UTC string. Fallback to _utcnow_iso() should never fire in v1
-    (all 5 event types have an intrinsic timestamp); kept defensive.
+    Returns ISO8601 UTC string with a 'Z' suffix (D-36). Fallback to
+    _utcnow_iso() should never fire in v1 (all 5 event types have an
+    intrinsic timestamp); kept defensive.
+
+    WR-03: coerce naive datetimes to UTC before isoformat so the wire shape
+    is invariant. PersistRunHooks always passes datetime.now(UTC) (Phase 5
+    D-09), but the events.py Pydantic types accept naive datetimes silently;
+    explicit coercion here means a future code path that drops tzinfo still
+    produces a well-formed 'Z'-suffixed string instead of a naive
+    'YYYY-MM-DDTHH:MM:SS' that the FE would see ambiguously.
     """
     for attr in ("started_at", "completed_at", "at"):
         ts = getattr(event, attr, None)
         if ts is not None:
-            iso = ts.isoformat()
-            return iso.replace("+00:00", "Z") if "+00:00" in iso else iso
+            if ts.tzinfo is None:
+                ts = ts.replace(tzinfo=UTC)
+            else:
+                ts = ts.astimezone(UTC)
+            return ts.isoformat().replace("+00:00", "Z")
     return _utcnow_iso()
 
 
