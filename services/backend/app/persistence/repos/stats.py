@@ -311,22 +311,34 @@ class StatsRepo:
             ],
         )
 
-        tc_overall_stmt = select(
-            func.percentile_cont(0.5)
-            .within_group(ToolCall.duration_ms.asc())
-            .label("p50"),
-            func.percentile_cont(0.95)
-            .within_group(ToolCall.duration_ms.asc())
-            .label("p95"),
-        ).where(
-            ToolCall.org_id == SINGLE_TENANT_ORG_ID,
-            ToolCall.completed_at >= cur_from,
-            ToolCall.completed_at < cur_to,
+        # WR-06: defense-in-depth — JOIN through Turn and filter Turn.org_id
+        # too, so a fork-induced mismatch between Turn.org_id and
+        # ToolCall.org_id (e.g. a buggy migration / backfill) cannot leak
+        # cross-org tool-call latencies into the dashboard. The agent_stmt
+        # above filters Turn.org_id; symmetric here.
+        tc_overall_stmt = (
+            select(
+                func.percentile_cont(0.5)
+                .within_group(ToolCall.duration_ms.asc())
+                .label("p50"),
+                func.percentile_cont(0.95)
+                .within_group(ToolCall.duration_ms.asc())
+                .label("p95"),
+            )
+            .join(Turn, ToolCall.turn_id == Turn.id)
+            .where(
+                ToolCall.org_id == SINGLE_TENANT_ORG_ID,
+                Turn.org_id == SINGLE_TENANT_ORG_ID,
+                ToolCall.completed_at >= cur_from,
+                ToolCall.completed_at < cur_to,
+            )
         )
         tc_overall = (await self._db.execute(tc_overall_stmt)).one()
         tc_p50 = _to_float(tc_overall.p50)
         tc_p95 = _to_float(tc_overall.p95)
 
+        # WR-06: same JOIN-through-Turn defense-in-depth as tc_overall_stmt
+        # above. Symmetric with agent_stmt's Turn.org_id filter.
         tc_per_tool_stmt = (
             select(
                 ToolCall.tool_name.label("tool"),
@@ -337,8 +349,10 @@ class StatsRepo:
                 .within_group(ToolCall.duration_ms.asc())
                 .label("p95"),
             )
+            .join(Turn, ToolCall.turn_id == Turn.id)
             .where(
                 ToolCall.org_id == SINGLE_TENANT_ORG_ID,
+                Turn.org_id == SINGLE_TENANT_ORG_ID,
                 ToolCall.completed_at >= cur_from,
                 ToolCall.completed_at < cur_to,
             )
