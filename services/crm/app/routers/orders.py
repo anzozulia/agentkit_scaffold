@@ -5,16 +5,20 @@ denormalises customer fields per D-02).
 GET /api/orders/{id} — get one order with items (selectinload to avoid N+1).
 GET /api/orders — list with filters (customer_id, customer_name ILIKE per D-02).
 POST /api/orders/{id}/cancel — D-08 409 guard if status in {CANCELLED, SHIPPED}.
+GET /api/orders/{id}/tracking — Phase 5 BL-02: synthesised tracking metadata
+    derived from order status (no separate Tracking model in v1; this endpoint
+    exists so the Order Lookup specialist's get_order_tracking tool resolves).
 
 Pitfall S6 (money): all prices are int cents, never float.
 """
 from __future__ import annotations
 
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query
+from pydantic import BaseModel, ConfigDict
 from sqlalchemy import func, select
 from sqlalchemy.orm import selectinload
 
@@ -26,6 +30,22 @@ from app.schemas.orders import OrderCreate, OrderRead
 from app.schemas.pagination import Page
 
 router = APIRouter(prefix="/orders", tags=["orders"])
+
+
+class TrackingRead(BaseModel):
+    """Phase 5 BL-02 — synthesised tracking response.
+
+    There is no Tracking model in v1; this shape is computed from the Order's
+    status + placed_at so the Order Lookup specialist's get_order_tracking tool
+    has a deterministic response to render. The carrier and tracking_number are
+    deterministic (seeded by order id) so the demo is reproducible.
+    """
+    model_config = ConfigDict(extra="forbid")
+    order_id: uuid.UUID
+    carrier: str
+    tracking_number: str
+    status: str
+    last_update: datetime
 
 
 @router.post("", response_model=OrderRead, status_code=201)
@@ -144,6 +164,46 @@ async def list_orders(
         total=total,
         limit=limit,
         offset=offset,
+    )
+
+
+@router.get("/{order_id}/tracking", response_model=TrackingRead)
+async def get_order_tracking(
+    order_id: uuid.UUID, session: SessionDep,
+) -> TrackingRead:
+    """Phase 5 BL-02: synthesised tracking metadata for an order.
+
+    There is no real shipment carrier integration in v1; the response is
+    computed deterministically from the order's status + placed_at so the
+    Order Lookup specialist's get_order_tracking tool resolves to a plausible
+    payload for the demo. The mapping:
+      - PENDING / PAID  -> "label_created"
+      - SHIPPED         -> "in_transit" (last_update = placed_at + 1 day)
+      - DELIVERED       -> "delivered"  (last_update = placed_at + 3 days)
+      - CANCELLED       -> 409 (no tracking for a cancelled order)
+    """
+    order = (await session.execute(
+        select(Order).where(Order.id == order_id),
+    )).scalar_one_or_none()
+    if order is None:
+        raise HTTPException(404, f"Order {order_id} not found")
+    if order.status == OrderStatus.CANCELLED:
+        raise HTTPException(409, "Cancelled orders have no tracking")
+    status_map = {
+        OrderStatus.PENDING: ("label_created", timedelta(0)),
+        OrderStatus.PAID: ("label_created", timedelta(0)),
+        OrderStatus.SHIPPED: ("in_transit", timedelta(days=1)),
+        OrderStatus.DELIVERED: ("delivered", timedelta(days=3)),
+    }
+    tracking_status, since_placed = status_map[order.status]
+    # Deterministic synthetic tracking number: derive from order id hex.
+    tracking_number = f"TR-{order.id.hex[:12].upper()}"
+    return TrackingRead(
+        order_id=order.id,
+        carrier="DemoExpress",
+        tracking_number=tracking_number,
+        status=tracking_status,
+        last_update=order.placed_at + since_placed,
     )
 
 

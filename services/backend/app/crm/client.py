@@ -21,6 +21,7 @@ from pydantic import BaseModel
 
 from app.crm.schemas import (
     OrderResponse,
+    ProductAvailabilityResponse,
     ProductResponse,
     ProductsPage,
     ReturnResponse,
@@ -114,7 +115,7 @@ class CrmClient:
 
     async def check_availability(self, slug: str) -> dict[str, Any]:
         return await self._json_get(
-            f"/api/products/{slug}/availability", ProductResponse,
+            f"/api/products/{slug}/availability", ProductAvailabilityResponse,
         )
 
     # ---- Returns ----------------------------------------------------------

@@ -88,6 +88,13 @@ class ProductsPage(BaseModel):
     offset: int
 
 
+class ProductAvailabilityResponse(BaseModel):
+    """Phase 5 BL-02 — mirror of CRM's GET /api/products/{slug}/availability."""
+    model_config = ConfigDict(extra="forbid")
+    slug: str
+    in_stock: bool
+
+
 # ---- Returns --------------------------------------------------------------
 
 class ReturnStatus(str, Enum):  # noqa: UP042  # mirror CRM-side native-ENUM convention
