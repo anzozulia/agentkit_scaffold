@@ -34,6 +34,7 @@ from __future__ import annotations
 import uuid
 from pathlib import Path
 
+import httpx
 import pytest
 import pytest_asyncio
 from fastapi import HTTPException
@@ -49,8 +50,10 @@ from app.chatkit.attachments import (
     AttachmentStoreImpl,
 )
 from app.chatkit.context import AgentKitContext
+from app.crm.client import CrmClient
 from app.persistence.models.chatkit_attachment import ChatKitAttachment
 from app.persistence.models.conversation import Conversation
+from app.pubsub.bus import ConversationBus
 from app.settings import settings
 
 FIXTURES = Path(__file__).parent / "fixtures" / "attachments"
@@ -133,6 +136,8 @@ async def test_oversize_rejected_413(
         request=_make_request(),
         db_session=session,
         user_session=_make_user_session(conversation.id),
+        bus=ConversationBus(),
+        crm=CrmClient(http=httpx.AsyncClient()),
     )
     oversize_data = bytes(settings.max_attachment_bytes + 1)
     with pytest.raises(HTTPException) as exc_info:
@@ -165,6 +170,8 @@ async def test_unrecognized_format_rejected_415(
         request=_make_request(),
         db_session=session,
         user_session=_make_user_session(conversation.id),
+        bus=ConversationBus(),
+        crm=CrmClient(http=httpx.AsyncClient()),
     )
     garbage = b"NOT_A_VALID_FILE_FORMAT_AT_ALL_JUST_PLAIN_TEXT" + b"x" * 300
     with pytest.raises(HTTPException) as exc_info:
@@ -194,6 +201,8 @@ async def test_allowlist_miss_rejected_415(
         request=_make_request(),
         db_session=session,
         user_session=_make_user_session(conversation.id),
+        bus=ConversationBus(),
+        crm=CrmClient(http=httpx.AsyncClient()),
     )
     # MZ header (Windows PE/EXE signature; filetype.guess returns
     # Type(mime="application/x-msdownload")).
@@ -253,6 +262,8 @@ async def test_claim_vs_sniff_mismatch_rejected_415(
         request=_make_request(),
         db_session=session,
         user_session=_make_user_session(conversation.id),
+        bus=ConversationBus(),
+        crm=CrmClient(http=httpx.AsyncClient()),
     )
 
     # Upload actual PNG bytes — sniff returns image/png, claim says image/jpeg.
@@ -295,6 +306,8 @@ async def test_empty_payload_rejected_400(
         request=_make_request(),
         db_session=session,
         user_session=_make_user_session(conversation.id),
+        bus=ConversationBus(),
+        crm=CrmClient(http=httpx.AsyncClient()),
     )
     with pytest.raises(HTTPException) as exc_info:
         await attachment_store.write_file("att_empty_test", b"", ctx)
@@ -326,6 +339,8 @@ async def test_valid_png_accepted_and_row_inserted(
         request=_make_request(),
         db_session=session,
         user_session=_make_user_session(conversation.id),
+        bus=ConversationBus(),
+        crm=CrmClient(http=httpx.AsyncClient()),
     )
 
     attachment = await attachment_store.write_file(
@@ -392,6 +407,8 @@ async def test_read_file_rejects_cross_conversation_403(
         request=_make_request(),
         db_session=session,
         user_session=_make_user_session(conv_b.id, user_name="Bob"),
+        bus=ConversationBus(),
+        crm=CrmClient(http=httpx.AsyncClient()),
     )
 
     # Bob tries to read Alice's attachment -> 403.

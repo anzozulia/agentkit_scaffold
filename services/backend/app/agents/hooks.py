@@ -28,11 +28,10 @@ receives a ``ToolContext`` (subclass of ``RunContextWrapper``) with
 ``arguments_json = {}`` here. Admin REST will see empty arg JSON until v2
 enriches via a tool wrapper. Documented in 05-05-SUMMARY.md.
 
-Per CONTEXT.md D-19: ``self._ctx.bus`` and ``self._ctx.crm`` reference fields
-that land on ``AgentKitContext`` in Plan 05-08 (Wave 3). At Wave 2 execution
-time the dataclass still has only 3 fields, so the access expressions below
-carry ``# type: ignore[attr-defined]`` markers; a follow-up cleanup commit in
-Plan 05-08 removes them once the dataclass extension lands.
+Per CONTEXT.md D-19: ``self._ctx.bus`` and ``self._ctx.crm`` are typed
+``AgentKitContext`` fields after Plan 05-08 (Wave 3) extended the dataclass.
+The Plan 05-05 ``# type: ignore[attr-defined]`` markers were removed in
+the same Plan 05-08 swap commit.
 
 Per D-20: ``turn_id_var`` (Phase 3 ``app/obs/logging.py``) is set in
 ``on_agent_start`` and reset in ``on_agent_end`` / ``close_open_turn_with_error``.
@@ -193,7 +192,7 @@ class PersistRunHooks(RunHooks[AgentContext[AgentKitContext]]):
             )
         )
         await self._ctx.db_session.flush()  # populate FK target for ToolCall.turn_id
-        await self._ctx.bus.publish(  # type: ignore[attr-defined]  # bus lands in Plan 05-08
+        await self._ctx.bus.publish(  # Plan 05-08 D-19: bus is now a typed AgentKitContext field
             TurnStarted(
                 conversation_id=self._ctx.user_session.conversation_id,
                 turn_id=turn_id,
@@ -240,7 +239,7 @@ class PersistRunHooks(RunHooks[AgentContext[AgentKitContext]]):
         and will fire ``on_agent_start`` for the to-agent AFTER (which opens
         a new Turn). This hook is purely for the admin live-view fan-out.
         """
-        await self._ctx.bus.publish(  # type: ignore[attr-defined]  # bus lands in Plan 05-08
+        await self._ctx.bus.publish(  # Plan 05-08 D-19: bus is now a typed AgentKitContext field
             Handoff(
                 conversation_id=self._ctx.user_session.conversation_id,
                 from_agent=from_agent.name,
@@ -284,7 +283,7 @@ class PersistRunHooks(RunHooks[AgentContext[AgentKitContext]]):
         )
         ai_turn_duration_seconds.labels(agent=agent.name).observe(duration_ms / 1000.0)
         turns_total.labels(agent=agent.name).inc()
-        await self._ctx.bus.publish(  # type: ignore[attr-defined]  # bus lands in Plan 05-08
+        await self._ctx.bus.publish(  # Plan 05-08 D-19: bus is now a typed AgentKitContext field
             TurnCompleted(
                 conversation_id=self._ctx.user_session.conversation_id,
                 turn_id=self._open.turn_id,
@@ -330,7 +329,7 @@ class PersistRunHooks(RunHooks[AgentContext[AgentKitContext]]):
         # Plan 05-05 Workaround B — keep the shape, leave the dict empty.
         ot.arguments_json = {}
         self._open_tools[tool_call_id] = ot
-        await self._ctx.bus.publish(  # type: ignore[attr-defined]  # bus lands in Plan 05-08
+        await self._ctx.bus.publish(  # Plan 05-08 D-19: bus is now a typed AgentKitContext field
             ToolCallStarted(
                 conversation_id=self._ctx.user_session.conversation_id,
                 turn_id=self._open.turn_id,
@@ -393,7 +392,7 @@ class PersistRunHooks(RunHooks[AgentContext[AgentKitContext]]):
             tool=tool.name, status=status_label,
         ).observe(duration_ms / 1000.0)
         tool_calls_total.labels(tool=tool.name, status=status_label).inc()
-        await self._ctx.bus.publish(  # type: ignore[attr-defined]  # bus lands in Plan 05-08
+        await self._ctx.bus.publish(  # Plan 05-08 D-19: bus is now a typed AgentKitContext field
             ToolCallCompleted(
                 conversation_id=self._ctx.user_session.conversation_id,
                 turn_id=ot.turn_id,
@@ -433,7 +432,7 @@ class PersistRunHooks(RunHooks[AgentContext[AgentKitContext]]):
                 duration_ms=duration_ms,
             )
         )
-        await self._ctx.bus.publish(  # type: ignore[attr-defined]  # bus lands in Plan 05-08
+        await self._ctx.bus.publish(  # Plan 05-08 D-19: bus is now a typed AgentKitContext field
             TurnCompleted(
                 conversation_id=self._ctx.user_session.conversation_id,
                 turn_id=self._open.turn_id,

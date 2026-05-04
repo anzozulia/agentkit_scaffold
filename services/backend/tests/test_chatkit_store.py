@@ -98,8 +98,12 @@ def _build_context(
 ) -> object:
     """Build an AgentKitContext for store calls. ``request`` is a sentinel — no
     Store method on this plan touches it."""
+    import httpx
+
     from app.auth.user_session import UserSession
     from app.chatkit.context import AgentKitContext
+    from app.crm.client import CrmClient
+    from app.pubsub.bus import ConversationBus
 
     cid = conversation_id or uuid.uuid4()
     return AgentKitContext(
@@ -111,6 +115,8 @@ def _build_context(
             iat=0,
             exp=2_000_000_000,
         ),
+        bus=ConversationBus(),
+        crm=CrmClient(http=httpx.AsyncClient()),
     )
 
 
@@ -161,9 +167,13 @@ def test_pgchatkit_store_is_stateless_instantiable() -> None:
 
 def test_generate_thread_id_returns_conversation_id_string() -> None:
     """ARCHITECTURE §3.5 single-ID two-views: return str(user_session.conversation_id)."""
+    import httpx
+
     from app.auth.user_session import UserSession
     from app.chatkit.context import AgentKitContext
     from app.chatkit.store import PgChatKitStore
+    from app.crm.client import CrmClient
+    from app.pubsub.bus import ConversationBus
 
     cid = uuid.uuid4()
     ctx = AgentKitContext(
@@ -175,6 +185,8 @@ def test_generate_thread_id_returns_conversation_id_string() -> None:
             iat=0,
             exp=2_000_000_000,
         ),
+        bus=ConversationBus(),
+        crm=CrmClient(http=httpx.AsyncClient()),
     )
     store = PgChatKitStore()
     assert store.generate_thread_id(ctx) == str(cid)

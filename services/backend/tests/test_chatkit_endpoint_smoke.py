@@ -39,6 +39,7 @@ from collections.abc import AsyncIterator
 from typing import Any
 
 import pytest
+from agents.models.interface import Model as _SDKModel
 from httpx import AsyncClient
 from openai.types.responses import (
     ResponseOutputItemDoneEvent,
@@ -114,11 +115,39 @@ def mock_runner_streamed(monkeypatch: pytest.MonkeyPatch) -> None:
 
     Per RESEARCH §11.2 — keep the chatkit.agents.stream_agent_response chain
     genuine so the Store.add_thread_item invocation is real (SC5 verification).
+
+    Plan 05-08 lockstep: respond() now calls
+    ``AgentFactory(context.db_session).build_triage()`` BEFORE Runner.run_streamed,
+    which depends on seeded ``agent_configs`` rows. This fixture also mocks
+    ``AgentFactory.build_triage`` so existing Phase 4 SC5 tests continue to pass
+    without seeding the DB. The new OBS-04 test
+    (``test_one_message_writes_thread_items_and_turns``) uses a different
+    fixture (``real_runner_with_fake_llm``) that seeds agent_configs so
+    PersistRunHooks lifecycle methods fire end-to-end.
     """
+    from agents import Agent
+    from chatkit.agents import AgentContext as _SDKAgentContext
+
+    from app.chatkit.context import AgentKitContext as _AgentKitContext
+
     def _fake_run_streamed(*args: Any, **kwargs: Any) -> _FakeRunStreamedResult:
         return _FakeRunStreamedResult()
 
+    async def _fake_build_triage(self: Any) -> Agent[_SDKAgentContext[_AgentKitContext]]:
+        # The fake agent never executes — Runner.run_streamed is mocked above.
+        # Plain Agent ctor; no DB read; no model call.
+        return Agent[_SDKAgentContext[_AgentKitContext]](
+            name="FakeTriageForSmoke",
+            model="gpt-5.4",
+            instructions="(test stub)",
+            tools=[],
+        )
+
     monkeypatch.setattr("agents.Runner.run_streamed", _fake_run_streamed)
+    monkeypatch.setattr(
+        "app.agents.factory.AgentFactory.build_triage",
+        _fake_build_triage,
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -282,12 +311,232 @@ async def test_post_chatkit_persists_thread_and_item_exactly_once(
     )
 
 
-@pytest.mark.asyncio
-async def test_one_message_writes_thread_items_and_turns() -> None:
-    """OBS-04: a single user message produces +1 turn row + 0..N tool_call rows
-    in addition to the Phase 4 thread + items invariants.
+# ---------------------------------------------------------------------------
+# OBS-04 fixture — real Runner driven by a fake Model so PersistRunHooks fires
+# ---------------------------------------------------------------------------
 
-    Stub - populated in plan 05-08 (Wave 3) when the swap lands and PersistRunHooks
-    starts firing.
+
+class _FakeModel(_SDKModel):
+    """Minimal ``agents.models.interface.Model`` impl for OBS-04.
+
+    Plan 05-08 Option A: drive a REAL ``Runner.run_streamed`` against a fake
+    Model so PersistRunHooks lifecycle methods (``on_agent_start`` /
+    ``on_llm_end`` / ``on_agent_end``) actually fire — the precondition for
+    OBS-04's +1 Turn row assertion.
+
+    Yields exactly two events:
+      1. ``ResponseOutputItemDoneEvent`` carrying a finalized assistant message
+         (so chatkit-python's ``stream_agent_response`` chain produces a
+         ``ThreadItemDoneEvent`` and the SC5-load-bearing
+         ``Store.add_thread_item`` call fires for the assistant row).
+      2. ``ResponseCompletedEvent`` carrying a ``Response`` with usage so the
+         SDK constructs a proper ``ModelResponse`` and triggers
+         ``on_llm_end`` -> ``on_agent_end`` in the hook lifecycle.
     """
-    pytest.skip("Wave 0 stub - populated in plan 05-08")
+
+    def __init__(self, *, assistant_text: str = "ok") -> None:
+        self._assistant_text = assistant_text
+
+    async def get_response(  # type: ignore[no-untyped-def]
+        self, *args: Any, **kwargs: Any,
+    ) -> Any:
+        # Not used by Runner.run_streamed (which calls stream_response).
+        raise NotImplementedError("OBS-04 fake only supports stream_response")
+
+    async def stream_response(  # type: ignore[no-untyped-def]
+        self, *args: Any, **kwargs: Any,
+    ) -> AsyncIterator[Any]:
+        from openai.types.responses import (
+            Response,
+            ResponseCompletedEvent,
+            ResponseOutputItemDoneEvent,
+            ResponseOutputMessage,
+            ResponseOutputText,
+            ResponseUsage,
+        )
+        from openai.types.responses.response_usage import (
+            InputTokensDetails,
+            OutputTokensDetails,
+        )
+
+        msg = ResponseOutputMessage(
+            id="msg_obs04_assistant_1",
+            type="message",
+            status="completed",
+            role="assistant",
+            content=[
+                ResponseOutputText(
+                    type="output_text",
+                    text=self._assistant_text,
+                    annotations=[],
+                ),
+            ],
+        )
+        yield ResponseOutputItemDoneEvent(
+            type="response.output_item.done",
+            output_index=0,
+            sequence_number=1,
+            item=msg,
+        )
+        usage = ResponseUsage(
+            input_tokens=5,
+            output_tokens=1,
+            total_tokens=6,
+            input_tokens_details=InputTokensDetails(cached_tokens=0),
+            output_tokens_details=OutputTokensDetails(reasoning_tokens=0),
+        )
+        response = Response(
+            id="resp_obs04_1",
+            object="response",
+            created_at=1700000000.0,
+            status="completed",
+            model="gpt-5.4",
+            output=[msg],
+            usage=usage,
+            parallel_tool_calls=False,
+            tool_choice="auto",
+            tools=[],
+            error=None,
+            incomplete_details=None,
+            instructions=None,
+            metadata=None,
+            temperature=0.0,
+            top_p=1.0,
+        )
+        yield ResponseCompletedEvent(
+            type="response.completed",
+            sequence_number=2,
+            response=response,
+        )
+
+
+@pytest.fixture
+def real_runner_with_fake_llm(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """OBS-04 fixture — drive a REAL ``Runner.run_streamed`` against a stub
+    Agent whose ``model`` is a ``_FakeModel`` instance.
+
+    Why this differs from ``mock_runner_streamed``:
+      - ``mock_runner_streamed`` short-circuits ``Runner.run_streamed`` itself,
+        so PersistRunHooks lifecycle methods never fire and OBS-04's +1 Turn
+        assertion would always be 0.
+      - This fixture replaces ``AgentFactory.build_triage`` with a function
+        that returns a real ``Agent`` whose ``model`` IS the fake. The Runner
+        loop runs end-to-end — ``on_agent_start`` opens the Turn,
+        ``on_llm_end`` accumulates tokens, ``on_agent_end`` closes the Turn
+        with content + duration_ms.
+
+    Plan 05-08 Option A is mandatory per CONTEXT.md; deferring +1 Turn to
+    Phase 8 (Option B) leaves OBS-04 unverified.
+    """
+    from agents import Agent
+    from chatkit.agents import AgentContext as _SDKAgentContext
+
+    from app.chatkit.context import AgentKitContext as _AgentKitContext
+
+    fake_model = _FakeModel()
+
+    async def _fake_build_triage(
+        self: Any,
+    ) -> Agent[_SDKAgentContext[_AgentKitContext]]:
+        return Agent[_SDKAgentContext[_AgentKitContext]](
+            name="OBS04TriageStub",
+            model=fake_model,  # Model instance — get_model() returns it directly
+            instructions="(test stub)",
+            tools=[],
+        )
+
+    monkeypatch.setattr(
+        "app.agents.factory.AgentFactory.build_triage",
+        _fake_build_triage,
+    )
+
+
+# ---------------------------------------------------------------------------
+# OBS-04: +1 turns row alongside the Phase 4 +1 thread / +2 items invariants
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_one_message_writes_thread_items_and_turns(
+    client: AsyncClient,
+    session: AsyncSession,
+    real_runner_with_fake_llm: None,
+) -> None:
+    """OBS-04: a single user message produces (in the same per-turn unit):
+
+       +1 chatkit_threads (Phase 4 invariant)
+       +2 chatkit_items   (1 user + 1 assistant — Phase 4 invariant; D-16: user
+                           msg is NOT a Turn)
+       +1 turns           (1 assistant Turn per agent invocation — D-09)
+       +0 tool_calls      (the fake LLM does not issue tool calls; tool-call
+                           coverage is in tests/test_persist_run_hooks.py per
+                           Plan 05-05)
+
+    The ``real_runner_with_fake_llm`` fixture replaces
+    ``AgentFactory.build_triage`` with a stub returning an Agent whose model is
+    a ``_FakeModel`` — the real ``Runner.run_streamed`` walks its lifecycle so
+    PersistRunHooks ``on_agent_start``/``on_llm_end``/``on_agent_end`` actually
+    fire (verified MISSING in Phase 4 / RESEARCH Open Question #5).
+    """
+    pre_turns = (
+        await session.execute(text("SELECT COUNT(*) FROM turns"))
+    ).scalar()
+    pre_tool_calls = (
+        await session.execute(text("SELECT COUNT(*) FROM tool_calls"))
+    ).scalar()
+    pre_threads = (
+        await session.execute(text("SELECT COUNT(*) FROM chatkit_threads"))
+    ).scalar()
+    pre_items = (
+        await session.execute(text("SELECT COUNT(*) FROM chatkit_items"))
+    ).scalar()
+
+    # Re-use the existing flow from
+    # test_post_chatkit_persists_thread_and_item_exactly_once.
+    session_resp = await client.post(
+        "/api/chatkit/session", json={"user_name": "Alice"},
+    )
+    assert session_resp.status_code == 200
+    payload = _build_threads_create_payload("hi")
+    headers = {"content-type": "application/json"}
+    resp = await client.post("/api/chatkit", content=payload, headers=headers)
+    assert resp.status_code == 200, (
+        f"unexpected: {resp.status_code} body={resp.text[:200]}"
+    )
+    async for _ in resp.aiter_bytes():
+        pass
+
+    # IN-05 session-isolation bridge — see existing
+    # test_post_chatkit_persists_thread_and_item_exactly_once for full rationale.
+    await session.commit()
+
+    post_turns = (
+        await session.execute(text("SELECT COUNT(*) FROM turns"))
+    ).scalar()
+    post_tool_calls = (
+        await session.execute(text("SELECT COUNT(*) FROM tool_calls"))
+    ).scalar()
+    post_threads = (
+        await session.execute(text("SELECT COUNT(*) FROM chatkit_threads"))
+    ).scalar()
+    post_items = (
+        await session.execute(text("SELECT COUNT(*) FROM chatkit_items"))
+    ).scalar()
+
+    # OBS-04 cross-table consistency in the same per-turn unit:
+    assert (post_threads or 0) - (pre_threads or 0) == 1, (
+        "OBS-04: chatkit_threads must grow by 1"
+    )
+    assert (post_items or 0) - (pre_items or 0) >= 2, (
+        "OBS-04: chatkit_items must grow by ≥2 (1 user + 1 assistant)"
+    )
+    assert (post_turns or 0) - (pre_turns or 0) == 1, (
+        "OBS-04 violation: a single user message must produce exactly 1 Turn "
+        "row (D-09 — 1 Turn per agent invocation; no handoffs in the "
+        "fake-LLM smoke)"
+    )
+    assert (post_tool_calls or 0) - (pre_tool_calls or 0) == 0, (
+        "OBS-04: tool_calls must NOT grow — the fake LLM does not issue tool calls"
+    )

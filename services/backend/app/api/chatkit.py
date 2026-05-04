@@ -55,6 +55,7 @@ from app.auth.user_session import (
 )
 from app.chatkit.context import AgentKitContext
 from app.db import SessionDep
+from app.obs.metrics import conversations_total
 from app.persistence.models.conversation import Conversation
 
 # ---------------------------------------------------------------------------
@@ -154,6 +155,7 @@ async def create_session(
     conversation = Conversation(user_name=user_name)
     session.add(conversation)
     await session.flush()  # populate conversation.id; SessionDep async-gen commits at request end
+    conversations_total.inc()  # CHAT-03 — Phase 5 wires this (RESEARCH Open Question #5)
 
     # 3. + 4. Encode JWT + set Set-Cookie (HttpOnly + SameSite=Lax + Path=/api/chatkit)
     token, _exp = encode_user_session(conversation.id, user_name)
@@ -200,6 +202,8 @@ async def chatkit_endpoint(
         request=request,
         db_session=session,
         user_session=user_session,
+        bus=request.app.state.bus,                  # NEW Plan 05-08 D-19
+        crm=request.app.state.crm_client,           # NEW Plan 05-08 D-19
     )
 
     result = await server.process(payload, context)
@@ -294,6 +298,8 @@ async def upload_attachment(
         request=request,
         db_session=session,
         user_session=user_session,
+        bus=request.app.state.bus,                  # NEW Plan 05-08 D-19
+        crm=request.app.state.crm_client,           # NEW Plan 05-08 D-19
     )
     attachment = await attachment_store.write_file(
         attachment_id, data, context,
@@ -349,6 +355,8 @@ async def download_attachment(
         request=request,
         db_session=session,
         user_session=user_session,
+        bus=request.app.state.bus,                  # NEW Plan 05-08 D-19
+        crm=request.app.state.crm_client,           # NEW Plan 05-08 D-19
     )
     attachment, data = await attachment_store.read_file(
         attachment_id, context,
