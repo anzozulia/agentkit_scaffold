@@ -3,15 +3,15 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: executing
-stopped_at: Completed 06-02-PLAN.md
-last_updated: "2026-05-04T18:02:56.655Z"
-last_activity: 2026-05-04 -- Plan 06-02 (ConversationBusProtocol + D-39 doc-comment + 2 unit tests) complete
+stopped_at: Completed 06-03-PLAN.md
+last_updated: "2026-05-04T18:48:45.050Z"
+last_activity: 2026-05-04
 progress:
   total_phases: 8
   completed_phases: 5
   total_plans: 58
-  completed_plans: 54
-  percent: 93
+  completed_plans: 55
+  percent: 95
 ---
 
 # Project State
@@ -26,11 +26,11 @@ See: .planning/PROJECT.md (updated 2026-05-02)
 ## Current Position
 
 Phase: 06 (admin-rest-websocket-live-stream) — EXECUTING
-Plan: 3 of 6
+Plan: 4 of 6
 Status: Ready to execute
-Last activity: 2026-05-04 -- Plan 06-02 complete (2 commits: 431dc8a / 7446c07; full suite 196 passed + 7 skipped)
+Last activity: 2026-05-04
 
-Progress: [█████████░] 93%
+Progress: [██████████] 95%
 
 ## Performance Metrics
 
@@ -72,6 +72,7 @@ Progress: [█████████░] 93%
 | Phase 04 P11 | 2min | 2 tasks | 2 files |
 | Phase 06 P01 | 7min | 3 tasks | 11 files |
 | Phase 06 P02 | 4min | 2 tasks | 2 files |
+| Phase 06 P06-03 | 35min | 4 tasks | 8 files |
 
 ## Accumulated Context
 
@@ -153,6 +154,10 @@ Recent decisions affecting current work:
 - [Phase ?]: Phase 6 Plan 06-02: ConversationBusProtocol Protocol class declared in app/pubsub/bus.py with @runtime_checkable; ConversationBus passes isinstance via structural typing without explicit inheritance — D-39 SC #5 OR-clause swap surface verified by 2 unit tests (isinstance + 5-event round-trip).
 - [Phase ?]: Phase 6 Plan 06-02: Plan-spec instructed trailing-position import for 'from typing import Protocol, runtime_checkable' but ruff E402 blocks this — promoted to top-level imports (Rule 3 deviation). Future plans editing services/backend/app/pubsub/bus.py: imports stay at the top; only the doc-comment block + Protocol class go at the bottom.
 - [Phase ?]: Phase 6 Plan 06-02: D-39 OR-clause is half-done — Protocol surface verified by test_pubsub_bus_protocol.py; the matching app/api/admin/ws.py module-docstring code-comment about single-worker dependency + Redis swap path is owned by Plan 06-06 (the WS handler plan).
+- [Phase 06]: Plan 06-03: Ship indexes now per D-51 — bundles ix_turns_conversation_id_started_at + ix_turns_completed_at with the first plan to ship the queries (D-40 detail / D-32 stats); avoids post-seed retro-fit.
+- [Phase 06]: Plan 06-03: Rule 1 fix to 06-01's ToolCallDetail — Field(alias=) emitted DB column names in JSON; switched to validation_alias (one-direction). Preserves ORM-side from_attributes construction while restoring 'args'/'result' wire shape. CRITICAL for Plan 06-06's WS snapshot frame which reuses ConversationDetailResponse.
+- [Phase 06]: Plan 06-03: ConversationRepo.get_by_id added in this plan even though only Plan 06-06's WS handler consumes it — keeps org_id filter discipline uniform across REST and WS read paths (B2 mitigation; T-06-03-02 cross-org info-disclosure).
+- [Phase 06]: Plan 06-03: Pre-existing alembic-versions/-out-of-sync-with-host issue resurfaced (Phase 4 plan 04-04 documented it); resolved by docker compose cp 3 missing migrations. Phase 8 docker-hardening (DEPL-04) should add ./services/backend/alembic:/app/alembic to override.yml to prevent recurrence.
 
 ### Pending Todos
 
@@ -189,7 +194,7 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-05-04T18:02:56.644Z
-Stopped at: Completed 06-02-PLAN.md
-Resume file: .planning/phases/06-admin-rest-websocket-live-stream/06-03-PLAN.md
+Last session: 2026-05-04T18:48:45.044Z
+Stopped at: Completed 06-03-PLAN.md
+Resume file: .planning/phases/06-admin-rest-websocket-live-stream/06-04-PLAN.md
 Next action: Plan 06-03 (Conversations REST list + detail + ConversationRepo + alembic indexes migration — D-26..D-30, D-40, D-51 ship). Wave 1 plan 06-02 is complete; ConversationBusProtocol surface is verified by isinstance + 5-event round-trip. D-39 SC #5 OR-clause is half-done; Plan 06-06 owns the matching app/api/admin/ws.py code-comment when the WS handler ships. Full backend suite green (196 passed + 7 skipped — 1 pre-existing + 6 remaining Wave 0 stubs to be populated by plans 06-03..06-06).
