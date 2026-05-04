@@ -78,95 +78,117 @@ async def _db_pool_tick(engine: AsyncEngine, interval_seconds: float = 5.0) -> N
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     # ---- Startup ----
-    # 1. Structlog FIRST so subsequent startup logs are structured.
-    configure_structlog(settings)
+    # BL-06: pre-declare every resource that the finally block touches so a
+    # failure during steps 2-5 (e.g. create_async_engine raises, AgentKitServer
+    # raises, httpx.AsyncClient ctor raises, /v1/models block CancelledError)
+    # cannot trigger UnboundLocalError inside the finally block — that would
+    # mask the original startup error and leak any partially-bound resources.
+    engine: AsyncEngine | None = None
+    crm_http: httpx.AsyncClient | None = None
+    db_pool_task: asyncio.Task[None] | None = None
 
-    # 2. Engine + sessionmaker; pool params match CRM precedent (D-14).
-    engine: AsyncEngine = create_async_engine(
-        str(settings.backend_database_url),
-        echo=False,
-        pool_pre_ping=True,
-        pool_size=10,
-        max_overflow=5,
-    )
-    app.state.engine = engine
-    app.state.sessionmaker = async_sessionmaker(engine, expire_on_commit=False)
-
-    # 3. ChatKit server (Phase 4 D-09 + D-19) — single AgentKitServer instance
-    #    bound to app.state. Stateless aside from the echo Agent reference; Phase 5
-    #    extends with hooks but the construction shape stays the same.
-    #    Constructed AFTER sessionmaker because the per-request AgentKitContext
-    #    (built by app/api/chatkit.py handlers) reads context.db_session from a
-    #    SessionDep that depends on app.state.sessionmaker.
-    app.state.chatkit_server = AgentKitServer()
-
-    # 4a. Phase 5 D-25 — in-process ConversationBus (no DB dep, pure asyncio).
-    #     Single-worker uvicorn dependency (BEND-07 / Pitfall #3); swappable
-    #     to Redis pub/sub via the same interface for commercial forks.
-    app.state.bus = ConversationBus()
-
-    # 4b. Phase 5 D-15 — singleton httpx.AsyncClient + CrmClient wrapper.
-    #     timeout=10.0 (Phase 8 may tune via Grafana data); no automatic
-    #     retries (errors surface to the LLM via D-15 error-as-tool-result
-    #     convention). Closed best-effort in the finally block below.
-    crm_http = httpx.AsyncClient(
-        base_url=str(settings.crm_base_url),
-        timeout=10.0,
-    )
-    app.state.crm_client = CrmClient(crm_http)
-
-    # 4c. Phase 5 D-14 — dynamic /v1/models load with fallback.
-    #     Phase 6 will validate agent_config.model saves against this list.
-    #     NO periodic refresh in v1; demos must boot offline-first, so any
-    #     failure (auth error, network, empty result) falls back to D-04 seed.
-    openai_client = AsyncOpenAI(api_key=settings.openai_api_key.get_secret_value())
     try:
-        page = await openai_client.models.list()
-        all_ids = [m.id async for m in page]
-        available = sorted(m for m in all_ids if m.startswith("gpt-5"))
-        if not available:
-            raise RuntimeError("No GPT-5 models in /v1/models response")
-        app.state.available_models = available
-    except Exception as exc:  # noqa: BLE001 - explicit catch-all for offline-first boot per D-14
-        logger.warning(
-            "OpenAI /v1/models fetch failed; using D-04 seed fallback: %s",
-            exc,
+        # 1. Structlog FIRST so subsequent startup logs are structured.
+        configure_structlog(settings)
+
+        # 2. Engine + sessionmaker; pool params match CRM precedent (D-14).
+        engine = create_async_engine(
+            str(settings.backend_database_url),
+            echo=False,
+            pool_pre_ping=True,
+            pool_size=10,
+            max_overflow=5,
         )
-        app.state.available_models = ["gpt-5.4", "gpt-5.4-mini"]
-    finally:
-        await openai_client.close()
+        app.state.engine = engine
+        app.state.sessionmaker = async_sessionmaker(engine, expire_on_commit=False)
 
-    # 5. Spawn the db_pool gauge tick task. (register_metrics is invoked at
-    #    module level below — Starlette forbids add_middleware() once the
-    #    app has started, and Instrumentator() calls app.add_middleware().)
-    db_pool_task = asyncio.create_task(_db_pool_tick(engine))
+        # 3. ChatKit server (Phase 4 D-09 + D-19) — single AgentKitServer instance
+        #    bound to app.state. Stateless aside from the echo Agent reference; Phase 5
+        #    extends with hooks but the construction shape stays the same.
+        #    Constructed AFTER sessionmaker because the per-request AgentKitContext
+        #    (built by app/api/chatkit.py handlers) reads context.db_session from a
+        #    SessionDep that depends on app.state.sessionmaker.
+        app.state.chatkit_server = AgentKitServer()
 
-    # ---- Run ----
-    try:
+        # 4a. Phase 5 D-25 — in-process ConversationBus (no DB dep, pure asyncio).
+        #     Single-worker uvicorn dependency (BEND-07 / Pitfall #3); swappable
+        #     to Redis pub/sub via the same interface for commercial forks.
+        app.state.bus = ConversationBus()
+
+        # 4b. Phase 5 D-15 — singleton httpx.AsyncClient + CrmClient wrapper.
+        #     timeout=10.0 (Phase 8 may tune via Grafana data); no automatic
+        #     retries (errors surface to the LLM via D-15 error-as-tool-result
+        #     convention). Closed best-effort in the finally block below.
+        crm_http = httpx.AsyncClient(
+            base_url=str(settings.crm_base_url),
+            timeout=10.0,
+        )
+        app.state.crm_client = CrmClient(crm_http)
+
+        # 4c. Phase 5 D-14 — dynamic /v1/models load with fallback.
+        #     Phase 6 will validate agent_config.model saves against this list.
+        #     NO periodic refresh in v1; demos must boot offline-first, so any
+        #     failure (auth error, network, empty result) falls back to D-04 seed.
+        openai_client = AsyncOpenAI(api_key=settings.openai_api_key.get_secret_value())
+        try:
+            page = await openai_client.models.list()
+            all_ids = [m.id async for m in page]
+            available = sorted(m for m in all_ids if m.startswith("gpt-5"))
+            if not available:
+                # IN-02: surface the unfiltered count so an operator can see why
+                # the list became empty (a model-family rebrand silently empties
+                # this list and triggers the D-04 fallback).
+                logger.warning(
+                    "OpenAI returned %d models but none matched 'gpt-5*' prefix; "
+                    "falling back to D-04 seed",
+                    len(all_ids),
+                )
+                raise RuntimeError("No GPT-5 models in /v1/models response")
+            app.state.available_models = available
+        except Exception as exc:  # noqa: BLE001 - explicit catch-all for offline-first boot per D-14
+            logger.warning(
+                "OpenAI /v1/models fetch failed; using D-04 seed fallback: %s",
+                exc,
+            )
+            app.state.available_models = ["gpt-5.4", "gpt-5.4-mini"]
+        finally:
+            await openai_client.close()
+
+        # 5. Spawn the db_pool gauge tick task. (register_metrics is invoked at
+        #    module level below — Starlette forbids add_middleware() once the
+        #    app has started, and Instrumentator() calls app.add_middleware().)
+        db_pool_task = asyncio.create_task(_db_pool_tick(engine))
+
+        # ---- Run ----
         yield
     finally:
         # ---- Shutdown ----
-        # Cancel the db_pool tick task (allow up to 1s for clean cancel).
-        db_pool_task.cancel()
-        with contextlib.suppress(asyncio.CancelledError):
-            await db_pool_task
+        # BL-06: every cleanup is guarded with `is not None` so a failure
+        # earlier in the try block does not turn into a NameError that masks
+        # the original exception.
+        if db_pool_task is not None:
+            db_pool_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await db_pool_task
 
         # Phase 5: close the CRM HTTP client (best-effort; same WR-08-style
         # try/except as engine.dispose() — failure must not mask an earlier
         # shutdown error or print a noisy traceback during `make clean`).
-        try:
-            await crm_http.aclose()
-        except Exception:  # noqa: BLE001
-            logger.warning("crm_http.aclose failed during shutdown", exc_info=True)
+        if crm_http is not None:
+            try:
+                await crm_http.aclose()
+            except Exception:  # noqa: BLE001
+                logger.warning("crm_http.aclose failed during shutdown", exc_info=True)
 
         # WR-08: best-effort dispose. If Postgres dies during shutdown (common
         # during `make clean`), engine.dispose() can raise and FastAPI then
         # prints a noisy traceback. The process is exiting anyway — log a
         # warning and move on.
-        try:
-            await engine.dispose()
-        except Exception:
-            logger.warning("engine.dispose failed during shutdown", exc_info=True)
+        if engine is not None:
+            try:
+                await engine.dispose()
+            except Exception:
+                logger.warning("engine.dispose failed during shutdown", exc_info=True)
 
 
 # D-13 — module-level FastAPI app, no factory function.
