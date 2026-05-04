@@ -47,6 +47,9 @@ _BASE_KWARGS: dict[str, Any] = {
     # Tests below that assert prod-rotation success must override these too.
     "chatkit_domain_key": "domain_pk_local_dev",
     "user_session_secret": "user-session-secret-change-me",
+    # Phase 5 (D-15) — required HttpUrl. No prod-gate (URL is operator-controlled config,
+    # not a secret); dev fixture uses the in-compose default.
+    "crm_base_url": "http://crm:8000",
     # environment not set here — each test passes its own.
 }
 
@@ -130,3 +133,35 @@ def test_production_with_partial_substring_match_succeeds() -> None:
         user_session_secret="real-prod-user-session-secret-change-me-extras",
     )
     assert s.environment == "production"
+
+
+# ============================================================================
+# Phase 5 (D-15) — crm_base_url required HttpUrl tests
+# ============================================================================
+
+
+def test_crm_base_url_is_required(monkeypatch: pytest.MonkeyPatch) -> None:
+    """D-15: settings.crm_base_url is required (HttpUrl).
+
+    Per Phase 4 Plan 02 learning ("pydantic-settings reads os.environ even with
+    _env_file=None"): the running container's env may have CRM_BASE_URL set
+    from the .env file. Use monkeypatch.delenv to clear it for this test so
+    pydantic actually sees the field as missing.
+    """
+    monkeypatch.delenv("CRM_BASE_URL", raising=False)
+    base = {k: v for k, v in _BASE_KWARGS.items() if k != "crm_base_url"}
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None, **base)  # type: ignore[call-arg]
+
+
+def test_crm_base_url_validates_format() -> None:
+    """HttpUrl rejects malformed strings (e.g. missing scheme)."""
+    with pytest.raises(ValidationError):
+        _build_settings(crm_base_url="not-a-url")
+
+
+def test_crm_base_url_accepts_compose_default() -> None:
+    """Default compose value 'http://crm:8000' validates as HttpUrl."""
+    s = _build_settings(crm_base_url="http://crm:8000")
+    # pydantic HttpUrl __str__ may append a trailing slash; rstrip for stable assertion.
+    assert str(s.crm_base_url).rstrip("/") == "http://crm:8000"

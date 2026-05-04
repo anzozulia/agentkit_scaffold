@@ -23,7 +23,12 @@ from app.settings import Settings
 
 
 def _make_settings(email: str, password: str = "test-pw-12345") -> Settings:
-    """Build a Settings instance for upsert_admin (no .env reads, deterministic)."""
+    """Build a Settings instance for upsert_admin (no .env reads, deterministic).
+
+    Phase 4 (D-12) added chatkit_domain_key + user_session_secret to required fields.
+    Phase 5 (D-15) added crm_base_url. All required fields are populated here so
+    Settings(_env_file=None, ...) constructs even when the host has no env vars set.
+    """
     kwargs: dict[str, Any] = {
         "backend_database_url": "postgresql+asyncpg://u:p@host:5432/db",
         "jwt_secret": "test-jwt-secret",
@@ -32,6 +37,11 @@ def _make_settings(email: str, password: str = "test-pw-12345") -> Settings:
         "admin_password": password,
         "openai_api_key": "sk-test-key",
         "environment": "development",
+        # Phase 4 (D-12) — required SecretStr fields.
+        "chatkit_domain_key": "domain_pk_local_dev",
+        "user_session_secret": "user-session-secret-change-me",
+        # Phase 5 (D-15) — required HttpUrl.
+        "crm_base_url": "http://crm:8000",
     }
     return Settings(_env_file=None, **kwargs)  # type: ignore[call-arg]
 

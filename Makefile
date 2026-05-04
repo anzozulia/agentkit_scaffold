@@ -129,7 +129,7 @@ e2e: ## Run Playwright E2E suite (Phase 8)
 
 ##@ Data
 
-.PHONY: migrate seed migrate-backend migrate-backend-revision migrate-crm migrate-crm-revision seed-crm seed-admin refresh-catalog verify-seam
+.PHONY: migrate seed migrate-backend migrate-backend-revision migrate-crm migrate-crm-revision seed-crm seed-admin seed-agents refresh-catalog verify-seam
 
 migrate: migrate-backend migrate-crm ## Run all migrations (Phase 2/3)
 
@@ -151,7 +151,7 @@ migrate-crm-revision: ## Generate a new Alembic revision in the crm container; u
 	@test -n "$(MSG)" || (echo "Usage: make migrate-crm-revision MSG=\"description\"" && exit 1)
 	docker compose exec -T crm uv run alembic revision --autogenerate -m "$(MSG)"
 
-seed: seed-crm seed-admin ## Seed all services with demo data
+seed: seed-crm seed-admin seed-agents ## Seed all services with demo data
 
 seed-crm: migrate-crm ## Wipe-and-reseed the CRM database from seed/products.json + faker
 	@docker compose ps -q crm 2>/dev/null | grep -q . || \
@@ -188,3 +188,8 @@ seed-admin: migrate-backend ## Seed the bootstrap admin user (D-01: Make-target-
 	@docker compose ps -q backend 2>/dev/null | grep -q . || \
 	 (echo "ERROR: backend container is not running. Run 'make demo' or 'make dev' first." && exit 1)
 	docker compose exec -T backend uv run python -m app.seed.run admin
+
+seed-agents: migrate-backend ## D-22 — Seed the 4 default agent_configs rows (idempotent upsert by `key`; AI-05 + AI-08 + AI-10)
+	@docker compose ps -q backend 2>/dev/null | grep -q . || \
+	 (echo "ERROR: backend container is not running. Run 'make demo' or 'make dev' first." && exit 1)
+	docker compose exec -T backend uv run python -m app.seed.run agents

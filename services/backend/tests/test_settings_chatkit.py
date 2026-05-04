@@ -33,6 +33,8 @@ _BASE_KWARGS: dict[str, Any] = {
     # Phase 4 (D-12) — required SecretStr fields; dev placeholders match _DEV_DEFAULTS.
     "chatkit_domain_key": "domain_pk_local_dev",
     "user_session_secret": "user-session-secret-change-me",
+    # Phase 5 (D-15) — required HttpUrl; in-compose default.
+    "crm_base_url": "http://crm:8000",
 }
 
 
@@ -96,10 +98,10 @@ def test_production_with_all_rotated_succeeds_phase_4() -> None:
     assert s.environment == "production"
     assert s.chatkit_domain_key.get_secret_value() == "real-prod-chatkit-domain-key"
     assert s.user_session_secret.get_secret_value() == "real-prod-user-session-secret-32-bytes"
-    # Confirm the new defaults (D-04, D-08, D-09, D-10) are accessible
+    # Confirm the new defaults (D-04, D-08, D-10) are accessible.
+    # Phase 5 (D-18): echo_stub_model field was DELETED — admin DB now drives the model.
     assert s.user_session_ttl_seconds == 3600
     assert s.max_attachment_bytes == 26_214_400
-    assert s.echo_stub_model == "gpt-4o-mini"
     assert s.frontend_origins == ["http://localhost:5173"]
 
 

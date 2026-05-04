@@ -28,7 +28,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import EmailStr, PostgresDsn, RedisDsn, SecretStr, field_validator, model_validator
+from pydantic import EmailStr, HttpUrl, PostgresDsn, RedisDsn, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # Lockstep with .env.example — exact-string match per D-07.
@@ -66,6 +66,12 @@ class Settings(BaseSettings):
     # ---- OpenAI (Phase 4/5 read this; D-04 gates it now) ----
     openai_api_key: SecretStr
 
+    # ---- CRM client (Phase 5 — D-15) ----
+    # Required HttpUrl; no dev default (in-compose default is wired via .env.example: http://crm:8000).
+    # Validation fires loud on a malformed value; per RESEARCH §"Standard Stack" / §"Security Domain",
+    # operator-controlled config — agents cannot supply LLM-derived URLs to CrmClient (T-05-03-01).
+    crm_base_url: HttpUrl
+
     # ---- Logging (Plan 09 reads these) ----
     log_level: str = "INFO"
     log_format: Literal["json", "console"] = "json"
@@ -77,7 +83,6 @@ class Settings(BaseSettings):
     # Defaults — env-driven for fork flexibility (RESEARCH §9.2 table).
     user_session_ttl_seconds: int = 3600  # D-04 — 1h sliding TTL for the user-session cookie
     frontend_origins: list[str] = ["http://localhost:5173"]  # D-10 — CORS allowlist (CSV-parsed)
-    echo_stub_model: str = "gpt-4o-mini"  # D-09 — Phase 4 echo; Phase 5 deletes (admin DB-driven). CR-03: real OpenAI model ID (was fictional gpt-5.4-mini).
     max_attachment_bytes: int = 26_214_400  # D-08 — 25MB cap (advisory client; server enforces)
 
     @field_validator("frontend_origins", mode="before")
