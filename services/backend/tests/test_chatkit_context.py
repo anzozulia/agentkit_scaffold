@@ -1,17 +1,19 @@
-"""Plan 04-05 Task 1 — pin AgentKitContext shape.
+"""Plan 04-05 Task 1 — pin AgentKitContext shape (UPDATED Plan 05-08 D-19).
 
 Phase 4 wraps the per-request data carrier as one of the four allowed Pitfall #2
 wrappers (RequestContext role). This test file pins the shape so future commits
 can't drift the contract:
 
-- 3 typed fields: ``request: Request``, ``db_session: AsyncSession``,
-  ``user_session: UserSession``.
-- ``slots=True`` (NOT ``frozen=True``) — Phase 5 needs to extend with ``bus`` +
-  ``crm`` fields without rewriting the dataclass.
+- 5 typed fields (Plan 05-08 D-19 added bus + crm): ``request: Request``,
+  ``db_session: AsyncSession``, ``user_session: UserSession``,
+  ``bus: ConversationBus``, ``crm: CrmClient``.
+- ``slots=True`` (NOT ``frozen=True``) — Plan 05-08 (D-19) extended with ``bus`` +
+  ``crm`` fields; the slots/not-frozen invariant remains so future field additions
+  don't require a rewrite.
 - No business-logic methods on the dataclass — passive data carrier (Pitfall #2:
   no ``ConversationContextService`` shape).
 
-Per RESEARCH §4.2 + PATTERNS.md L397-422.
+Per RESEARCH §4.2 + PATTERNS.md L397-422 + Plan 05-08 D-19 (bus + crm extension).
 """
 from __future__ import annotations
 
@@ -22,14 +24,15 @@ from dataclasses import fields, is_dataclass
 import pytest
 
 
-def test_agentkit_context_is_dataclass_with_three_typed_fields() -> None:
-    """The 3 typed fields are: request, db_session, user_session (RESEARCH §4.2)."""
+def test_agentkit_context_is_dataclass_with_five_typed_fields() -> None:
+    """The 5 typed fields are: request, db_session, user_session, bus, crm
+    (RESEARCH §4.2 + Plan 05-08 D-19 added bus + crm)."""
     from app.chatkit.context import AgentKitContext
 
     assert is_dataclass(AgentKitContext), "AgentKitContext must be a dataclass"
     field_names = {f.name for f in fields(AgentKitContext)}
-    assert field_names == {"request", "db_session", "user_session"}, (
-        f"Expected 3 fields (request, db_session, user_session); got {field_names}"
+    assert field_names == {"request", "db_session", "user_session", "bus", "crm"}, (
+        f"Expected 5 fields (request, db_session, user_session, bus, crm); got {field_names}"
     )
 
 
@@ -50,12 +53,17 @@ def test_agentkit_context_uses_slots_not_frozen() -> None:
 
 
 def test_agentkit_context_field_types_match_research() -> None:
-    """Pin the type annotations so Phase 5's extension lands cleanly."""
+    """Pin the type annotations so Phase 5's extension landed cleanly.
+
+    Plan 05-08 D-19 added ``bus: ConversationBus`` and ``crm: CrmClient``.
+    """
     from fastapi import Request
     from sqlalchemy.ext.asyncio import AsyncSession
 
     from app.auth.user_session import UserSession
     from app.chatkit.context import AgentKitContext
+    from app.crm.client import CrmClient
+    from app.pubsub.bus import ConversationBus
 
     # eval_str=True resolves the PEP-563 string-form annotations produced by
     # ``from __future__ import annotations`` in app/chatkit/context.py.
@@ -63,6 +71,8 @@ def test_agentkit_context_field_types_match_research() -> None:
     assert annotations["request"] is Request
     assert annotations["db_session"] is AsyncSession
     assert annotations["user_session"] is UserSession
+    assert annotations["bus"] is ConversationBus
+    assert annotations["crm"] is CrmClient
 
 
 def test_agentkit_context_has_no_business_logic_methods() -> None:
@@ -81,13 +91,20 @@ def test_agentkit_context_has_no_business_logic_methods() -> None:
     )
 
 
-def test_agentkit_context_can_be_instantiated_with_three_args() -> None:
+def test_agentkit_context_can_be_instantiated_with_five_args() -> None:
     """Smoke test: construct an instance using lightweight stand-ins for each field
-    (the dataclass itself doesn't enforce runtime types — annotations only)."""
+    (the dataclass itself doesn't enforce runtime types — annotations only).
+
+    Plan 05-08 D-19: bus + crm are now required fields; smoke uses
+    ``ConversationBus()`` (no-arg ctor) and ``CrmClient(http=AsyncMock())``.
+    """
     import uuid as _uuid  # avoid masking outer import
+    from unittest.mock import AsyncMock
 
     from app.auth.user_session import UserSession
     from app.chatkit.context import AgentKitContext
+    from app.crm.client import CrmClient
+    from app.pubsub.bus import ConversationBus
 
     user_session = UserSession(
         conversation_id=_uuid.uuid4(),
@@ -99,15 +116,21 @@ def test_agentkit_context_can_be_instantiated_with_three_args() -> None:
     # Use simple sentinels for request + db_session — dataclass doesn't validate.
     sentinel_request = object()
     sentinel_session = object()
+    bus = ConversationBus()
+    crm = CrmClient(http=AsyncMock())
 
     ctx = AgentKitContext(
         request=sentinel_request,  # type: ignore[arg-type]
         db_session=sentinel_session,  # type: ignore[arg-type]
         user_session=user_session,
+        bus=bus,
+        crm=crm,
     )
     assert ctx.request is sentinel_request
     assert ctx.db_session is sentinel_session
     assert ctx.user_session.conversation_id == user_session.conversation_id
+    assert ctx.bus is bus
+    assert ctx.crm is crm
 
 
 @pytest.mark.parametrize(

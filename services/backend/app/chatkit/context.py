@@ -6,7 +6,7 @@ request handler passes to ``await server.process(payload, context)`` is threaded
 chatkit-python into every Store call AND into ``respond()``. This dataclass IS that
 value.
 
-Phase 4 fields (3):
+Phase 4 fields (3) — UNCHANGED:
 
 - ``request``: FastAPI Request (used by AttachmentStoreImpl to build
   ``url_for("upload_attachment", ...)``).
@@ -15,11 +15,12 @@ Phase 4 fields (3):
 - ``user_session``: decoded JWT cookie (UUID conversation_id + user_name; required
   claims enforced).
 
-Phase 5 will EXTEND (not replace) this dataclass with two more fields:
+Phase 5 EXTENDED this dataclass with two more fields (D-19):
 
 - ``bus``: ``ConversationBus`` (in-process pub/sub for admin WebSocket fan-out —
-  OBS-05).
-- ``crm``: ``CrmClient`` (httpx.AsyncClient bound to ``crm:8000`` — AI-03).
+  OBS-05). Wired from ``request.app.state.bus`` (lifespan-bound singleton).
+- ``crm``: ``CrmClient`` (httpx.AsyncClient bound to ``crm:8000`` — AI-03). Wired
+  from ``request.app.state.crm_client`` (lifespan-bound singleton).
 
 Phase 5 forward-compat: this dataclass uses ``slots=True`` and is intentionally
 NOT frozen. A frozen dataclass would prevent future field additions; slots gives
@@ -43,12 +44,20 @@ from fastapi import Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.user_session import UserSession
+from app.crm.client import CrmClient
+from app.pubsub.bus import ConversationBus
 
 
 @dataclass(slots=True)
 class AgentKitContext:
-    """Per-request context — D-09 / RESEARCH §4.2."""
+    """Per-request context — D-09 / RESEARCH §4.2.
+
+    Phase 5 (D-19) EXTENDED this dataclass with ``bus`` and ``crm`` per the module
+    docstring announcement above. Existing 3 fields stay UNCHANGED for forward compat.
+    """
 
     request: Request
     db_session: AsyncSession
     user_session: UserSession
+    bus: ConversationBus           # NEW Phase 5 (D-19)
+    crm: CrmClient                 # NEW Phase 5 (D-19)
