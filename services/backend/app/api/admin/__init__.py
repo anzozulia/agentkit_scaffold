@@ -21,6 +21,7 @@ from app.api.admin.auth import protected_router as auth_protected_router
 from app.api.admin.auth import public_router as auth_public_router
 from app.api.admin.conversations import router as conversations_router
 from app.api.admin.stats import router as stats_router
+from app.api.admin.ws import ws_router
 from app.auth.dependencies import get_current_admin
 
 # /api/admin parent.
@@ -36,5 +37,10 @@ authenticated_router.include_router(conversations_router, prefix="/conversations
 authenticated_router.include_router(agents_router, prefix="/agents")
 authenticated_router.include_router(stats_router, prefix="/stats")
 admin_router.include_router(authenticated_router)
+
+# Phase 6 / D-48: WS sibling — auth lives in handler (subprotocol JWT) and
+# does NOT compose with the HTTP bearer dep on authenticated_router. Mounted
+# directly on admin_router so its full path is /api/admin/ws/conversations/{id}.
+admin_router.include_router(ws_router)
 
 __all__ = ["admin_router"]
