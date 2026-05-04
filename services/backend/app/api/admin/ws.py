@@ -33,6 +33,7 @@ loop starts.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 import uuid
 from datetime import UTC, datetime
@@ -171,11 +172,20 @@ async def admin_conversation_ws(
         # cleanly because Python guarantees finally execution on raise.
         raise
     except Exception:  # noqa: BLE001 — defensive catch for non-cancel errors only
-        logger.exception("admin_conversation_ws pump error", extra={"conv_id": str(conv_id)})
-        try:
-            await websocket.close(code=1011, reason="internal error")
-        except RuntimeError:
+        # WR-01: log with structured context so production triage of repeated
+        # 1011s can correlate seq + subscriber count rather than chasing a
+        # generic "pump error". `contextlib.suppress(RuntimeError)` replaces
+        # the bare try/except — same idempotency, no swallowed traceback.
+        logger.exception(
+            "admin_conversation_ws pump unexpected error",
+            extra={
+                "conv_id": str(conv_id),
+                "seq": seq,
+                "subscriber_count": len(bus._subs.get(conv_id, ())),
+            },
+        )
+        with contextlib.suppress(RuntimeError):
             # Already closed by Starlette — idempotent.
-            pass
+            await websocket.close(code=1011, reason="internal error")
     finally:
         await bus.unsubscribe(conv_id, queue)
