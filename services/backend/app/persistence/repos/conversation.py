@@ -134,12 +134,18 @@ class ConversationRepo:
                 )
             )
         if agent is not None:
+            # WR-04: case-insensitive exact-match (NOT ilike — the contract
+            # per D-27 is 'exact agent name'). Aligns with the sibling
+            # user_name filter's case-insensitive semantics so
+            # ?agent=triageagent finds 'TriageAgent' rows. The seeded
+            # values are PascalCase (TriageAgent / OrderLookupAgent / ...);
+            # admins typing lowercase no longer get a silent empty result.
             where.append(
                 exists().where(
                     and_(
                         Turn.conversation_id == Conversation.id,
                         Turn.org_id == SINGLE_TENANT_ORG_ID,
-                        Turn.agent_name == agent,
+                        func.lower(Turn.agent_name) == agent.lower(),
                     )
                 )
             )
