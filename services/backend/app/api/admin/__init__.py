@@ -20,6 +20,7 @@ from app.api.admin.agents import router as agents_router
 from app.api.admin.auth import protected_router as auth_protected_router
 from app.api.admin.auth import public_router as auth_public_router
 from app.api.admin.conversations import router as conversations_router
+from app.api.admin.stats import router as stats_router
 from app.auth.dependencies import get_current_admin
 
 # /api/admin parent.
@@ -33,6 +34,7 @@ authenticated_router = APIRouter(dependencies=[Depends(get_current_admin)])
 authenticated_router.include_router(auth_protected_router, prefix="/auth")
 authenticated_router.include_router(conversations_router, prefix="/conversations")
 authenticated_router.include_router(agents_router, prefix="/agents")
+authenticated_router.include_router(stats_router, prefix="/stats")
 admin_router.include_router(authenticated_router)
 
 __all__ = ["admin_router"]
