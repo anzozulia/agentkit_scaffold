@@ -105,12 +105,20 @@ class ConversationRepo:
             where.append(
                 Conversation.user_name.icontains(user_name, autoescape=True)
             )
+        # BL-01: every Turn / ToolCall reference here MUST also filter by
+        # org_id == SINGLE_TENANT_ORG_ID (ADR 0001 "filter on EVERY SELECT").
+        # Without it, a fork that introduces a second org leaks cross-org
+        # Turn / ToolCall rows into has_tool_calls and `agent` filter
+        # semantics — the conversations list would silently surface rows
+        # whose underlying turns / tool_calls belong to another tenant.
         if has_tool_calls is True:
             where.append(
                 exists().where(
                     and_(
                         Turn.conversation_id == Conversation.id,
+                        Turn.org_id == SINGLE_TENANT_ORG_ID,
                         ToolCall.turn_id == Turn.id,
+                        ToolCall.org_id == SINGLE_TENANT_ORG_ID,
                     )
                 )
             )
@@ -119,7 +127,9 @@ class ConversationRepo:
                 ~exists().where(
                     and_(
                         Turn.conversation_id == Conversation.id,
+                        Turn.org_id == SINGLE_TENANT_ORG_ID,
                         ToolCall.turn_id == Turn.id,
+                        ToolCall.org_id == SINGLE_TENANT_ORG_ID,
                     )
                 )
             )
@@ -128,6 +138,7 @@ class ConversationRepo:
                 exists().where(
                     and_(
                         Turn.conversation_id == Conversation.id,
+                        Turn.org_id == SINGLE_TENANT_ORG_ID,
                         Turn.agent_name == agent,
                     )
                 )
@@ -137,10 +148,16 @@ class ConversationRepo:
         count_stmt = select(func.count()).select_from(Conversation).where(*where)
         total = (await self._db.execute(count_stmt)).scalar_one()
 
-        # Per-row aggregate subqueries.
+        # Per-row aggregate subqueries — BL-01 cross-org leak fix.
+        # ADR 0001 / SINGLE_TENANT_ORG_ID filter on Turn / ToolCall keeps
+        # per-conversation counters scoped to this org, preventing leaks
+        # via cross-org rows on a multi-tenant fork.
         turn_count_sq = (
             select(func.count(Turn.id))
-            .where(Turn.conversation_id == Conversation.id)
+            .where(
+                Turn.conversation_id == Conversation.id,
+                Turn.org_id == SINGLE_TENANT_ORG_ID,
+            )
             .correlate(Conversation)
             .scalar_subquery()
             .label("total_turns")
@@ -148,14 +165,21 @@ class ConversationRepo:
         tool_count_sq = (
             select(func.count(ToolCall.id))
             .join(Turn, ToolCall.turn_id == Turn.id)
-            .where(Turn.conversation_id == Conversation.id)
+            .where(
+                Turn.conversation_id == Conversation.id,
+                Turn.org_id == SINGLE_TENANT_ORG_ID,
+                ToolCall.org_id == SINGLE_TENANT_ORG_ID,
+            )
             .correlate(Conversation)
             .scalar_subquery()
             .label("total_tool_calls")
         )
         agents_sq = (
             select(func.array_agg(func.distinct(Turn.agent_name)))
-            .where(Turn.conversation_id == Conversation.id)
+            .where(
+                Turn.conversation_id == Conversation.id,
+                Turn.org_id == SINGLE_TENANT_ORG_ID,
+            )
             .correlate(Conversation)
             .scalar_subquery()
             .label("agents")
