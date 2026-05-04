@@ -95,7 +95,16 @@ class ConversationRepo:
         elif status == "ended":
             where.append(Conversation.ended_at.is_not(None))
         if user_name is not None:
-            where.append(Conversation.user_name.ilike(f"%{user_name}%"))
+            # BL-04: escape LIKE metacharacters before wrapping in %...% so the
+            # admin-supplied string is treated as a literal substring, NOT as a
+            # LIKE pattern. ADR 0001's "filter on every SELECT" + treat admin
+            # input as untrusted at the data layer; on a commercial fork that
+            # exposes search to a less-trusted role this would be an
+            # enumeration / regex-DoS vector. ``icontains(..., autoescape=True)``
+            # uses LIKE's ESCAPE clause under the hood (SQLAlchemy 2.0+).
+            where.append(
+                Conversation.user_name.icontains(user_name, autoescape=True)
+            )
         if has_tool_calls is True:
             where.append(
                 exists().where(
