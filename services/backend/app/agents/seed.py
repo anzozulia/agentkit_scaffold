@@ -22,6 +22,8 @@ override defaults (FORK_CHECKLIST §2 cross-reference).
 """
 from __future__ import annotations
 
+import logging
+
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -31,7 +33,10 @@ from app.agents.constants import (
     DEFAULT_SUBAGENT_MODEL,
     DEFAULT_TRIAGE_MODEL,
 )
+from app.persistence.base import SINGLE_TENANT_ORG_ID
 from app.persistence.models.agent_config import AgentConfig
+
+logger = logging.getLogger(__name__)
 
 
 # ---- Instructions builders --------------------------------------------------
@@ -97,7 +102,16 @@ async def upsert_agents(session: AsyncSession) -> None:
         ("returns", "Returns",      DEFAULT_SUBAGENT_MODEL, _returns_instructions()),
     ]
     for key, display_name, model, instructions in seeds:
-        stmt = select(AgentConfig).where(AgentConfig.key == key)
+        # WR-05: filter by org_id even though AgentConfig.key is globally
+        # unique today (single-tenant). A commercial fork that relaxes the
+        # unique constraint to (org_id, key) would otherwise have this seed
+        # match across tenants and update arbitrary rows. CLAUDE.md mandates
+        # org_id filtering on every persistence model from day one — pin the
+        # filter now so the fork story stays clean.
+        stmt = select(AgentConfig).where(
+            AgentConfig.key == key,
+            AgentConfig.org_id == SINGLE_TENANT_ORG_ID,
+        )
         existing: AgentConfig | None = (
             await session.execute(stmt)
         ).scalar_one_or_none()
@@ -105,7 +119,12 @@ async def upsert_agents(session: AsyncSession) -> None:
             existing.model = model
             existing.instructions = instructions
             existing.display_name = display_name
-            print(f"[seed-agents] updated: {key}")
+            # IN-03: route through the stdlib logger so seed output is
+            # structured (when run through the FastAPI structlog pipeline)
+            # while still rendering to stderr from the CLI entry point
+            # (`python -m app.seed.run agents`) where structlog is not
+            # initialised.
+            logger.info("[seed-agents] updated: %s", key)
             continue
         session.add(AgentConfig(
             key=key,
@@ -113,4 +132,4 @@ async def upsert_agents(session: AsyncSession) -> None:
             model=model,
             instructions=instructions,
         ))
-        print(f"[seed-agents] inserted: {key}")
+        logger.info("[seed-agents] inserted: %s", key)
