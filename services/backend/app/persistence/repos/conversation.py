@@ -237,19 +237,32 @@ class ConversationRepo:
             return None
 
         # Aggregate counters for the ConversationSummary.
+        # BL-02: Turn / ToolCall org_id filters are required by ADR 0001
+        # ("filter on EVERY SELECT") even though the parent Conversation row
+        # was already org-filtered above — a fork-induced data inconsistency
+        # (e.g., buggy migration that mismatches Turn.org_id from
+        # Conversation.org_id) would otherwise overcount tokens / agents
+        # involved by including cross-org Turn rows.
         agg_stmt = select(
             func.count(Turn.id).label("total_turns"),
             func.coalesce(func.sum(Turn.input_tokens), 0).label("total_input_tokens"),
             func.coalesce(func.sum(Turn.output_tokens), 0).label("total_output_tokens"),
             func.coalesce(func.sum(Turn.total_tokens), 0).label("total_tokens"),
             func.array_agg(func.distinct(Turn.agent_name)).label("agents_involved"),
-        ).where(Turn.conversation_id == conv.id)
+        ).where(
+            Turn.conversation_id == conv.id,
+            Turn.org_id == SINGLE_TENANT_ORG_ID,
+        )
         agg = (await self._db.execute(agg_stmt)).one()
 
         tools_count_stmt = (
             select(func.count(ToolCall.id))
             .join(Turn, ToolCall.turn_id == Turn.id)
-            .where(Turn.conversation_id == conv.id)
+            .where(
+                Turn.conversation_id == conv.id,
+                Turn.org_id == SINGLE_TENANT_ORG_ID,
+                ToolCall.org_id == SINGLE_TENANT_ORG_ID,
+            )
         )
         total_tool_calls = (
             await self._db.execute(tools_count_stmt)
