@@ -1,6 +1,7 @@
 ---
 phase: 06-admin-rest-websocket-live-stream
 reviewed: 2026-05-04T23:30:00Z
+fixed: 2026-05-04T20:38:30Z
 depth: deep
 files_reviewed: 21
 files_reviewed_list:
@@ -30,7 +31,7 @@ findings:
   blocker: 4
   warning: 8
   total: 12
-status: issues_found
+status: fixed
 ---
 
 # Phase 6: Code Review Report
@@ -427,3 +428,31 @@ This guards against a Starlette version bump silently turning 1008 into 403.
 _Reviewed: 2026-05-04T23:30:00Z_
 _Reviewer: Claude (gsd-code-reviewer)_
 _Depth: deep_
+
+---
+
+## Resolution
+
+All 12 findings (4 BLOCKER + 8 WARNING) addressed via atomic per-finding commits on master. Full backend test suite remains green (`253 passed, 1 skipped`); no regressions to the 5 phase verification success criteria. Mypy on modified files reports 2 pre-existing `[no-any-return]` errors unchanged by these fixes.
+
+**Fixed:** 2026-05-04T20:38:30Z
+
+| ID | Severity | Commit | Summary |
+|----|----------|--------|---------|
+| BL-01 | BLOCKER | `c8fbbec` | Add Turn / ToolCall org_id filters to conversation-list aggregate subqueries (turn_count_sq, tool_count_sq, agents_sq) and the 3 has_tool_calls / agent EXISTS filter clauses (ADR 0001). |
+| BL-02 | BLOCKER | `2bae69f` | Add Turn / ToolCall org_id filters to `get_full_detail` agg_stmt and tools_count_stmt (ADR 0001). |
+| BL-03 | BLOCKER | `0db262a` | Add `AdminUser.org_id == SINGLE_TENANT_ORG_ID` filter to `authenticate_ws` (auth/ws.py) and `get_current_admin` (auth/dependencies.py); AdminUser already has the org_id column shipped by Phase 3 D-08. |
+| BL-04 | BLOCKER | `d659d9d` | Replace unescaped `Conversation.user_name.ilike(f"%{user_name}%")` with `icontains(user_name, autoescape=True)` so admin-supplied input is treated as a literal substring, escaping `%`, `_`, and `\\` per LIKE-ESCAPE. |
+| WR-01 | WARNING | `94d7adf` | Add structured context (seq, subscriber_count) to WS pump-error log; replace bare `try/except RuntimeError` with `contextlib.suppress(RuntimeError)`. CancelledError handling unchanged (already correct per Plan 06-06 Rule 1). |
+| WR-02 | WARNING | `db535b6` | Guard `ConversationBus.unsubscribe` with `self._subs.get(conv_id)` to avoid defaultdict factory firing on never-subscribed input; idempotent and Protocol-friendly. |
+| WR-03 | WARNING | `0cac93f` | Coerce naive datetimes to UTC in `_event_ts` before isoformat so D-36's 'ISO8601 UTC w/ Z' wire contract holds regardless of producer tzinfo discipline. |
+| WR-04 | WARNING | `0071b36` | Switch `Turn.agent_name == agent` to `func.lower(Turn.agent_name) == agent.lower()` so `?agent=triageagent` finds 'TriageAgent' rows; aligns with sibling user_name's case-insensitive semantics. Still exact-match per D-27. |
+| WR-05 | WARNING | `8dd8fa3` | Drop the inner `round(turns/convs, 2)` in `_avg_msg_per_conv`; let `_delta_pct` round once at the schema boundary so the wire-level value stays full precision (avoid double-rounding bias on small operands). |
+| WR-06 | WARNING | `f5ac334` | Join `Turn` in `tc_overall_stmt` and `tc_per_tool_stmt` and add `Turn.org_id == SINGLE_TENANT_ORG_ID` for defense-in-depth symmetry with `agent_stmt`. |
+| WR-07 | WARNING | `548c045` | Update stats.py construction-note docstring from the "dict-unpack idiom" wording to match the actual `StatsRangeMeta.model_validate({...})` impl (`Any` import is genuinely used by `_to_float`, so left alone). |
+| WR-08 | WARNING | `3b81e2b` | Widen `pytest.raises` to `(WebSocketDisconnect, WebSocketUpgradeError)` in `test_unknown_conv_id_closes_1008` so a future Starlette change to close-before-accept (1008 → 403) does not break the test; only assert `.code` on the WebSocketDisconnect branch. |
+
+**Verification:**
+- Per-finding: full backend test suite (`253 passed, 1 skipped`) re-run after every commit; zero regressions.
+- Static analysis: ruff + mypy on modified files report only pre-existing issues (verified by reverting to pre-fix state at commit `1ca8edf` and reproducing the same errors).
+- Phase verification (5 SCs from 06-VERIFICATION.md): unchanged — all assertions in the 22 verification tests still pass.
