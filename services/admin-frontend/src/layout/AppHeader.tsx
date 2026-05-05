@@ -114,7 +114,7 @@ const AppHeader: React.FC = () => {
           <button
             onClick={toggleApplicationMenu}
             aria-label="Open application menu"
-            className="flex items-center justify-center w-10 h-10 text-gray-700 rounded-lg z-99999 hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-gray-800 lg:hidden"
+            className="flex items-center justify-center w-10 h-10 text-gray-700 rounded-lg z-99999 [@media(hover:hover)]:hover:bg-gray-100 dark:text-gray-400 [@media(hover:hover)]:dark:hover:bg-gray-800 lg:hidden"
           >
             <svg
               width="24"
@@ -147,7 +147,7 @@ const AppHeader: React.FC = () => {
                   ? "Switch to light mode"
                   : "Switch to dark mode"
               }
-              className="flex items-center justify-center w-11 h-11 text-gray-500 transition-colors bg-white border border-gray-200 rounded-full hover:bg-gray-100 dark:border-gray-800 dark:bg-gray-900 dark:text-gray-400 dark:hover:bg-gray-800"
+              className="flex items-center justify-center w-11 h-11 text-gray-500 transition-colors bg-white border border-gray-200 rounded-full [@media(hover:hover)]:hover:bg-gray-100 dark:border-gray-800 dark:bg-gray-900 dark:text-gray-400 [@media(hover:hover)]:dark:hover:bg-gray-800"
             >
               {theme === "dark" ? (
                 <Sun className="size-5" aria-hidden="true" />
@@ -168,7 +168,7 @@ const AppHeader: React.FC = () => {
             <button
               type="button"
               onClick={handleLogout}
-              className="flex items-center gap-2 px-4 h-11 text-sm font-medium text-gray-700 transition-colors bg-white border border-gray-200 rounded-lg hover:bg-gray-100 dark:border-gray-800 dark:bg-gray-900 dark:text-gray-300 dark:hover:bg-gray-800"
+              className="flex items-center gap-2 px-4 h-11 text-sm font-medium text-gray-700 transition-colors bg-white border border-gray-200 rounded-lg [@media(hover:hover)]:hover:bg-gray-100 dark:border-gray-800 dark:bg-gray-900 dark:text-gray-300 [@media(hover:hover)]:dark:hover:bg-gray-800"
             >
               <LogOut className="size-4" aria-hidden="true" />
               <span>Log out</span>

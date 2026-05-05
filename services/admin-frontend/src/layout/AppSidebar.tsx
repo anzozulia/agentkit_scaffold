@@ -78,7 +78,7 @@ const AppSidebar: React.FC = () => {
                       `menu-item group flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
                         isActive
                           ? "bg-brand-50 text-brand-500 border-l-4 border-brand-500 dark:bg-brand-500/10"
-                          : "text-gray-700 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-800"
+                          : "text-gray-700 [@media(hover:hover)]:hover:bg-gray-100 dark:text-gray-300 [@media(hover:hover)]:dark:hover:bg-gray-800"
                       } ${!showLabels ? "lg:justify-center" : "lg:justify-start"}`
                     }
                   >

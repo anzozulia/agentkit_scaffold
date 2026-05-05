@@ -46,7 +46,7 @@ export default function MessageBubble({ message }: { message: Message }) {
       <div
         className={`${bubbleClasses} ${
           isClickable
-            ? "cursor-pointer hover:ring-2 hover:ring-brand-500/30 transition-all"
+            ? "cursor-pointer [@media(hover:hover)]:hover:ring-2 [@media(hover:hover)]:hover:ring-brand-500/30 transition-all"
             : ""
         }`}
         onClick={isClickable ? message.onAiClick : undefined}
