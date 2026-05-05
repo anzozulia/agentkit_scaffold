@@ -34,7 +34,7 @@ import type { Message } from "../../components/conversations/MessageBubble";
 
 type RightPaneView = { type: "overview" } | { type: "turn"; turnId: string };
 
-function extractItemText(content: Record<string, unknown>): string {
+export function extractItemText(content: Record<string, unknown>): string {
   // ChatKit message items carry text in `content: [{type, text}, ...]`
   // (segments). type is "input_text" (user) or "output_text" (assistant).
   // Older plan-spec assumed flat {text: "..."} — keep both branches.

@@ -30,6 +30,8 @@ const EXPECTED_TEST_FILES = [
   // 07-11 — conversations detail
   "src/components/conversations/__tests__/ToolCallCard.test.tsx",
   "src/pages/Conversations/__tests__/ConversationDetailPage.test.tsx",
+  // 07.1-03 — Gap 6 frontend regression (extractItemText helper)
+  "src/pages/Conversations/__tests__/extractItemText.test.ts",
   // 07-12 — WS hook
   "src/hooks/__tests__/useConversationStream.test.tsx",
   // 07-13 — agents
