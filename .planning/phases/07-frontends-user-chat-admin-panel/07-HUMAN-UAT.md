@@ -68,3 +68,21 @@ blocked: 0
 - Either annotate `frontend_origins: Annotated[list[str], NoDecode] = [...]` and let the existing validator handle CSV — matches the `.env.example` documentation which uses CSV.
 - Or update `.env.example` + docs to use JSON-list format (less ergonomic but matches current pydantic-settings behavior).
 - Also: have the demo profile auto-seed `FRONTEND_ORIGINS` so a fresh `.env.example → .env` clone works without a manual append.
+
+## Gap captured during UAT (2026-05-05) — third issue
+
+**Issue:** Browser POST to `http://localhost:8000/api/admin/auth/login` hangs forever ("Signing in…") despite OPTIONS preflight succeeding. Backend logs show the OPTIONS arriving (`OPTIONS /api/admin/auth/login HTTP/1.1 200 OK`) but no follow-up POST. `curl` from host to `localhost:8000` reproduces — GET hangs after TCP connect, never returns. Same backend hit from inside the docker network responds in ~40ms.
+
+**Root cause:** Docker Desktop on macOS has a known intermittent bug where host→container POST forwarding on certain ports stops working after container restarts; OPTIONS (no body) sometimes still works. The CRM container on `:8001` was unaffected during the same session.
+
+**Hot-fix applied:** Added Vite dev-server proxy in both `services/{user,admin}-frontend/vite.config.ts`:
+```ts
+proxy: { '/api': { target: 'http://backend:8000', changeOrigin: false, ws: false } }
+```
+Set `VITE_BACKEND_URL=` (empty) so `apiClient.ts` builds same-origin URLs (`/api/...`). Browser hits `:5174/api/*` → Vite proxies to `backend:8000` over the docker bridge → bypasses the flaky host-port forward.
+
+**Permanent fix candidate (Phase 8 polish):**
+- Bake the proxy config into both `vite.config.ts` files as the canonical dev-mode pattern (browser only needs to know `:5173/:5174` exists).
+- Document `VITE_BACKEND_URL` as production-only (e.g. when nginx serves the FE) and demo profile (`make demo`) pre-builds with the absolute URL baked in.
+- Note in `services/{user,admin}-frontend/README.md` that `make dev-*` uses Vite proxy by default.
+- This also conveniently sidesteps CORS in dev (same-origin requests).

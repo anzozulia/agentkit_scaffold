@@ -8,6 +8,9 @@ export default defineConfig({
     host: '0.0.0.0', // accept connections from outside the container in dev mode
     port: 5173,
     strictPort: true,
+    proxy: {
+      '/api': { target: 'http://backend:8000', changeOrigin: false, ws: false },
+    },
   },
   preview: {
     host: '0.0.0.0',
