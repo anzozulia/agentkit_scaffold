@@ -216,7 +216,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] 07-01-PLAN.md — User FE deps + Vitest harness + lib/config + lib/uploads + BrandMark
 - [x] 07-02-PLAN.md — Pre-chat name screen + useChatSession hook (UFE-02)
 - [x] 07-03-PLAN.md — App shell + Home + ChatKitPanel + ThemeToggle + useColorScheme (UFE-01/03/04/07)
-- [ ] 07-04-PLAN.md — ChatKit error fallback + attachment allowlist test extension (UFE-06/07)
+- [x] 07-04-PLAN.md — ChatKit error fallback + attachment allowlist test extension (UFE-06/07)
 - [ ] 07-05-PLAN.md — User FE wave-end smoke + manual UAT checkpoint (D-04 hard checkpoint)
 - [ ] 07-06-PLAN.md — Admin FE deps + Vitest + apiClient/queryClient/jwt + TailAdmin contexts + types/api.ts + FRONTEND_ORIGINS 5174 (AFE-01)
 - [ ] 07-07a-PLAN.md — Admin FE layout shell: AppLayout/Header/Sidebar/Backdrop/ScrollToTop + 5 placeholder pages (AFE-03/04/05)
