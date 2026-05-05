@@ -247,6 +247,49 @@ class VolumeBucket(BaseModel):
     count: int
 
 
+class SparklineBucket(BaseModel):
+    """One bucket in a KPI sparkline series (D-24, Phase 7 plan 07-08).
+
+    Distinct from VolumeBucket: VolumeBucket carries an integer ``count``
+    (conversation-count series; existing /stats/overview field), while
+    SparklineBucket carries a float ``value`` so percentile_cont and avg
+    aggregations don't lose precision.
+
+    Pitfall F: percentile_cont returns Postgres numeric → asyncpg Decimal.
+    StatsRepo coerces to float at the boundary; field is ``float | None``
+    so buckets with no data (e.g., avg_duration_ms over a window with no
+    ended conversations) can be represented.
+    """
+    model_config = ConfigDict(extra="forbid")
+
+    t: datetime
+    value: float | None
+
+
+class KpiSparklines(BaseModel):
+    """Per-KPI bucketed series for the Dashboard mini-sparklines (D-24).
+
+    Six series, one per KPI tile. Bucket alignment matches the parent
+    StatsRangeMeta.granularity (date_trunc by hour or day) AND the
+    StatsVolume.buckets keys (same window + same date_trunc + same org_id
+    filter; researcher hand-verified by the
+    test_overview_kpi_sparklines_total_conversations_matches_volume test).
+
+    Reconciliation: D-24 option (a) — extend /stats/overview with
+    kpi_sparklines (single endpoint per D-31; option (c) parallel endpoint
+    explicitly rejected; option (b) scope-down rejected — sparklines are a
+    locked aesthetic choice per the deferred-ideas list).
+    """
+    model_config = ConfigDict(extra="forbid")
+
+    total_conversations: list[SparklineBucket]
+    total_messages: list[SparklineBucket]
+    avg_messages_per_conversation: list[SparklineBucket]
+    avg_duration_ms: list[SparklineBucket]
+    p50_turn_latency_ms: list[SparklineBucket]
+    p95_turn_latency_ms: list[SparklineBucket]
+
+
 class LatencyByAgent(BaseModel):
     """Per-agent latency row (D-31 latency.by_agent)."""
     model_config = ConfigDict(extra="forbid")
@@ -353,7 +396,7 @@ class StatsVolume(BaseModel):
 
 
 class StatsOverviewResponse(BaseModel):
-    """GET /api/admin/stats/overview body (REST-05 / D-31 schema sketch)."""
+    """GET /api/admin/stats/overview body (REST-05 / D-31 + D-24 sparklines)."""
     model_config = ConfigDict(extra="forbid", populate_by_name=True)
 
     range: StatsRangeMeta
@@ -363,3 +406,4 @@ class StatsOverviewResponse(BaseModel):
     tool_usage: ToolUsageBreakdown
     durations: DurationStats
     comparison_period: ComparisonPeriodMeta
+    kpi_sparklines: KpiSparklines  # D-24 (Phase 7 plan 07-08)
