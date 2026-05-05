@@ -117,6 +117,20 @@ export type KpiMetric = {
   delta_pct: number | null;
 };
 export type VolumeBucket = { t: string; count: number };
+// SparklineBucket distinct from VolumeBucket: value is float|null (Pitfall F /
+// percentile_cont + AVG aggregations) vs VolumeBucket's int count.
+// Mirrors services/backend/app/api/admin/schemas.py SparklineBucket.
+export type SparklineBucket = { t: string; value: number | null };
+// 6 D-24 series — backend mirror of services/backend/app/api/admin/schemas.py
+// KpiSparklines model. Required after Phase 7 plan 07-08 (was optional in 07-06).
+export type KpiSparklines = {
+  total_conversations: SparklineBucket[];
+  total_messages: SparklineBucket[];
+  avg_messages_per_conversation: SparklineBucket[];
+  avg_duration_ms: SparklineBucket[];
+  p50_turn_latency_ms: SparklineBucket[];
+  p95_turn_latency_ms: SparklineBucket[];
+};
 export type LatencyByAgent = {
   agent: string;
   p50_ms: number | null;
@@ -159,15 +173,8 @@ export type StatsOverviewResponse = {
     p95_ms: number | null;
   };
   comparison_period: { from: string; to: string };
-  /** Added by Phase 7 plan 07-08 (D-24 sparkline reconciliation). */
-  kpi_sparklines?: {
-    total_conversations: VolumeBucket[];
-    total_messages: VolumeBucket[];
-    avg_messages_per_conversation: VolumeBucket[];
-    avg_duration_ms: VolumeBucket[];
-    p50_turn_latency_ms: VolumeBucket[];
-    p95_turn_latency_ms: VolumeBucket[];
-  };
+  /** Required after Phase 7 plan 07-08 (D-24). */
+  kpi_sparklines: KpiSparklines;
 };
 
 // ---- WebSocket envelope (Phase 6 D-36) ----
