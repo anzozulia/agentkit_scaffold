@@ -19,7 +19,7 @@ import {
   it,
   vi,
 } from "vitest";
-import { screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { renderWithQueryClient } from "../../../test/renderWithQueryClient";
@@ -192,41 +192,44 @@ describe("ConversationsListPage", () => {
   });
 
   it("debounces user-name search 300ms before pushing to URL", async () => {
-    vi.useFakeTimers();
+    vi.useFakeTimers({ shouldAdvanceTime: true });
     (fetch as ReturnType<typeof vi.fn>).mockResolvedValue({
       ok: true,
       status: 200,
       json: async () => makeResponse([makeItem()]),
     });
-    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     renderPage();
-    // Wait for initial fetch
-    await vi.advanceTimersByTimeAsync(0);
+    // Wait for initial fetch (TanStack Query mounts + fires queryFn)
     await waitFor(() => {
       expect(
         (fetch as ReturnType<typeof vi.fn>).mock.calls.length,
       ).toBeGreaterThan(0);
     });
-    const callsBefore = (fetch as ReturnType<typeof vi.fn>).mock.calls.length;
-    await user.type(screen.getByLabelText("User name search"), "alice");
+    // Use fireEvent.change to populate the input synchronously (avoids
+    // userEvent's internal scheduled timers fighting fake timers).
+    await act(async () => {
+      fireEvent.change(screen.getByLabelText("User name search"), {
+        target: { value: "alice" },
+      });
+    });
     // Immediately after typing, no new fetch with user_name=alice yet
+    // (the debounce setTimeout has been queued but not fired).
     const callsRightAfterTyping = (
       fetch as ReturnType<typeof vi.fn>
     ).mock.calls.map((c) => c[0] as string);
-    expect(callsRightAfterTyping.some((u) => u.includes("user_name=alice"))).toBe(
-      false,
-    );
-    // Advance 300ms to trigger debounced setFilter
-    await vi.advanceTimersByTimeAsync(310);
+    expect(
+      callsRightAfterTyping.some((u) => u.includes("user_name=alice")),
+    ).toBe(false);
+    // Advance 310ms to trigger the debounced setFilter.
+    await act(async () => {
+      vi.advanceTimersByTime(310);
+    });
     await waitFor(() => {
       const calls = (fetch as ReturnType<typeof vi.fn>).mock.calls.map(
         (c) => c[0] as string,
       );
       expect(calls.some((u) => u.includes("user_name=alice"))).toBe(true);
     });
-    expect(
-      (fetch as ReturnType<typeof vi.fn>).mock.calls.length,
-    ).toBeGreaterThan(callsBefore);
   });
 
   it("clicking a row navigates to /conversations/:id", async () => {
