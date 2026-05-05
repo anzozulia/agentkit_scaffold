@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { ChatKit, useChatKit } from "@openai/chatkit-react";
 import {
   AGENTKIT_CHATKIT_API_URL,
@@ -5,6 +6,7 @@ import {
 } from "../lib/config";
 import { IMAGE_ATTACHMENT_ACCEPT, MAX_UPLOAD_BYTES } from "../lib/uploads";
 import type { ColorScheme } from "../hooks/useColorScheme";
+import ChatKitErrorFallback from "./ChatKitErrorFallback";
 
 type Props = {
   scheme: ColorScheme;
@@ -35,6 +37,8 @@ const STARTSCREEN_GREETING =
  * (POL-04 polish lives in Phase 8).
  */
 export default function ChatKitPanel({ scheme, onSessionExpired }: Props) {
+  const [errorState, setErrorState] = useState<boolean>(false);
+
   const chatkit = useChatKit({
     api: {
       url: AGENTKIT_CHATKIT_API_URL,
@@ -76,13 +80,26 @@ export default function ChatKitPanel({ scheme, onSessionExpired }: Props) {
         (error as { response?: { status?: number } } | undefined)?.response
           ?.status;
       if (status === 401) {
+        // 401 → re-prompt (UFE-04). Do NOT show the "Something went wrong."
+        // banner — the user is bounced back to the pre-chat screen instead.
         onSessionExpired();
         return;
       }
-      // POL-04 polish lives in Phase 8; v1 just logs.
+      // Non-401: surface the inline UI-SPEC fallback (UFE-07 / POL-04 hook).
+      setErrorState(true);
       console.error("[chatkit] error", error);
     },
   });
 
-  return <ChatKit control={chatkit.control} className="block h-full w-full" />;
+  return (
+    <div className="relative flex h-full w-full flex-col">
+      <ChatKit
+        control={chatkit.control}
+        className="block min-h-0 flex-1"
+      />
+      {errorState && (
+        <ChatKitErrorFallback onRetry={() => setErrorState(false)} />
+      )}
+    </div>
+  );
 }
