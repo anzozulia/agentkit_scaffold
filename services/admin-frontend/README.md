@@ -17,15 +17,38 @@ verbatim with the trims documented in
 - **`/agents`** — TanStack Table of 4 agents (AGNT-01)
 - **`/agents/:key`** — Edit page with CodeMirror + dirty guard + nav-away confirm (AGNT-02..04)
 
-## Required environment variables
+## Environment
+
+Before running `make dev-admin-frontend`, copy the example file:
+
+```sh
+cd services/admin-frontend && cp .env.example .env
+```
+
+Vite reads `VITE_*` from the per-service `.env` (NOT the repo-root `.env`,
+which only feeds docker-compose). Without this step, `VITE_BACKEND_URL`
+is `undefined` and admin login posts to `/undefined/api/admin/auth/login`
+— the form hangs forever on "Signing in..." (Phase 7.1 Gap 1).
 
 | Name | Where it points |
 |------|-----------------|
-| `VITE_BACKEND_URL` | Backend origin, e.g. `http://localhost:8000`. Same value as user FE. |
+| `VITE_BACKEND_URL` | Backend origin. **Default `` (empty)** routes through Vite's `/api` proxy (recommended in dev — see "Why the Vite proxy?" below). Set to `http://localhost:8000` for explicit-URL mode (production-style); same value as user FE. |
 
 The backend's `FRONTEND_ORIGINS` must include `http://localhost:5174`
-(added in `.env.example` Phase 7). Pitfall G — without this, the Login
-flow hits a CORS preflight failure.
+when running in explicit-URL mode (added in `.env.example` Phase 7).
+Pitfall G — without this, the Login flow hits a CORS preflight failure.
+The default Vite-proxy mode (empty `VITE_BACKEND_URL`) sidesteps CORS
+entirely because the browser sees a same-origin `/api/*` request.
+
+### Why the Vite proxy?
+
+`vite.config.ts` ships a `/api` proxy (`target: http://backend:8000`).
+Setting `VITE_BACKEND_URL=` (empty) makes the browser hit
+`localhost:5174/api/*` same-origin, and Vite forwards via the docker
+bridge — sidestepping (a) Docker Desktop's intermittent host-port
+forwarding bug on macOS for POST traffic and (b) CORS preflights in
+dev. Phase 8 will retire this dance with a production nginx reverse
+proxy (`make demo` profile).
 
 ## Make targets (run from repo root)
 

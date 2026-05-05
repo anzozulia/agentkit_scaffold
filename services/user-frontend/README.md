@@ -23,12 +23,32 @@ mix these in one app).
 - **`src/components/ChatKitErrorFallback.tsx`** — UI-SPEC §"Error states"
   polished `onError` notice (POL-04 grounding for Phase 8 polish).
 
-## Required environment variables (already in root `.env.example`)
+## Environment
+
+Before running `make dev-user-frontend`, copy the example file:
+
+```sh
+cd services/user-frontend && cp .env.example .env
+```
+
+Vite reads `VITE_*` from the per-service `.env` (NOT the repo-root `.env`,
+which only feeds docker-compose). Without this step, `VITE_BACKEND_URL`
+is `undefined` and the ChatKit panel never mounts (Phase 7.1 Gap 1).
 
 | Name | Where it points |
 |------|-----------------|
-| `VITE_BACKEND_URL` | Backend origin, e.g. `http://localhost:8000` |
-| `VITE_CHATKIT_DOMAIN_KEY` | Self-hosted ChatKit domain key (`domain_pk_local_dev` in dev only — Pitfall #11; rotate in production per `FORK_CHECKLIST.md`) |
+| `VITE_BACKEND_URL` | Backend origin. **Default `` (empty)** routes through Vite's `/api` proxy (recommended in dev — see "Why the Vite proxy?" below). Set to `http://localhost:8000` for explicit-URL mode (production-style; backend's `FRONTEND_ORIGINS` must allow `http://localhost:5173`). |
+| `VITE_CHATKIT_DOMAIN_KEY` | Self-hosted ChatKit domain key (`domain_pk_local_dev` in dev only — Pitfall #11; rotate in production per `FORK_CHECKLIST.md`). |
+
+### Why the Vite proxy?
+
+`vite.config.ts` ships a `/api` proxy (`target: http://backend:8000`).
+Setting `VITE_BACKEND_URL=` (empty) makes the browser hit
+`localhost:5173/api/*` same-origin, and Vite forwards via the docker
+bridge — sidestepping (a) Docker Desktop's intermittent host-port
+forwarding bug on macOS for POST traffic and (b) CORS preflights in
+dev. Phase 8 will retire this dance with a production nginx reverse
+proxy (`make demo` profile).
 
 ## Make targets (run from repo root)
 
