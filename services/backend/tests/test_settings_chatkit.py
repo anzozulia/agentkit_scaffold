@@ -81,12 +81,19 @@ def test_production_with_dev_user_session_secret_raises() -> None:
         )
 
 
-def test_production_with_all_rotated_succeeds_phase_4() -> None:
+def test_production_with_all_rotated_succeeds_phase_4(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """ENVIRONMENT=production + all 5 _DEV_DEFAULTS keys rotated → Settings constructs.
 
     Verifies the full Phase 4 _DEV_DEFAULTS extension (5 entries) works correctly when
     every gated key has a real prod value.
     """
+    # _env_file=None disables .env reading but pydantic-settings still reads
+    # os.environ. In dev containers FRONTEND_ORIGINS is set, so explicitly clear
+    # it to assert the default value below (Phase 7.1 Gap 2 surfaced this when
+    # the validator started successfully parsing the env value).
+    monkeypatch.delenv("FRONTEND_ORIGINS", raising=False)
     s = _build_settings(
         environment="production",
         jwt_secret="real-prod-jwt-secret-32-bytes-min",
