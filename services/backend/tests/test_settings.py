@@ -165,3 +165,66 @@ def test_crm_base_url_accepts_compose_default() -> None:
     s = _build_settings(crm_base_url="http://crm:8000")
     # pydantic HttpUrl __str__ may append a trailing slash; rstrip for stable assertion.
     assert str(s.crm_base_url).rstrip("/") == "http://crm:8000"
+
+
+# ============================================================================
+# Phase 7.1 Gap 2 — frontend_origins CSV/JSON parsing regression
+# ============================================================================
+# Root cause (per 07-HUMAN-UAT.md gap 2): pydantic-settings tries `json.loads()`
+# on `list[str]` env vars BEFORE the existing `_parse_csv` field_validator runs.
+# A CSV value like `http://a,http://b` raises JSONDecodeError surfaced as
+# `SettingsError`. The validator-only approach was dead code unless the field
+# is annotated `Annotated[list[str], NoDecode]` (a marker from
+# pydantic_settings that suppresses the JSON-decode attempt before validators).
+#
+# After the fix (this plan): the field is `Annotated[list[str], NoDecode]` and
+# the `_parse_csv` validator handles both CSV strings AND JSON-list strings —
+# the latter detected by leading-bracket heuristic + `json.loads`. Default
+# (already a list) passes through unchanged.
+#
+# Test 1 (CSV) is the literal UAT-blocker symptom (would have raised
+# SettingsError before the fix). Tests 2 (JSON-list) and 3 (default) lock
+# the must_haves contract: both formats and unset must produce a sane
+# `list[str]`.
+#
+# All three rely on `_env_file=None` to disable the symlinked .env so the
+# host's FRONTEND_ORIGINS (set in repo .env for compose) doesn't leak in.
+# Per the existing Phase 4 Plan 02 learning ("pydantic-settings reads
+# os.environ even with _env_file=None"), monkeypatch.setenv / delenv is
+# the right knob to control the env-var visible to pydantic-settings.
+
+
+def test_frontend_origins_accepts_csv(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Gap 2 regression: CSV-format FRONTEND_ORIGINS env var produces list[str].
+
+    Before the Annotated[list[str], NoDecode] fix, pydantic-settings would
+    json.loads(`http://a.example,http://b.example`) → JSONDecodeError →
+    SettingsError on Settings() construction.
+    """
+    monkeypatch.setenv("FRONTEND_ORIGINS", "http://a.example,http://b.example")
+    s = _build_settings()
+    assert s.frontend_origins == ["http://a.example", "http://b.example"]
+
+
+def test_frontend_origins_accepts_json_list(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Gap 2 regression: JSON-list-format FRONTEND_ORIGINS env var produces list[str].
+
+    With NoDecode, pydantic-settings passes the raw env string straight to the
+    `_parse_csv` validator. The validator detects the leading `[` and falls
+    through to `json.loads`, so JSON-list inputs continue to work as they did
+    during the UAT hot-fix (where JSON-list was the temporary workaround for
+    the CSV-parse crash).
+    """
+    monkeypatch.setenv(
+        "FRONTEND_ORIGINS",
+        '["http://a.example","http://b.example"]',
+    )
+    s = _build_settings()
+    assert s.frontend_origins == ["http://a.example", "http://b.example"]
+
+
+def test_frontend_origins_default_when_unset(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Gap 2 regression: unset FRONTEND_ORIGINS uses the declared default list."""
+    monkeypatch.delenv("FRONTEND_ORIGINS", raising=False)
+    s = _build_settings()
+    assert s.frontend_origins == ["http://localhost:5173"]

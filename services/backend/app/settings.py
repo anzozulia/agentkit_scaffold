@@ -26,10 +26,19 @@ D-06 ENVIRONMENT SEMANTICS
 """
 from __future__ import annotations
 
-from typing import Literal
+import json
+from typing import Annotated, Literal
 
-from pydantic import EmailStr, HttpUrl, PostgresDsn, RedisDsn, SecretStr, field_validator, model_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic import (
+    EmailStr,
+    HttpUrl,
+    PostgresDsn,
+    RedisDsn,
+    SecretStr,
+    field_validator,
+    model_validator,
+)
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 # Lockstep with .env.example — exact-string match per D-07.
 # Update both files in the same commit when placeholders change.
@@ -82,20 +91,40 @@ class Settings(BaseSettings):
     user_session_secret: SecretStr       # D-03 — separate from JWT_SECRET (admin auth secret)
     # Defaults — env-driven for fork flexibility (RESEARCH §9.2 table).
     user_session_ttl_seconds: int = 3600  # D-04 — 1h sliding TTL for the user-session cookie
-    frontend_origins: list[str] = ["http://localhost:5173"]  # D-10 — CORS allowlist (CSV-parsed)
+    # D-10 — CORS allowlist; NoDecode lets _parse_csv handle CSV (Gap 2 fix per Phase 7.1 D-2).
+    frontend_origins: Annotated[list[str], NoDecode] = ["http://localhost:5173"]
     max_attachment_bytes: int = 26_214_400  # D-08 — 25MB cap (advisory client; server enforces)
 
     @field_validator("frontend_origins", mode="before")
     @classmethod
     def _parse_csv(cls, v: str | list[str]) -> list[str]:
-        """Parse FRONTEND_ORIGINS env var: comma-separated string -> list[str].
+        """Parse FRONTEND_ORIGINS env var: CSV or JSON-list string -> list[str].
 
-        pydantic-settings sets `mode='before'` so the env-var string lands here
-        BEFORE pydantic's type coercion runs. The default value (already a list)
-        is passed through unchanged.
+        Field is annotated with `NoDecode` so pydantic-settings does NOT
+        json.loads the env value before this validator runs (Gap 2 fix per
+        Phase 7.1 D-2). Without that marker, a CSV value like
+        `http://a,http://b` raised JSONDecodeError surfaced as SettingsError.
+
+        Both formats are accepted so .env.example (CSV — ergonomic for humans)
+        and the UAT hot-fix shape (JSON-list) keep working:
+        - JSON-list string `["http://a","http://b"]` → json.loads path
+        - CSV string `http://a,http://b` → comma-split path
+        - Default value (already a list) → passes through unchanged
         """
         if isinstance(v, str):
-            return [origin.strip() for origin in v.split(",") if origin.strip()]
+            stripped = v.strip()
+            # JSON-list format detection (UAT hot-fix shape) — feed through json.loads
+            # so a value like `["http://a","http://b"]` round-trips to list[str].
+            if stripped.startswith("["):
+                parsed = json.loads(stripped)
+                if not isinstance(parsed, list):
+                    raise ValueError(
+                        "FRONTEND_ORIGINS JSON value must decode to a list, "
+                        f"got {type(parsed).__name__}"
+                    )
+                return [str(origin) for origin in parsed]
+            # CSV path (.env.example shape).
+            return [origin.strip() for origin in stripped.split(",") if origin.strip()]
         return v
 
     @model_validator(mode="after")
