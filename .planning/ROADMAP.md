@@ -218,7 +218,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] 07-03-PLAN.md — App shell + Home + ChatKitPanel + ThemeToggle + useColorScheme (UFE-01/03/04/07)
 - [x] 07-04-PLAN.md — ChatKit error fallback + attachment allowlist test extension (UFE-06/07)
 - [x] 07-05-PLAN.md — User FE wave-end smoke + manual UAT checkpoint (D-04 hard checkpoint)
-- [ ] 07-06-PLAN.md — Admin FE deps + Vitest + apiClient/queryClient/jwt + TailAdmin contexts + types/api.ts + FRONTEND_ORIGINS 5174 (AFE-01)
+- [x] 07-06-PLAN.md — Admin FE deps + Vitest + apiClient/queryClient/jwt + TailAdmin contexts + types/api.ts + FRONTEND_ORIGINS 5174 (AFE-01)
 - [ ] 07-07a-PLAN.md — Admin FE layout shell: AppLayout/Header/Sidebar/Backdrop/ScrollToTop + 5 placeholder pages (AFE-03/04/05)
 - [ ] 07-07b-PLAN.md — Admin FE auth shell: main.tsx (DEV-gated devtools) + ProtectedRoute + SignInForm + App.tsx route table (AFE-02/06)
 - [ ] 07-08-PLAN.md — Backend extension: kpi_sparklines on /stats/overview (D-24 reconciliation option a; precedes 07-09)
