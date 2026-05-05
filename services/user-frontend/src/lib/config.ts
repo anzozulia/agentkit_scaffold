@@ -1,5 +1,5 @@
 const required = (name: string, value: string | undefined): string => {
-  if (!value) {
+  if (value === undefined) {
     throw new Error(
       `Missing required env var: ${name}. Check .env / VITE_BACKEND_URL + VITE_CHATKIT_DOMAIN_KEY.`,
     );
@@ -7,6 +7,7 @@ const required = (name: string, value: string | undefined): string => {
   return value;
 };
 
+// Empty string => same-origin (relative URLs). Vite dev-server proxies /api/* to backend.
 export const AGENTKIT_BACKEND_URL = required(
   "VITE_BACKEND_URL",
   import.meta.env.VITE_BACKEND_URL,
