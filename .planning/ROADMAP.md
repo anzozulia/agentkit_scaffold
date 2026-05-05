@@ -214,7 +214,7 @@ Decimal phases appear between their surrounding integers in numeric order.
   5. Both frontends are responsive across `sm`/`md`/`lg` breakpoints (sidebar collapses to a hamburger on mobile, tables become card lists or scroll cleanly), support dark mode, use a cohesive accent colour with hover transitions, and the user FE's theme is consistent with the admin panel's
 **Plans:** 17 plans
 - [x] 07-01-PLAN.md — User FE deps + Vitest harness + lib/config + lib/uploads + BrandMark
-- [ ] 07-02-PLAN.md — Pre-chat name screen + useChatSession hook (UFE-02)
+- [x] 07-02-PLAN.md — Pre-chat name screen + useChatSession hook (UFE-02)
 - [ ] 07-03-PLAN.md — App shell + Home + ChatKitPanel + ThemeToggle + useColorScheme (UFE-01/03/04/07)
 - [ ] 07-04-PLAN.md — ChatKit error fallback + attachment allowlist test extension (UFE-06/07)
 - [ ] 07-05-PLAN.md — User FE wave-end smoke + manual UAT checkpoint (D-04 hard checkpoint)
