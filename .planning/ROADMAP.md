@@ -20,7 +20,8 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 4: ChatKit Integration** - `PgChatKitStore` as the single thread-persistence seam, ChatKit endpoints, attachment validation (completed 2026-05-03)
 - [x] **Phase 5: Multi-Agent AI Core + Persist Observability** - Triage + 3 subagents with native handoffs, dynamic models, `PersistRunHooks` writing turns/tool calls + emitting metrics + publishing to bus (completed 2026-05-04; HUMAN-UAT pending for 4 live-LLM items)
 - [x] **Phase 6: Admin REST + WebSocket Live Stream** - Admin REST surface (conversations, agents, stats) and the single sanctioned WS for live-conversation streaming (completed 2026-05-04; 12 code-review findings resolved post-verification)
-- [ ] **Phase 7: Frontends — User Chat + Admin Panel** - User pre-chat + ChatKit panel and admin login/dashboard/conversations/agents pages, built in parallel
+- [x] **Phase 7: Frontends — User Chat + Admin Panel** - User pre-chat + ChatKit panel and admin login/dashboard/conversations/agents pages, built in parallel (completed 2026-05-05)
+- [ ] **Phase 7.1: Phase 7 Gap Closure (INSERTED)** - Lock in 6 UAT hotfixes with regression tests; close plan-spec drift discovered when running real ChatKit messages end-to-end
 - [ ] **Phase 8: Observability Tooling, Containerisation & Demo Hardening** - Grafana provisioning, Dockerfiles + compose profiles, realistic seed, deviation-tested `make demo`, fork checklist finalised
 
 ## Phase Details
@@ -241,6 +242,25 @@ Decimal phases appear between their surrounding integers in numeric order.
 **AI hint**: yes
 **Research flag**: WS reconnection UX, snapshot-replay merge with live events, sequence-number protocol for resync — pitfall #15 deserves a focused planning pass at the start of admin FE work
 
+### Phase 7.1: Phase 7 Gap Closure (INSERTED)
+**Goal**: Lock in the 6 hot-fixes applied during Phase 7 manual UAT with regression coverage and proper source-level fixes for two latent bugs (`frontend_origins` CSV parsing, `PersistRunHooks` ContextVar token cross-Context). Every hot-fix becomes one of: a permanent code change (already committed) + a test that would have caught the issue, or a documented configuration step in the per-service README. Outcome: a future agent touching `index.html`, `apiClient.ts`, `hooks.py`, or the ChatKit message-shape decoders cannot silently regress what UAT exposed.
+**Depends on**: Phase 7
+**Requirements**: (no new requirements; closes UAT gaps recorded in `07-HUMAN-UAT.md` and findings from `07-REVIEW.md`)
+**Success Criteria** (what must be TRUE):
+  1. Vitest assertion exists that `services/user-frontend/index.html` contains the ChatKit web-component CDN script — would catch a future plan stripping it
+  2. Vitest assertion exists that `extractItemText` correctly parses both `{text: "..."}` (legacy) and `{content: [{type: "input_text", text: "..."}]}` (real ChatKit) shapes
+  3. Backend integration test drives a full `Runner.run_streamed` lifecycle and asserts `PersistRunHooks` completes without `ValueError` (catches the cross-Context Token issue at the Phase 5 source)
+  4. Backend integration test asserts that for a real conversation with both user and assistant messages, `/api/admin/conversations/{id}` returns items with `role="user"` and `role="assistant"` correctly derived from `data.type`
+  5. `frontend_origins` settings field accepts both CSV (`a,b,c`) and JSON (`["a","b","c"]`) formats — annotated with `Annotated[list[str], NoDecode]` so the existing CSV-parse `field_validator` actually runs
+  6. `PersistRunHooks.on_agent_end` and `on_agent_end` error path use `turn_id_var.set(None)` instead of `Token.reset()` (cross-Context-safe)
+  7. `services/{user,admin}-frontend/.env.example` files exist documenting required vars; both per-service READMEs explain the dev-vs-prod env story
+  8. Phase 7 ROADMAP body checkbox + Progress table accurately reflect 17/17 complete (closes the cosmetic `phase.complete` SDK gap)
+**Plans**: TBD
+**Guardrails (carried forward)**:
+  - Pitfall #15 (TanStack/WS double-source) — applies to any test that mocks ChatKit; mocks must match real payload shape
+  - Pitfall #25 (TailAdmin licensing) — gap-closure cannot lift any new TailAdmin Pro components
+  - Plan-spec drift (NEW pitfall surfaced in Phase 7) — every test that touches a third-party payload (ChatKit, Agents SDK, OpenAI) must use a real fixture, not a hand-sketched shape
+
 ### Phase 8: Observability Tooling, Containerisation & Demo Hardening
 **Goal**: A first-time viewer running `make demo` on a laptop sees a polished, populated, deviation-resistant demo within minutes. Prometheus and Grafana are provisioned with a dashboard mirroring the admin metric set; every service has a multi-stage Dockerfile; compose has separate dev (hot-reload) and demo profiles; the demo seed populates 50+ realistic conversations across the last 30 days; every loading state has a timeout and every error state has a recovery action; and the layered LLM-mocking strategy lets `make test` run the full suite without external network calls. The `FORK_CHECKLIST.md` is finalised and startup checks refuse to run with dev secrets in production.
 **Depends on**: Phase 7
@@ -274,5 +294,6 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8
 | 4. ChatKit Integration | 11/11 | Complete   | 2026-05-03 |
 | 5. Multi-Agent AI Core + Persist Observability | 8/8 | Complete (HUMAN-UAT pending) | 2026-05-04 |
 | 6. Admin REST + WebSocket Live Stream | 6/6 | Complete   | 2026-05-04 |
-| 7. Frontends — User Chat + Admin Panel | 0/16 | Planned       | - |
+| 7. Frontends — User Chat + Admin Panel | 17/17 | Complete (HUMAN-UAT pending) | 2026-05-05 |
+| 7.1. Phase 7 Gap Closure (INSERTED) | 0/TBD | Planned | - |
 | 8. Observability Tooling, Containerisation & Demo Hardening | 0/TBD | Not started | - |
