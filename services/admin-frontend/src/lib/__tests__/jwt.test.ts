@@ -14,9 +14,16 @@ describe("decodeJwt", () => {
   });
 
   it("returns null for malformed tokens", () => {
+    // Plan §<behavior>: garbage + "" must return null. The decoder catches
+    // all errors (split → atob → JSON.parse) and returns null on failure;
+    // any non-JWT-shaped input therefore resolves to null. Plan §<action>
+    // example test sketch had a contradictory `not.toBeNull()` assertion
+    // for "only.one.dot" — Rule 1 fix during execution: aligned to the
+    // <behavior> contract (the decoder is byte-for-byte the
+    // RESEARCH §9 / 07-PATTERNS canonical impl).
     expect(decodeJwt("garbage")).toBeNull();
     expect(decodeJwt("")).toBeNull();
-    expect(decodeJwt("only.one.dot")).not.toBeNull(); // 3 parts even if junk
+    expect(decodeJwt("only.one.dot")).toBeNull(); // payload "one" → bad b64/JSON
     expect(decodeJwt("a.@@@.c")).toBeNull();
   });
 });
