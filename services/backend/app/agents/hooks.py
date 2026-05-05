@@ -33,9 +33,15 @@ Per CONTEXT.md D-19: ``self._ctx.bus`` and ``self._ctx.crm`` are typed
 The Plan 05-05 ``# type: ignore[attr-defined]`` markers were removed in
 the same Plan 05-08 swap commit.
 
-Per D-20: ``turn_id_var`` (Phase 3 ``app/obs/logging.py``) is set in
-``on_agent_start`` and reset in ``on_agent_end`` / ``close_open_turn_with_error``.
-The token returned by ``ContextVar.set`` is held on the hook instance.
+Per D-20 + Phase 7.1 Gap 5 fix: ``turn_id_var`` (Phase 3 ``app/obs/logging.py``)
+is set in ``on_agent_start`` and cleared via ``set(None)`` in
+``on_agent_end`` / ``close_open_turn_with_error``. We do NOT use
+``Token.reset()`` because the Agents SDK's ``final_output_hooks`` runs
+``on_agent_end`` inside ``asyncio.gather(...)`` which copies the current
+Context — a Token obtained in ``on_agent_start`` raises
+``ValueError: Token was created in a different Context`` on cross-Context
+``reset()``. ``set(None)`` works in any Context because no code reads
+``turn_id_var`` after a hook completes.
 """
 from __future__ import annotations
 
@@ -184,7 +190,6 @@ class PersistRunHooks(RunHooks[AgentContext[AgentKitContext]]):
         self._ctx = ctx
         self._open: _OpenTurn | None = None
         self._open_tools: dict[str, _OpenTool] = {}
-        self._turn_var_token: Any = None  # contextvars Token for D-20 reset
 
     # ---- Agent lifecycle ---------------------------------------------------
 
@@ -201,7 +206,7 @@ class PersistRunHooks(RunHooks[AgentContext[AgentKitContext]]):
         turn_id = uuid.uuid4()
         model_str = _model_to_str(agent.model)
         self._open = _OpenTurn(turn_id=turn_id, agent_name=agent.name, model=model_str)
-        self._turn_var_token = turn_id_var.set(str(turn_id))  # D-20
+        turn_id_var.set(str(turn_id))  # D-20 — set; cleared via set(None) at hook end (Phase 7.1 Gap 5 fix)
         self._ctx.db_session.add(
             Turn(
                 id=turn_id,
@@ -281,7 +286,9 @@ class PersistRunHooks(RunHooks[AgentContext[AgentKitContext]]):
 
         UPDATE the open Turn row with content/completed_at/duration_ms/token
         totals; observe Prometheus histograms + counters; publish
-        TurnCompleted; reset ``turn_id_var`` (D-20).
+        TurnCompleted; clear ``turn_id_var`` via ``set(None)`` (D-20 +
+        Phase 7.1 Gap 5 fix — see module docstring for the cross-Context
+        rationale).
 
         Per RESEARCH Open Q#1 RECOMMENDATION (A): leave ``Turn.error`` NULL
         by omitting it from ``values()``. The error column is filled only via
@@ -328,15 +335,7 @@ class PersistRunHooks(RunHooks[AgentContext[AgentKitContext]]):
                 error=None,
             )
         )
-        if self._turn_var_token is not None:
-            try:
-                turn_id_var.reset(self._turn_var_token)
-            except ValueError:
-                # ContextVar token was obtained in a different async Context
-                # (Agents SDK ran on_agent_end in a separate Task than on_agent_start).
-                # Fall back to clearing via .set(None) instead of failing the stream.
-                turn_id_var.set(None)
-            self._turn_var_token = None
+        turn_id_var.set(None)  # D-20 — clear (Phase 7.1 Gap 5: was Token.reset() try/except)
         self._open = None
 
     # ---- Tool lifecycle ----------------------------------------------------
@@ -546,11 +545,5 @@ class PersistRunHooks(RunHooks[AgentContext[AgentKitContext]]):
                 error=error_tag,
             )
         )
-        if self._turn_var_token is not None:
-            try:
-                turn_id_var.reset(self._turn_var_token)
-            except ValueError:
-                # See on_agent_end: same cross-Context guard for the error path.
-                turn_id_var.set(None)
-            self._turn_var_token = None
+        turn_id_var.set(None)  # D-20 — clear (Phase 7.1 Gap 5: was Token.reset() try/except)
         self._open = None
