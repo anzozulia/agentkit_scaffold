@@ -35,6 +35,7 @@ from app.api.admin.schemas import (
     ToolCallDetail,
     TurnDetail,
 )
+from app.chatkit.decode import _derive_role
 from app.persistence.base import SINGLE_TENANT_ORG_ID
 from app.persistence.models.chatkit_item import ChatKitItem
 from app.persistence.models.conversation import Conversation
@@ -343,18 +344,8 @@ class ConversationRepo:
         # ChatKit items store messages with type="user_message"|"assistant_message"
         # (not a top-level "role" field — that's a Phase 5 plan-spec drift).
         # Map type → role for the admin Detail page chat-history rendering.
-        def _derive_role(data: dict[str, object] | object) -> str:
-            if not isinstance(data, dict):
-                return "unknown"
-            t = data.get("type")
-            if t == "user_message":
-                return "user"
-            if t == "assistant_message":
-                return "assistant"
-            if t == "system_message":
-                return "system"
-            return str(data.get("role", "unknown"))
-
+        # _derive_role lives in app.chatkit.decode (Phase 7.1 Plan 05 / Gap 6
+        # extraction per CONTEXT D-6).
         item_summaries = [
             ChatKitItemSummary(
                 id=it.id,
