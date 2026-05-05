@@ -311,7 +311,20 @@ This phase is NOT about introducing new features — it is about removing fricti
   21. **Conversation status logic is correct.** Currently every conversation shows status `active` regardless of when the last turn arrived; nothing transitions a conversation to `ended`. Implement an idle-based transition: a conversation becomes `ended` (i.e. `ended_at` is set to the timestamp of the last turn) when no new turn has arrived for N minutes. **The exact N is a discuss-phase decision** (suggested default: 30 minutes); also lock whether the transition happens lazily (computed on read in `_derive_status`) or eagerly (a periodic backend task). **Recommended: lazy** — `_derive_status` checks `last_activity_at` against `now() - threshold` and writes `ended_at` on the next admin read. Avoids needing a scheduler in v1. Backend tests cover the boundary cases.
   22. **Turn-detail ValueError on conversation `3ce7d3c3-f359-483c-96fa-cd341d9fb402` is fixed.** User reported clicking message inspect in turn details produces "Turn failed: ValueError" for this specific conversation. **This item requires `/gsd-debug` first to root-cause** — could be a pydantic validation error on a Turn row with unexpected null fields, a JSON shape mismatch in `tool_calls`, a missing handoff metadata field, or a downstream effect of the user-id rework in 7.3 if 7.3 lands first. The debug session produces a `BUG-BRIEF.md`; the resulting fix is folded into 7.2 as a plan if small (1-2 lines), or carved into its own plan if larger.
 
-**Plans:** TBD — likely 7-9 plans across 2-3 waves: (a) admin chrome/layout/feature-removals batch (parallel-safe — distinct files), (b) display-logic helpers + handoff bubble rework (`format.ts` + `MessageBubble` + `AgentNamePill` + tests), (c) dark-mode rebuild (single focused plan with manual sweep checklist), (d) date-picker library swap, (e) backend bugs (agents 405, status logic, WS live updates — sequenced because they depend on shared persistence files), (f) the `/gsd-debug` outcome for item 22.
+**Plans:** 13 plans across 7 waves
+- [ ] 07.2-01-PLAN.md — /gsd-debug for item 22 ValueError on conversation 3ce7d3c3 (Wave 0; produces BUG-BRIEF.md)
+- [ ] 07.2-02-PLAN.md — Wave-0 foundation: install framer-motion, create lib/format.ts + tests, create docs/dark-mode-walkthrough.md skeleton (items 14, 15, 9, 6 prerequisites)
+- [ ] 07.2-03-PLAN.md — Wave-0 test scaffolds: AppHeader/AppSidebar/ToolUsageChart/Home/DateRangePicker test stubs (items 3, 4, 5, 7, 8, 10, 11, 17 prerequisites)
+- [ ] 07.2-04-PLAN.md — Item 18: GET /api/admin/agents/{key} handler + 3 tests (Wave 1)
+- [ ] 07.2-05-PLAN.md — Items 20, 21: idle-threshold lazy ended_at write + duration KPI verification (Wave 1; D-01 + D-02)
+- [ ] 07.2-06-PLAN.md — Item 19: Vite proxy ws:true fix + layered diagnostic + integration test (Wave 1)
+- [ ] 07.2-07-PLAN.md — Items 1, 2, 3, 4, 5: admin chrome polish — padding, h1 removal, header email decode, logout move, sidebar border (Wave 2)
+- [ ] 07.2-08-PLAN.md — Items 7, 8: ToolUsageChart YAxis truncation + KPI grid 3+3 (Wave 2)
+- [ ] 07.2-09-PLAN.md — Items 10, 11, 12, 13: feature removals — sparklines, custom range, has-tool-calls chip, Detail header bar (Wave 2)
+- [ ] 07.2-10-PLAN.md — Items 14, 15, 16: format helpers adoption + handoff bubble rework with chain inference (Wave 3)
+- [ ] 07.2-11-PLAN.md — Item 9: framer-motion right-pane swap animation (Wave 4; D-03 + D-04)
+- [ ] 07.2-12-PLAN.md — Item 17: DateRangePicker polish rewrite — numberOfMonths={2}, formatDateTime label, project palette (Wave 4)
+- [ ] 07.2-13-PLAN.md — Item 6: dark-mode rebuild + manual sweep with reviewer signoff (Wave 5)
 
 **Guardrails (NEW + carried forward)**:
   - Plan-spec drift (carried from 7.1) — every test that touches real backend output (Turn detail JSON, WS events, status transitions) must use real fixtures
@@ -390,6 +403,6 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8
 | 6. Admin REST + WebSocket Live Stream | 6/6 | Complete   | 2026-05-04 |
 | 7. Frontends — User Chat + Admin Panel | 17/17 | Complete (HUMAN-UAT pending) | 2026-05-05 |
 | 7.1. Phase 7 Gap Closure (INSERTED) | 7/7 | Complete | 2026-05-05 |
-| 7.2. Admin Polish + Backend Bug Fixes (INSERTED) | 0/TBD | Planned | - |
+| 7.2. Admin Polish + Backend Bug Fixes (INSERTED) | 0/13 | Planned | - |
 | 7.3. User Identity Architecture + Search-Products Spec Change (INSERTED) | 0/TBD | Planned | - |
 | 8. Observability Tooling, Containerisation & Demo Hardening | 0/TBD | Not started | - |
