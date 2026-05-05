@@ -53,7 +53,7 @@ Requirements for initial release. Each maps to roadmap phases.
 - [x] **CHAT-01**: Backend mounts ChatKit's `ChatKitServer` (subclass `AgentKitServer`) as a single `POST /api/chatkit` endpoint per the official sample pattern
 - [x] **CHAT-02**: Backend implements a `PgChatKitStore` against Postgres as the only write path for ChatKit thread/item state
 - [x] **CHAT-03**: Backend exposes `POST /api/chatkit/session` that establishes an authenticated chat session bound to the user's name captured from the FE — issues an HttpOnly signed-JWT user-session cookie scoped to `Path=/api/chatkit` and returns `{conversation_id}`. Per Pitfall #11, the cookie is the credential; self-hosted ChatKit needs no `client_secret`.
-- [x] **CHAT-04**: Backend implements sliding-TTL user-session cookie reissue on every successful `/api/chatkit*` request (FastAPI dep `get_user_session` mounted router-level). Idle ≥ 1h → cookie expired → 401 → FE re-prompts the name screen. Replaces the OpenAI-hosted `getClientSecret` refresh pattern (which doesn't apply to self-hosted ChatKit).
+- [x] **CHAT-04**: Backend implements sliding-TTL user-session cookie reissue on every successful `/api/chatkit*` request (FastAPI dep `get_user_session` mounted router-level). Idle ≥ 1h → cookie expired → 401 → FE re-prompts the name screen. Replaces the OpenAI-hosted ~~`getClientSecret` refresh pattern~~ (which doesn't apply to self-hosted ChatKit).
 - [x] **CHAT-05**: Backend supports image and document attachments via ChatKit's native attachment endpoints; uploads are validated by size + MIME sniff + type allowlist (only OpenAI-supported types)
 - [x] **CHAT-06**: Backend startup checks fail loudly if domain-key / public-key configuration is missing or wrong
 
@@ -99,7 +99,7 @@ Requirements for initial release. Each maps to roadmap phases.
 - [ ] **UFE-01**: User frontend is forked from OpenAI's self-hosted ChatKit sample (Vite + React 19 + `@openai/chatkit-react` + Tailwind 3.4) — kept intentionally minimal
 - [ ] **UFE-02**: A pre-chat screen with a single name input gates access to the chat; the entered name is sent to the backend and bound to the conversation
 - [ ] **UFE-03**: After name entry, the chat panel mounts using ChatKit defaults (streaming, typing indicators, retry, regenerate, attachment previews, copy, message timestamps)
-- [ ] **UFE-04**: ChatKit `getClientSecret` refresh handler is wired so the chat session survives token rotation
+- [x] **UFE-04** *(SUPERSEDED by Phase 4 D-19 LOCKED — 2026-05-05)*: Phase 4 D-19 LOCKED — sliding-1h HttpOnly cookie auto-reissues on every /api/chatkit* request; ChatKitPanel's onError handler maps HTTP 401 to onSessionExpired which clears local state and re-prompts the pre-chat name screen per Phase 4 D-19. Original wording: ~~"ChatKit `getClientSecret` refresh handler is wired so the chat session survives token rotation"~~. Rationale in `.planning/phases/04-chatkit-integration/04-CONTEXT.md` D-19.
 - [ ] **UFE-05**: User frontend renders an inline handoff indicator when the AI hands off between agents ("Connecting you with Returns specialist…")
 - [ ] **UFE-06**: User frontend supports image and document uploads natively via ChatKit
 - [ ] **UFE-07**: User frontend has a polished theme (accent colour + light/dark) consistent with the overall demo
@@ -300,7 +300,7 @@ Which phases cover which requirements. Updated during roadmap creation.
 | UFE-01 | Phase 7 | Pending |
 | UFE-02 | Phase 7 | Pending |
 | UFE-03 | Phase 7 | Pending |
-| UFE-04 | Phase 7 | Pending |
+| UFE-04 | Phase 7 | Superseded |
 | UFE-05 | Phase 7 | Pending |
 | UFE-06 | Phase 7 | Pending |
 | UFE-07 | Phase 7 | Pending |
