@@ -794,3 +794,22 @@ span.flatpickr-weekday,
 .simplebar-scrollbar.simplebar-visible:before {
   @apply opacity-100;
 }
+
+/* ─── Phase 7 polish: project-specific dark-mode tweaks (07-14) ───
+ * Added by AgentKit (NOT in TailAdmin upstream). Scoped to small
+ * presentation-only fixes that complement the @theme tokens above:
+ *  - Inline <code> spans (from CodeMirror prompt previews / future docs)
+ *    need a higher-contrast text + subtle bg in dark mode.
+ *  - Default `@apply custom-scrollbar` already covers most surfaces;
+ *    this rule adds a global webkit-scrollbar-thumb cap for any element
+ *    that didn't opt in (no-op when custom-scrollbar utility is used).
+ * Forks can drop this block without consequence — it's purely additive.
+ */
+.dark code {
+  color: #e4e7ec;
+  background-color: rgba(255, 255, 255, 0.06);
+}
+.dark *::-webkit-scrollbar-thumb {
+  background-color: rgba(255, 255, 255, 0.1);
+  border-radius: 9999px;
+}
