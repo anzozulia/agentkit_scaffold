@@ -4,6 +4,10 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>AgentKit — User</title>
+    <!-- ChatKit web component runtime (registers the <openai-chatkit> custom element). -->
+    <!-- @openai/chatkit-react only ships React bindings; the custom element bundle must -->
+    <!-- be loaded from OpenAI's CDN. Forward-compatible: ChatKit auto-upgrades the element. -->
+    <script src="https://cdn.platform.openai.com/deployments/chatkit/chatkit.js" async></script>
   </head>
   <body>
     <div id="root"></div>

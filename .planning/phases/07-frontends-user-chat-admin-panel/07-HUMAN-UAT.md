@@ -86,3 +86,20 @@ Set `VITE_BACKEND_URL=` (empty) so `apiClient.ts` builds same-origin URLs (`/api
 - Document `VITE_BACKEND_URL` as production-only (e.g. when nginx serves the FE) and demo profile (`make demo`) pre-builds with the absolute URL baked in.
 - Note in `services/{user,admin}-frontend/README.md` that `make dev-*` uses Vite proxy by default.
 - This also conveniently sidesteps CORS in dev (same-origin requests).
+
+## Gap captured during UAT (2026-05-05) — fourth issue (BLOCKER)
+
+**Issue:** After successful pre-chat session POST, the user-FE rendered a blank area where the ChatKit panel should be. Console clean (no errors), DOM contained `<openai-chatkit>` element but with no content.
+
+**Root cause:** `services/user-frontend/index.html` is missing the script tag that loads the ChatKit web component bundle. `@openai/chatkit-react` only ships React bindings around `<openai-chatkit>`; the actual custom element runtime (which defines the element via `customElements.define("openai-chatkit", …)`) lives on a separate CDN-hosted script. Without it, the React component renders a `<openai-chatkit>` HTML element that the browser treats as an unknown empty element.
+
+**Verified by inspection:** `node_modules/@openai/chatkit-react/dist/index.js` only checks `customElements.get("openai-chatkit")` — it never registers the element. `node_modules/@openai/chatkit/package.json` is type-defs only ("Type definitions for the ChatKit Web Component", no runtime).
+
+**Hot-fix applied:** Added `<script src="https://cdn.platform.openai.com/deployments/chatkit/chatkit.js" async></script>` to `services/user-frontend/index.html` `<head>`. CDN URL responds 200 with 26KB of JS that bootstraps the `<openai-chatkit>` runtime.
+
+**Permanent fix candidate (Phase 8 polish):**
+- Bake the CDN script tag into both `index.html` files (admin-FE doesn't currently use ChatKit, but if it ever embeds the panel, same fix).
+- Consider self-hosting the bundle for offline demo profile (Phase 8 demo hardening).
+- Add a Vitest assertion that `index.html` contains the ChatKit script tag — would catch a future plan accidentally stripping it during a fork-template clean-up.
+
+**Why Phase 7 missed this:** Forking from `customer-support` sample's HTML was a documented step in 07-01-PLAN, but the agent simplified `index.html` to bare bones and dropped the script reference. UI tests only mock ChatKit, so no Vitest run hits the blank-element symptom. Manual UAT was the only way to catch it.
