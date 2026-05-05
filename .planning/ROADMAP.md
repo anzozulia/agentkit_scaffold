@@ -229,7 +229,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] 07-13-PLAN.md — Agents List + Edit page (CodeMirror + dropdown + dirty guard + nav-away confirm + 422 mapping + toast) (AGNT-01..05)
 - [x] 07-14-PLAN.md — Cross-cutting polish: hover-only state wrap + global jsdom shims + dark-mode token sweep
 - [x] 07-15-PLAN.md — Admin FE wave-end smoke + manual UAT checkpoint (full route walk + AGNT-05 no-restart end-to-end)
-- [ ] 07-16-PLAN.md — Cross-cutting cleanup: REQUIREMENTS.md UFE-05 supersedence + 07-VALIDATION.md task IDs + Makefile test-frontends aggregate
+- [x] 07-16-PLAN.md — Cross-cutting cleanup: REQUIREMENTS.md UFE-05 supersedence + 07-VALIDATION.md task IDs + Makefile test-frontends aggregate
 **Guardrails (from PITFALLS.md)**:
   - Pitfall #15 (TanStack Query + WS double-source) — WS handler does `queryClient.setQueryData`, never local state; sequence-number resync on reconnect
   - Pitfall #23 (mobile responsiveness) — explicit per-screen breakpoint pass; tested on real device or device emulator; hover-only states wrapped in `@media (hover: hover)`
