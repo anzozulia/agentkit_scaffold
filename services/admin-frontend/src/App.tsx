@@ -8,21 +8,20 @@
 // Layout:
 //   /login                         → SignIn page
 //   /                              → Navigate to /dashboard (redirect)
-//   /dashboard                     → Dashboard (07-10 fills)
-//   /conversations                 → ConversationsList (07-11 fills)
-//   /conversations/:id             → ConversationDetail (07-12/07-13 fill)
-//   /agents                        → AgentsList (07-14 fills)
-//   /agents/:key                   → AgentEdit (07-14 fills)
+//   /dashboard                     → Dashboard (07-09)
+//   /conversations                 → ConversationsList (07-10)
+//   /conversations/:id             → ConversationDetail (07-11/07-12)
+//   /agents                        → AgentsList (07-13)
+//   /agents/:key                   → AgentEdit (07-13)
 //   *                              → 404 page
 //
 // Every protected route is wrapped in <ProtectedRoute><AppLayout /></ProtectedRoute>
 // so the JWT presence/exp gate runs once before any page content renders.
-import {
-  BrowserRouter as Router,
-  Routes,
-  Route,
-  Navigate,
-} from "react-router";
+//
+// Plan 07-13 migrated from <BrowserRouter> + <Routes> to createBrowserRouter +
+// RouterProvider so useBlocker (D-19 nav-away guard) works at runtime.
+// Legacy router does not provide DataRouterContext; useBlocker would throw.
+import { createBrowserRouter, RouterProvider, Outlet, Navigate } from "react-router";
 import AppLayout from "./layout/AppLayout";
 // ScrollToTop is a NAMED export (TailAdmin upstream verbatim — see 07-07a
 // FORK: VERBATIM header in src/components/common/ScrollToTop.tsx). The plan
@@ -38,28 +37,43 @@ import AgentsList from "./pages/Agents/List";
 import AgentEdit from "./pages/Agents/Edit";
 import NotFound from "./pages/OtherPage/NotFound";
 
-export default function App() {
+// Root layout that mounts ScrollToTop once, then renders the matched
+// child route via <Outlet />. Equivalent to the prior render-tree where
+// ScrollToTop sat as a sibling to <Routes>.
+function RootLayout() {
   return (
-    <Router>
+    <>
       <ScrollToTop />
-      <Routes>
-        <Route path="/login" element={<SignIn />} />
-        <Route
-          element={
-            <ProtectedRoute>
-              <AppLayout />
-            </ProtectedRoute>
-          }
-        >
-          <Route path="/" element={<Navigate to="/dashboard" replace />} />
-          <Route path="/dashboard" element={<Dashboard />} />
-          <Route path="/conversations" element={<ConversationsList />} />
-          <Route path="/conversations/:id" element={<ConversationDetail />} />
-          <Route path="/agents" element={<AgentsList />} />
-          <Route path="/agents/:key" element={<AgentEdit />} />
-        </Route>
-        <Route path="*" element={<NotFound />} />
-      </Routes>
-    </Router>
+      <Outlet />
+    </>
   );
+}
+
+const router = createBrowserRouter([
+  {
+    element: <RootLayout />,
+    children: [
+      { path: "/login", element: <SignIn /> },
+      {
+        element: (
+          <ProtectedRoute>
+            <AppLayout />
+          </ProtectedRoute>
+        ),
+        children: [
+          { path: "/", element: <Navigate to="/dashboard" replace /> },
+          { path: "/dashboard", element: <Dashboard /> },
+          { path: "/conversations", element: <ConversationsList /> },
+          { path: "/conversations/:id", element: <ConversationDetail /> },
+          { path: "/agents", element: <AgentsList /> },
+          { path: "/agents/:key", element: <AgentEdit /> },
+        ],
+      },
+      { path: "*", element: <NotFound /> },
+    ],
+  },
+]);
+
+export default function App() {
+  return <RouterProvider router={router} />;
 }

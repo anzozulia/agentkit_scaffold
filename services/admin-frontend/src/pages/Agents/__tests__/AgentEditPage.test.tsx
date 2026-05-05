@@ -21,7 +21,7 @@ import {
   it,
   vi,
 } from "vitest";
-import { screen, waitFor, fireEvent } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider, Link } from "react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -53,8 +53,8 @@ type MockBuilder = (req: {
 
 function setupFetch(builder: MockBuilder) {
   const fetchMock = vi.fn(
-    async (url: string | URL | Request, init?: RequestInit) => {
-      const u = typeof url === "string" ? url : url.toString();
+    async (url: unknown, init?: { method?: string; body?: unknown }) => {
+      const u = typeof url === "string" ? url : String(url);
       const method = (init?.method ?? "GET").toUpperCase();
       const body = typeof init?.body === "string" ? init.body : undefined;
       return await builder({ url: u, method, body });
@@ -114,10 +114,8 @@ function renderRouter(
   queryClient: QueryClient,
 ) {
   // Inline render to give us the queryClient + router for test plumbing.
-  // We import render from RTL directly (not renderWithQueryClient) to keep
-  // the QueryClientProvider OUTSIDE the RouterProvider so cleanup unmounts
+  // QueryClientProvider sits OUTSIDE the RouterProvider so cleanup unmounts
   // the data router cleanly between tests.
-  const { render } = require("@testing-library/react") as typeof import("@testing-library/react");
   return render(
     <QueryClientProvider client={queryClient}>
       <RouterProvider router={router} />
@@ -175,6 +173,22 @@ afterEach(() => {
   }
 });
 
+// Helper: returns the enabled Model dropdown trigger button. The
+// useAvailableModels query loads asynchronously; the dropdown is
+// disabled until both the agent + models queries resolve. The
+// trigger's aria-haspopup="listbox" attribute uniquely identifies it
+// among other buttons on the page.
+async function getEnabledModelTrigger() {
+  return await waitFor(() => {
+    const triggers = screen
+      .getAllByRole("button")
+      .filter((b) => b.getAttribute("aria-haspopup") === "listbox");
+    expect(triggers).toHaveLength(1);
+    expect(triggers[0]).not.toBeDisabled();
+    return triggers[0];
+  });
+}
+
 describe("AgentEditPage", () => {
   it("renders form with current values from useQuery", async () => {
     setupFetch(async ({ url }) => {
@@ -191,11 +205,12 @@ describe("AgentEditPage", () => {
     await waitFor(() => {
       expect(screen.getByText("TriageAgent")).toBeInTheDocument();
     });
-    // Model dropdown trigger shows the agent's model
+    // Model dropdown trigger shows the agent's model after models load
+    const trigger = await getEnabledModelTrigger();
+    expect(trigger.textContent).toContain("gpt-5.4");
+    // Instructions render in the editor (CodeMirror DOM)
     await waitFor(() => {
-      expect(
-        screen.getByRole("button", { name: /gpt-5\.4/ }),
-      ).toBeInTheDocument();
+      expect(screen.getByText("You are a triage agent.")).toBeInTheDocument();
     });
   });
 
@@ -235,7 +250,7 @@ describe("AgentEditPage", () => {
       expect(screen.getByText("TriageAgent")).toBeInTheDocument();
     });
     // Open the model dropdown and pick a different option
-    const modelTrigger = screen.getByRole("button", { name: /gpt-5\.4$/ });
+    const modelTrigger = await getEnabledModelTrigger();
     await user.click(modelTrigger);
     await user.click(screen.getByRole("option", { name: "gpt-5.4-mini" }));
     // Save button should now be enabled
@@ -277,7 +292,7 @@ describe("AgentEditPage", () => {
       expect(screen.getByText("TriageAgent")).toBeInTheDocument();
     });
     // Change model
-    const modelTrigger = screen.getByRole("button", { name: /gpt-5\.4$/ });
+    const modelTrigger = await getEnabledModelTrigger();
     await user.click(modelTrigger);
     await user.click(screen.getByRole("option", { name: "gpt-5.4-mini" }));
     // Click Save
@@ -324,7 +339,7 @@ describe("AgentEditPage", () => {
     await waitFor(() => {
       expect(screen.getByText("TriageAgent")).toBeInTheDocument();
     });
-    const modelTrigger = screen.getByRole("button", { name: /gpt-5\.4$/ });
+    const modelTrigger = await getEnabledModelTrigger();
     await user.click(modelTrigger);
     await user.click(screen.getByRole("option", { name: "gpt-5.4-mini" }));
     await user.click(screen.getByRole("button", { name: /Save changes/ }));
@@ -351,7 +366,7 @@ describe("AgentEditPage", () => {
       expect(screen.getByText("TriageAgent")).toBeInTheDocument();
     });
     // Make form dirty
-    const modelTrigger = screen.getByRole("button", { name: /gpt-5\.4$/ });
+    const modelTrigger = await getEnabledModelTrigger();
     await user.click(modelTrigger);
     await user.click(screen.getByRole("option", { name: "gpt-5.4-mini" }));
     // Click external link → useBlocker should intercept
@@ -376,7 +391,7 @@ describe("AgentEditPage", () => {
     await waitFor(() => {
       expect(screen.getByText("TriageAgent")).toBeInTheDocument();
     });
-    const modelTrigger = screen.getByRole("button", { name: /gpt-5\.4$/ });
+    const modelTrigger = await getEnabledModelTrigger();
     await user.click(modelTrigger);
     await user.click(screen.getByRole("option", { name: "gpt-5.4-mini" }));
     // Wait for blocker to be active by triggering navigation
@@ -408,7 +423,7 @@ describe("AgentEditPage", () => {
     await waitFor(() => {
       expect(screen.getByText("TriageAgent")).toBeInTheDocument();
     });
-    const modelTrigger = screen.getByRole("button", { name: /gpt-5\.4$/ });
+    const modelTrigger = await getEnabledModelTrigger();
     await user.click(modelTrigger);
     await user.click(screen.getByRole("option", { name: "gpt-5.4-mini" }));
     // Trigger blocker
@@ -424,7 +439,5 @@ describe("AgentEditPage", () => {
     });
     // External page never renders
     expect(screen.queryByTestId("external-page")).not.toBeInTheDocument();
-    // Quiet a potential unhandled fetch warning
-    void fireEvent;
   });
 });
