@@ -256,12 +256,12 @@ Decimal phases appear between their surrounding integers in numeric order.
   7. `services/{user,admin}-frontend/.env.example` files exist documenting required vars; both per-service READMEs explain the dev-vs-prod env story
   8. Phase 7 ROADMAP body checkbox + Progress table accurately reflect 17/17 complete (closes the cosmetic `phase.complete` SDK gap)
 **Plans:** 7 plans
-- [ ] 07.1-01-PLAN.md — Settings frontend_origins NoDecode annotation (Gap 2 source fix; SC-5)
-- [ ] 07.1-02-PLAN.md — User-FE Vitest assertion for ChatKit CDN script (Gap 4; SC-1)
-- [ ] 07.1-03-PLAN.md — Admin-FE Vitest unit tests for extractItemText (Gap 6 frontend; SC-2)
-- [ ] 07.1-04-PLAN.md — PersistRunHooks turn_id_var.set(None) + Runner.run_streamed lifecycle integration test (Gap 5 source fix; SC-3 + SC-6)
-- [ ] 07.1-05-PLAN.md — Extract _derive_role to chatkit/decode.py + admin Detail integration test (Gap 6 backend; SC-4)
-- [ ] 07.1-06-PLAN.md — Per-FE .env.example files + README Environment sections (Gaps 1 + 3 docs; SC-7)
+- [x] 07.1-01-PLAN.md — Settings frontend_origins NoDecode annotation (Gap 2 source fix; SC-5)
+- [x] 07.1-02-PLAN.md — User-FE Vitest assertion for ChatKit CDN script (Gap 4; SC-1)
+- [x] 07.1-03-PLAN.md — Admin-FE Vitest unit tests for extractItemText (Gap 6 frontend; SC-2)
+- [x] 07.1-04-PLAN.md — PersistRunHooks turn_id_var.set(None) + Runner.run_streamed lifecycle integration test (Gap 5 source fix; SC-3 + SC-6)
+- [x] 07.1-05-PLAN.md — Extract _derive_role to chatkit/decode.py + admin Detail integration test (Gap 6 backend; SC-4)
+- [x] 07.1-06-PLAN.md — Per-FE .env.example files + README Environment sections (Gaps 1 + 3 docs; SC-7)
 - [ ] 07.1-07-PLAN.md — ROADMAP completion verification + Phase 7.1 finalization (cosmetic SC-8)
 **Guardrails (carried forward)**:
   - Pitfall #15 (TanStack/WS double-source) — applies to any test that mocks ChatKit; mocks must match real payload shape
