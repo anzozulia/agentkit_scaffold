@@ -80,7 +80,6 @@ export default function ChatKitPanel({ scheme, onSessionExpired }: Props) {
         return;
       }
       // POL-04 polish lives in Phase 8; v1 just logs.
-      // eslint-disable-next-line no-console
       console.error("[chatkit] error", error);
     },
   });
