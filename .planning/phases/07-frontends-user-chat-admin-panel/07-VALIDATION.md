@@ -110,4 +110,4 @@ All Wave 0 files are scheduled in 07-01 (user FE) and 07-06 (admin FE) — `wave
 - [x] Feedback latency < 30s per FE — both suites budgeted at ~30s full run
 - [x] `nyquist_compliant: true` set in frontmatter
 
-**Approval:** approved (revision iteration 1, 2026-05-05)
+**Approval:** approved (revision iteration 1 + plan 07-16 regression gate green, 2026-05-05)
