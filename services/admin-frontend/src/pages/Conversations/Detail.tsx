@@ -35,10 +35,21 @@ import type { Message } from "../../components/conversations/MessageBubble";
 type RightPaneView = { type: "overview" } | { type: "turn"; turnId: string };
 
 function extractItemText(content: Record<string, unknown>): string {
-  // ChatKit user-message items typically carry {text: "..."}; fall back
-  // to a JSON dump if the shape differs (researcher to record actual
-  // production payload in SUMMARY).
+  // ChatKit message items carry text in `content: [{type, text}, ...]`
+  // (segments). type is "input_text" (user) or "output_text" (assistant).
+  // Older plan-spec assumed flat {text: "..."} — keep both branches.
   if (typeof content?.text === "string") return content.text;
+  const arr = content?.content;
+  if (Array.isArray(arr)) {
+    const parts = arr
+      .map((seg) =>
+        typeof seg === "object" && seg !== null && typeof (seg as { text?: unknown }).text === "string"
+          ? (seg as { text: string }).text
+          : "",
+      )
+      .filter(Boolean);
+    if (parts.length > 0) return parts.join("");
+  }
   return JSON.stringify(content);
 }
 

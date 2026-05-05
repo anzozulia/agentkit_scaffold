@@ -120,3 +120,26 @@ This is a Phase 5 design bug, not a Phase 7 regression. It's only triggered when
 - Add an integration test that drives a full `Runner.run_streamed` lifecycle and asserts no exception in the hook chain — would have caught this at Phase 5 verify time.
 
 **Status:** Hot-fixed. Stream should now complete cleanly.
+
+## Gap captured during UAT (2026-05-05) — sixth issue
+
+**Issue:** Admin Conversation Detail page rendered the AI side of the chat history but no user messages — chat looked one-sided.
+
+**Root cause (two compounding bugs):**
+
+1. **Backend** (`services/backend/app/persistence/repos/conversation.py:347`) reads `it.data.get("role", "unknown")` from each ChatKit item — but ChatKit's actual JSONB payload uses `type: "user_message"|"assistant_message"`, not `role: "user"|"assistant"`. Every item came back to the FE with `role: "unknown"` and the Detail page filter `it.role === "user"` matched nothing.
+2. **Admin FE** (`services/admin-frontend/src/pages/Conversations/Detail.tsx:37`) `extractItemText` reads `content.text` (flat string), but ChatKit stores text as `content: [{type: "input_text", text: "..."}]` (array of segments). Even after fixing the role mapping, message bodies would have rendered as JSON dumps.
+
+Both were "the planner sketched a plausible payload shape; the agent built to the sketch; nobody hit a real ChatKit message until UAT."
+
+**Hot-fix applied:**
+- Backend: added `_derive_role(data)` helper that maps `data.type ∈ {user_message, assistant_message, system_message}` → `"user"|"assistant"|"system"`, with fallback to `data.role` for compatibility.
+- Admin FE: `extractItemText` now also reads `content.content[].text` segments and joins them; flat-string branch retained as fallback.
+
+**Verified post-fix:** Backend `/api/admin/conversations/{id}` returns 6 items with `role=user|assistant` correctly assigned (3 user / 3 assistant) for an existing conversation.
+
+**Permanent fix candidate (Phase 8 polish):**
+- Move `_derive_role` and `extractItemText` into a single shared decoder module (or generate types from a real ChatKit message JSON schema) — both layers were guessing the same shape independently.
+- Add a fixture-based integration test that POSTs a real ChatKit message → reads back via `/api/admin/conversations/{id}` → asserts the rendered chat history has both sides. This is the sort of bug a "happy-path E2E" catches; the verifier's audit-style check did not.
+
+**Status:** Hot-fixed. Admin Conversation Detail now shows the full back-and-forth.

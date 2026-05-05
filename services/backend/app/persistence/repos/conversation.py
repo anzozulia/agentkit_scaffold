@@ -340,14 +340,25 @@ class ConversationRepo:
             )
             for t, tcs in turn_map.values()
         ]
+        # ChatKit items store messages with type="user_message"|"assistant_message"
+        # (not a top-level "role" field — that's a Phase 5 plan-spec drift).
+        # Map type → role for the admin Detail page chat-history rendering.
+        def _derive_role(data: dict[str, object] | object) -> str:
+            if not isinstance(data, dict):
+                return "unknown"
+            t = data.get("type")
+            if t == "user_message":
+                return "user"
+            if t == "assistant_message":
+                return "assistant"
+            if t == "system_message":
+                return "system"
+            return str(data.get("role", "unknown"))
+
         item_summaries = [
             ChatKitItemSummary(
                 id=it.id,
-                role=(
-                    str(it.data.get("role", "unknown"))
-                    if isinstance(it.data, dict)
-                    else "unknown"
-                ),
+                role=_derive_role(it.data),
                 content=it.data if isinstance(it.data, dict) else {},
                 created_at=it.created_at,
             )
