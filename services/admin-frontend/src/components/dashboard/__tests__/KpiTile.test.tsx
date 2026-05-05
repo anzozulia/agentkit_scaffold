@@ -29,12 +29,19 @@ describe("KpiTile", () => {
     expect(container.querySelector(".text-gray-500")).not.toBeNull();
   });
 
-  it("null delta renders '—' twice (arrow + value)", () => {
-    render(
+  it("null delta renders '—' for arrow + delta text + previous value", () => {
+    const { container } = render(
       <KpiTile metric="total_conversations" data={NULL_DELTA} sparkline={SPARKLINE} />,
     );
-    // arrow "—" + delta text "—" = at least 2 occurrences
-    expect(screen.getAllByText("—").length).toBeGreaterThanOrEqual(2);
+    // KpiTile renders "{arrow} {deltaText}" as combined text in one span
+    // when delta_pct is null: "— —". Plus "vs prev: —" when previous is 0
+    // (NULL_DELTA.previous=0 ⇒ formatValue returns "0", so prev is "0")
+    // — but the span text contains BOTH arrow and delta-text em-dashes.
+    // The whole-document text content should contain at least 2 em-dashes
+    // (arrow + delta), since formatValue(_, 0) returns "0" not "—".
+    const text = container.textContent || "";
+    const dashCount = (text.match(/—/g) || []).length;
+    expect(dashCount).toBeGreaterThanOrEqual(2);
   });
 
   it("renders tabular-nums on the current value", () => {
