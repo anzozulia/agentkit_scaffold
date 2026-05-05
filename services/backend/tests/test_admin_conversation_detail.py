@@ -6,6 +6,8 @@ Covers:
 - Turns sorted by started_at asc; tool_calls within a turn sorted by started_at asc
 - 404 on unknown conv_id
 - args/result alias mapping for tool_call detail
+- Phase 7.1 Gap 6 regression: ChatKit ``data.type`` → role mapping survives the
+  admin REST contract.
 """
 from __future__ import annotations
 
@@ -13,8 +15,10 @@ import uuid
 
 import pytest
 from httpx import AsyncClient
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.persistence.models.chatkit_item import ChatKitItem
+from app.persistence.models.chatkit_thread import ChatKitThread
 from app.persistence.models.conversation import Conversation
 from app.persistence.models.tool_call import ToolCall
 from app.persistence.models.turn import Turn
@@ -122,3 +126,84 @@ async def test_invalid_uuid_returns_422(
         "/api/admin/conversations/not-a-uuid", headers=_bearer(valid_admin_jwt)
     )
     assert resp.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_chatkit_item_type_maps_to_role_in_admin_detail(
+    client: AsyncClient,
+    session: AsyncSession,
+    valid_admin_jwt: str,
+    seed_conversation: Conversation,
+) -> None:
+    """Phase 7.1 Gap 6 regression — ``data.type`` → ``role`` survives the REST contract.
+
+    Phase 7 UAT (2026-05-05) found admin Detail rendering every ChatKit item
+    with ``role="unknown"`` because the original code expected
+    ``data["role"]`` but ChatKit writes ``data["type"]``. The admin Detail
+    page filters ``it.role === "user"``, so the bug made user messages
+    silently invisible — never threw, just disappeared.
+
+    This test inserts ChatKit items with the canonical Phase 4+ shape
+    (``data["type"] in {"user_message","assistant_message"}``) and asserts
+    ``/api/admin/conversations/{id}`` returns the correct ``role`` strings
+    via the ``_derive_role`` helper extracted to ``app.chatkit.decode``.
+
+    A future agent reverting the type → role mapping fails here AND in
+    ``test_chatkit_decode.py``.
+    """
+    conv = seed_conversation
+    thread_id = str(conv.id)
+    # ChatKitItem.thread_id is FK → chatkit_threads.id, so seed the parent
+    # ChatKitThread first (mirrors the conftest seed_chatkit_items pattern).
+    thread = ChatKitThread(
+        id=thread_id,
+        user_id="user_test",
+        data={"id": thread_id, "title": None},
+    )
+    session.add(thread)
+    await session.flush()
+    items = [
+        ChatKitItem(
+            id="item_user_1",
+            thread_id=thread_id,
+            user_id="user_test",
+            data={
+                "type": "user_message",
+                "content": [{"type": "input_text", "text": "hello"}],
+            },
+        ),
+        ChatKitItem(
+            id="item_assistant_1",
+            thread_id=thread_id,
+            user_id="user_test",
+            data={
+                "type": "assistant_message",
+                "content": [{"type": "output_text", "text": "hi back"}],
+            },
+        ),
+    ]
+    session.add_all(items)
+    await session.commit()
+
+    resp = await client.get(
+        f"/api/admin/conversations/{conv.id}", headers=_bearer(valid_admin_jwt)
+    )
+    assert resp.status_code == 200, (
+        f"Gap 6 regression: admin Detail GET returned {resp.status_code}. "
+        f"Owner: app/chatkit/decode.py + app/persistence/repos/conversation.py. "
+        f"Body: {resp.text}"
+    )
+    body = resp.json()
+    by_id = {it["id"]: it for it in body["chatkit_items"]}
+    assert by_id["item_user_1"]["role"] == "user", (
+        "Gap 6 regression: ChatKit user_message MUST map to role='user' in "
+        "the admin Detail wire shape. Mapping owner: "
+        "app/chatkit/decode.py::_derive_role. A failure here means the admin "
+        "Detail page will silently drop user messages "
+        "(filter `it.role === 'user'`)."
+    )
+    assert by_id["item_assistant_1"]["role"] == "assistant", (
+        "Gap 6 regression: ChatKit assistant_message MUST map to "
+        "role='assistant' in the admin Detail wire shape. Mapping owner: "
+        "app/chatkit/decode.py::_derive_role."
+    )
