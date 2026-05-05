@@ -79,4 +79,20 @@ describe("KpiTile", () => {
     );
     expect(screen.queryByTestId("kpi-sparkline")).not.toBeInTheDocument();
   });
+
+  it("renders dark: Tailwind variants when documentElement has class='dark' (AFE-05 dark mode coverage)", () => {
+    document.documentElement.classList.add("dark");
+    try {
+      const { container } = render(
+        <KpiTile metric="total_conversations" data={VOID_DATA} sparkline={SPARKLINE} />,
+      );
+      // The KpiTile contains classes like `dark:bg-gray-dark`, `dark:text-gray-100`,
+      // `dark:text-gray-400`. We assert the rendered className strings include AT LEAST
+      // one `dark:` variant — this proves the component ships dark mode (jsdom can't
+      // resolve the CSS, but the className string is the test gate).
+      expect(container.innerHTML).toMatch(/\bdark:[a-z]/);
+    } finally {
+      document.documentElement.classList.remove("dark");
+    }
+  });
 });
