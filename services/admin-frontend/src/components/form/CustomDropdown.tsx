@@ -14,7 +14,7 @@
 
 import { ChevronDown } from "lucide-react";
 import clsx from "clsx";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 
 export type CustomDropdownOption = {
   value: string;
@@ -70,7 +70,7 @@ export default function CustomDropdown({
     return () => document.removeEventListener("mousedown", onMouseDown);
   }, [open]);
 
-  const handleKeyDown = (e: React.KeyboardEvent) => {
+  const handleKeyDown = (e: KeyboardEvent) => {
     if (!open) {
       if (e.key === "Enter" || e.key === " " || e.key === "ArrowDown") {
         e.preventDefault();
