@@ -85,7 +85,12 @@ describe("DashboardPage", () => {
       expect(screen.getByText("Total conversations")).toBeInTheDocument();
     });
     expect(screen.getByText("Conversation volume")).toBeInTheDocument();
-    expect(screen.getByText(/Turn latency/)).toBeInTheDocument();
+    // "Turn latency p50" and "Turn latency p95" are KPI tile labels; the
+    // chart heading is the literal "Turn latency (p50 vs p95)" — match it
+    // unambiguously.
+    expect(
+      screen.getByText("Turn latency (p50 vs p95)"),
+    ).toBeInTheDocument();
     expect(screen.getByText("Tool usage")).toBeInTheDocument();
     expect(screen.getByText("Conversation duration")).toBeInTheDocument();
   });
