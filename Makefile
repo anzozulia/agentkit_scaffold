@@ -118,8 +118,10 @@ test-tool-schemas: ## AI-04 / Pitfall #5 — verify every function_tool schema i
 test-crm: ## Run pytest in the crm container
 	docker compose exec -T crm uv run pytest
 
-test-user-frontend: ## Run vitest in the user-frontend container (Phase 7)
-	@echo "[Phase 1] Placeholder — implementation lands in Phase 7 (UFE-* tests)"
+test-user-frontend: ## Run vitest in the user-frontend container
+	@docker compose ps -q user-frontend 2>/dev/null | grep -q . || \
+	 (echo "ERROR: user-frontend container is not running. Run 'make demo' or 'make dev' first." && exit 1)
+	docker compose exec -T user-frontend npm run test
 
 test-admin-frontend: ## Run vitest in the admin-frontend container (Phase 7)
 	@echo "[Phase 1] Placeholder — implementation lands in Phase 7 (AFE-* tests)"
