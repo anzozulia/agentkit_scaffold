@@ -103,3 +103,20 @@ Set `VITE_BACKEND_URL=` (empty) so `apiClient.ts` builds same-origin URLs (`/api
 - Add a Vitest assertion that `index.html` contains the ChatKit script tag — would catch a future plan accidentally stripping it during a fork-template clean-up.
 
 **Why Phase 7 missed this:** Forking from `customer-support` sample's HTML was a documented step in 07-01-PLAN, but the agent simplified `index.html` to bare bones and dropped the script reference. UI tests only mock ChatKit, so no Vitest run hits the blank-element symptom. Manual UAT was the only way to catch it.
+
+## Gap captured during UAT (2026-05-05) — fifth issue (BLOCKER, Phase 5 origin)
+
+**Issue:** First real chat message triggered `StreamError: There was an error while generating the assistant's response` in user-FE. Backend log: `ValueError: <Token ...> was created in a different Context` at `app/agents/hooks.py:332` inside `PersistRunHooks.on_agent_end`.
+
+**Root cause:** `PersistRunHooks` calls `turn_id_var.set(uuid)` in `on_agent_start` (storing the returned token on the hook instance), then `turn_id_var.reset(token)` in `on_agent_end`. Python's `contextvars.Token` objects are bound to the `Context` they were obtained in — calling `reset()` from a different async `Task` raises `ValueError`. The Agents SDK's `final_output_hooks` runs `on_agent_end` inside `asyncio.gather(...)` which copies the current Context for each task; the resulting Context has the same Var values but is treated as distinct for `Token.reset()` purposes.
+
+This is a Phase 5 design bug, not a Phase 7 regression. It's only triggered when a real Runner.run_streamed flow completes — the Phase 5 unit tests for hooks set/reset within the same Context, masking the bug.
+
+**Hot-fix applied:** Both reset sites in `services/backend/app/agents/hooks.py` (lines 332 and 544 — happy path + error path) now wrap `turn_id_var.reset(token)` in `try/except ValueError` and fall back to `turn_id_var.set(None)`. Behavior identical when the Context matches; cross-Context resets no longer fail the stream.
+
+**Permanent fix candidate (Phase 8 polish):**
+- Replace token-based reset with `set(None)` unconditionally — simpler, no semantics change because no other code reads `turn_id_var` *after* a hook completes.
+- OR thread `turn_id` via the `RunContextWrapper.context` field instead of a ContextVar (which is what `obs/logging.py` was likely added for in Phase 3, but the Agents SDK's hook lifecycle makes ContextVar the wrong shape).
+- Add an integration test that drives a full `Runner.run_streamed` lifecycle and asserts no exception in the hook chain — would have caught this at Phase 5 verify time.
+
+**Status:** Hot-fixed. Stream should now complete cleanly.

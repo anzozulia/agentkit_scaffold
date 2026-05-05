@@ -329,7 +329,13 @@ class PersistRunHooks(RunHooks[AgentContext[AgentKitContext]]):
             )
         )
         if self._turn_var_token is not None:
-            turn_id_var.reset(self._turn_var_token)
+            try:
+                turn_id_var.reset(self._turn_var_token)
+            except ValueError:
+                # ContextVar token was obtained in a different async Context
+                # (Agents SDK ran on_agent_end in a separate Task than on_agent_start).
+                # Fall back to clearing via .set(None) instead of failing the stream.
+                turn_id_var.set(None)
             self._turn_var_token = None
         self._open = None
 
@@ -541,6 +547,10 @@ class PersistRunHooks(RunHooks[AgentContext[AgentKitContext]]):
             )
         )
         if self._turn_var_token is not None:
-            turn_id_var.reset(self._turn_var_token)
+            try:
+                turn_id_var.reset(self._turn_var_token)
+            except ValueError:
+                # See on_agent_end: same cross-Context guard for the error path.
+                turn_id_var.set(None)
             self._turn_var_token = None
         self._open = None
