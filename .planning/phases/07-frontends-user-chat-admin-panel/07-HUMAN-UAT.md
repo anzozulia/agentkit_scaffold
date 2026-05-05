@@ -54,3 +54,17 @@ blocked: 0
 **Permanent fix candidate (Phase 8 polish):** Either (a) add `services/{user,admin}-frontend/.env.example` documenting the required vars, or (b) add `env_file: .env` + explicit `environment: VITE_BACKEND_URL` to the FE compose blocks so the root `.env` flows through, or (c) bake into the README setup steps.
 
 **Status:** Hot-fixed; both FEs reachable and login works. Phase 8 should pick a permanent solution.
+
+## Gap captured during UAT (2026-05-05) — second issue
+
+**Issue:** CORS preflight to `/api/admin/auth/login` blocked. Two compounding causes:
+
+1. The user's `.env` was missing the `FRONTEND_ORIGINS` line entirely (only `.env.example` had it). Backend default of `["http://localhost:5173"]` doesn't include the admin-FE origin (5174).
+2. `services/backend/app/settings.py:frontend_origins: list[str]` has a `@field_validator(mode='before')` that handles CSV strings, but pydantic-settings tries `json.loads()` on `list[str]` env vars BEFORE the validator runs. A CSV value like `http://a,http://b` raises `JSONDecodeError`, surfacing as `SettingsError: error parsing value for field "frontend_origins"`. The validator-only approach is dead code unless the field is annotated `Annotated[list[str], NoDecode]`.
+
+**Hot-fix applied:** Added `FRONTEND_ORIGINS=["http://localhost:5173","http://localhost:5174","http://127.0.0.1:5173","http://127.0.0.1:5174"]` (JSON-list format) to user's `.env`. Backend boots; CORS preflight returns proper `access-control-allow-origin` header.
+
+**Permanent fix candidate (Phase 8 polish):**
+- Either annotate `frontend_origins: Annotated[list[str], NoDecode] = [...]` and let the existing validator handle CSV — matches the `.env.example` documentation which uses CSV.
+- Or update `.env.example` + docs to use JSON-list format (less ergonomic but matches current pydantic-settings behavior).
+- Also: have the demo profile auto-seed `FRONTEND_ORIGINS` so a fresh `.env.example → .env` clone works without a manual append.
