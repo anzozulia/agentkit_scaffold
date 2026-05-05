@@ -1,99 +1,80 @@
 ---
 phase: 07-frontends-user-chat-admin-panel
-plan: 07
+plan: 07b
 type: execute
-wave: 7
-depends_on: [06]
+wave: 8
+depends_on: [07a]
 files_modified:
   - services/admin-frontend/src/App.tsx
   - services/admin-frontend/src/main.tsx
   - services/admin-frontend/src/components/auth/SignInForm.tsx
   - services/admin-frontend/src/components/auth/ProtectedRoute.tsx
-  - services/admin-frontend/src/pages/AuthPages/SignIn.tsx
-  - services/admin-frontend/src/pages/Dashboard/Home.tsx
-  - services/admin-frontend/src/pages/Conversations/List.tsx
-  - services/admin-frontend/src/pages/Conversations/Detail.tsx
-  - services/admin-frontend/src/pages/Agents/List.tsx
-  - services/admin-frontend/src/pages/Agents/Edit.tsx
-  - services/admin-frontend/src/pages/OtherPage/NotFound.tsx
-  - services/admin-frontend/src/layout/AppLayout.tsx
-  - services/admin-frontend/src/layout/AppHeader.tsx
-  - services/admin-frontend/src/layout/AppSidebar.tsx
-  - services/admin-frontend/src/layout/Backdrop.tsx
-  - services/admin-frontend/src/components/common/ScrollToTop.tsx
   - services/admin-frontend/src/components/auth/__tests__/SignInForm.test.tsx
   - services/admin-frontend/src/components/auth/__tests__/ProtectedRoute.test.tsx
-  - services/admin-frontend/src/layout/__tests__/AppLayout.test.tsx
 autonomous: true
-requirements: [AFE-02, AFE-03, AFE-04, AFE-05, AFE-06]
+requirements: [AFE-02, AFE-06]
 notes: |
-  Routing + auth shell: React Router 7 `BrowserRouter` per D-26; ProtectedRoute
-  reads JWT from localStorage and decodes exp claim; SignInForm with
-  react-hook-form + zod (D-33, D-36); sanitized `?redirect=&lt;path&gt;` (Pitfall
-  open-redirect — RESEARCH §Security Domain line 2197); AppLayout/Header/Sidebar
-  lifted verbatim from TailAdmin with edits per 07-RESEARCH §2 (drop
-  Notifications, drop Search, sidebar to 3 nav items only); logout flow per
-  D-43 (best-effort POST then immediate redirect); placeholder pages for routes
-  filled with "Coming in plan 07-NN" stubs that 07-09..07-13 replace.
+  Split half (b) of original plan 07-07 — created during revision-iteration-1
+  to address scope-sanity warning #6. Auth shell + route table on top of the
+  layout shipped in 07-07a. React Router 7 `BrowserRouter` per D-26;
+  ProtectedRoute reads JWT from localStorage and decodes exp claim; SignInForm
+  with react-hook-form + zod (D-33, D-36); sanitized `?redirect=&lt;path&gt;`
+  (open-redirect mitigation — RESEARCH §Security Domain line 2197).
+
+  ReactQueryDevtools is wired in `main.tsx` GUARDED by `import.meta.env.DEV`
+  (warning #9 fix from revision-iteration-1: CLAUDE.md `.env`-only config rule
+  spirit — Vite's `import.meta.env.DEV` is the build-time equivalent for FE
+  config gating). Logout flow per D-43 lives in 07-07a's AppHeader.tsx.
 must_haves:
   truths:
     - "Visiting `/` redirects to `/login` when no JWT (AFE-06)"
     - "Login with valid creds stores JWT, navigates to `/dashboard` (AFE-02)"
     - "Login with `?redirect=/conversations` navigates there on success (AFE-06)"
     - "Login with `?redirect=//evil.com` is sanitized to `/dashboard` (open-redirect mitigation)"
-    - "Logout clears localStorage.jwt and redirects to `/login` (AFE-06 / D-43)"
-    - "Sidebar links Dashboard / Conversations / Agents render and active route is highlighted (AFE-03)"
-    - "Sidebar collapses to hamburger below `md` (AFE-04 / Pitfall #23)"
-    - "Dark mode toggle in topbar adds `dark` class on `<html>` and persists to localStorage (AFE-05 / D-06)"
+    - "ProtectedRoute redirects to `/login?redirect=&lt;path&gt;` when JWT absent or expired"
+    - "ReactQueryDevtools mounted ONLY when `import.meta.env.DEV === true` (warning #9 — .env-only spirit)"
   artifacts:
     - path: "services/admin-frontend/src/App.tsx"
       provides: "BrowserRouter + Routes + ProtectedRoute wrapper per D-26"
       contains: "ProtectedRoute"
     - path: "services/admin-frontend/src/main.tsx"
-      provides: "QueryClientProvider + ThemeProvider + SidebarProvider wrappers + ReactQueryDevtools"
+      provides: "QueryClientProvider + ThemeProvider + SidebarProvider wrappers + DEV-gated ReactQueryDevtools"
+      contains: "import.meta.env.DEV"
     - path: "services/admin-frontend/src/components/auth/SignInForm.tsx"
       provides: "react-hook-form + zod login form with sanitized redirect (D-33)"
     - path: "services/admin-frontend/src/components/auth/ProtectedRoute.tsx"
       provides: "JWT presence + exp decode + Navigate redirect (D-26)"
-    - path: "services/admin-frontend/src/layout/AppHeader.tsx"
-      provides: "Topbar with breadcrumb + dark-mode toggle + admin email + logout (D-34 / D-43)"
-    - path: "services/admin-frontend/src/layout/AppSidebar.tsx"
-      provides: "3 nav items only (Dashboard / Conversations / Agents) + collapse"
   key_links:
     - from: "services/admin-frontend/src/App.tsx"
       to: "services/admin-frontend/src/components/auth/ProtectedRoute.tsx"
       via: "<ProtectedRoute><AppLayout /></ProtectedRoute>"
       pattern: "ProtectedRoute"
+    - from: "services/admin-frontend/src/App.tsx"
+      to: "services/admin-frontend/src/layout/AppLayout.tsx (07-07a)"
+      via: "imports AppLayout for the protected-route wrapper element"
+      pattern: "AppLayout"
     - from: "services/admin-frontend/src/components/auth/SignInForm.tsx"
       to: "services/admin-frontend/src/lib/apiClient.ts"
       via: "raw fetch (pre-auth) + post-success localStorage.setItem('jwt', token)"
       pattern: "POST.*api/admin/auth/login"
-    - from: "services/admin-frontend/src/layout/AppHeader.tsx"
-      to: "services/admin-frontend/src/lib/apiClient.ts"
-      via: "logout best-effort POST + localStorage.removeItem('jwt')"
-      pattern: "logout"
 ---
 
 <objective>
-Build the admin-FE routing + auth shell: BrowserRouter with the D-26 route
-table, ProtectedRoute wrapper, SignInForm with sanitized redirect, AppLayout
-with sidebar + topbar, dark-mode toggle, logout flow. Placeholder pages
-(`Dashboard`, `Conversations/List`, `Conversations/Detail`, `Agents/List`,
-`Agents/Edit`) are stubs the later plans replace.
+Wire the admin-FE routing + auth shell on top of the layout shipped in 07-07a.
+BrowserRouter with the D-26 route table, ProtectedRoute wrapper, SignInForm
+with sanitized redirect, main.tsx wrappers + DEV-gated ReactQueryDevtools.
 
-Purpose: Implements AFE-02 (Login → JWT in localStorage → redirect),
-AFE-03 (sidebar with 3 nav links), AFE-04 (responsive sidebar collapse),
-AFE-05 (dark-mode toggle), AFE-06 (logout). The routing shell is foundation
-that 07-09..07-14 fill in.
+Purpose: Implements AFE-02 (Login → JWT in localStorage → redirect) and AFE-06
+(Logout — actual logout flow lives in 07-07a's AppHeader; ProtectedRoute is
+the redirect side). Wraps every protected route in
+`<ProtectedRoute><AppLayout /></ProtectedRoute>` (D-26 nested route).
 
 Output:
 - `App.tsx` with BrowserRouter + 7 routes (D-26)
-- `main.tsx` wrapped in QueryClientProvider + ThemeProvider + SidebarProvider
+- `main.tsx` wrapped in QueryClientProvider + ThemeProvider + SidebarProvider; ReactQueryDevtools gated by `import.meta.env.DEV`
 - `<SignInForm>` with zod schema + sanitized redirect + 401 inline error
 - `<ProtectedRoute>` with JWT presence + exp decode
-- `<AppLayout>` / `<AppHeader>` / `<AppSidebar>` / `<Backdrop>` (TailAdmin verbatim with documented edits)
-- 5 placeholder pages
-- 3 RTL test files (SignInForm, ProtectedRoute, AppLayout)
+- 11 RTL tests (8 SignInForm + 3 ProtectedRoute)
 </objective>
 
 <execution_context>
@@ -110,128 +91,55 @@ Output:
 @.planning/phases/07-frontends-user-chat-admin-panel/07-PATTERNS.md
 @.planning/phases/07-frontends-user-chat-admin-panel/07-UI-SPEC.md
 @.planning/phases/07-frontends-user-chat-admin-panel/07-VALIDATION.md
-@.planning/phases/07-frontends-user-chat-admin-panel/07-06-SUMMARY.md
+@.planning/phases/07-frontends-user-chat-admin-panel/07-07a-SUMMARY.md
 
 <interfaces>
 <!-- From 07-06 -->
 - `import { apiFetch } from "../lib/apiClient"` — wrapped fetch with Authorization + 401 redirect
 - `import { decodeJwt } from "../lib/jwt"` — payload-only parse
 - `import { queryClient } from "../lib/queryClient"` — TanStack Query client with D-27 defaults
-- TailAdmin verbatim contexts: `SidebarContext` + `ThemeContext` (already lifted)
+- TailAdmin verbatim contexts: `SidebarContext` (SidebarProvider) + `ThemeContext` (ThemeProvider)
+
+<!-- From 07-07a -->
+- `import AppLayout from "./layout/AppLayout"` — shipped in 07-07a (3 nav items + topbar with logout)
+- `import ScrollToTop from "./components/common/ScrollToTop"` — shipped in 07-07a
+- 5 placeholder pages — Dashboard / Conversations List / Conversation Detail / Agents List / Agent Edit (07-07a)
+- SignIn page (07-07a) — wraps `<SignInForm />` from this plan
 
 <!-- React Router 7 imports come from "react-router" (NOT react-router-dom; v7 unified them) -->
 - `BrowserRouter`, `Routes`, `Route`, `Navigate`, `Outlet`, `useNavigate`, `useSearchParams`, `useLocation`
 
 <!-- Backend contracts (Phase 3 D-10 — already shipped, verified services/backend/app/api/admin/auth.py) -->
 - POST `/api/admin/auth/login` body `{email, password}` → 200 `{access_token: string, expires_at: number}` / 401 invalid
-- POST `/api/admin/auth/logout` → 204 (best-effort per D-43)
-- GET `/api/admin/auth/me` → 200 `{id, email, ...}` / 401 (used by 07-15's smoke; not consumed in this plan)
+- POST `/api/admin/auth/logout` → 204 (best-effort per D-43; called from 07-07a AppHeader)
 
 <!-- Route table (D-26 verbatim) -->
 /                              → redirect to /dashboard if authed, /login otherwise
 /login                         → SignIn page
-/dashboard                     → Dashboard (placeholder; 07-09 fills)
-/conversations                 → Conversations List (placeholder; 07-10 fills)
-/conversations/:id             → Conversation Detail (placeholder; 07-11/07-12 fill)
-/agents                        → Agents List (placeholder; 07-13 fills)
-/agents/:key                   → Agent Edit (placeholder; 07-13 fills)
+/dashboard                     → Dashboard (placeholder; 07-10 fills)
+/conversations                 → Conversations List (placeholder; 07-11 fills)
+/conversations/:id             → Conversation Detail (placeholder; 07-12/07-13 fill)
+/agents                        → Agents List (placeholder; 07-14 fills)
+/agents/:key                   → Agent Edit (placeholder; 07-14 fills)
 *                              → 404 page
-
-<!-- D-43 logout: best-effort POST; don't await before clearing -->
-fetch(logout, {method: "POST", headers: {Authorization: `Bearer ${jwt}`}}).catch(() => {});
-localStorage.removeItem("jwt");
-window.location.href = "/login";
 </interfaces>
 </context>
 
 <tasks>
 
 <task type="auto" tdd="false">
-  <name>Task 1: Lift TailAdmin layout + ScrollToTop verbatim; rewrite AppHeader/AppSidebar; placeholder pages; main.tsx wrappers</name>
+  <name>Task 1: main.tsx wrappers + DEV-gated ReactQueryDevtools</name>
   <files>
-    services/admin-frontend/src/main.tsx,
-    services/admin-frontend/src/layout/AppLayout.tsx,
-    services/admin-frontend/src/layout/AppHeader.tsx,
-    services/admin-frontend/src/layout/AppSidebar.tsx,
-    services/admin-frontend/src/layout/Backdrop.tsx,
-    services/admin-frontend/src/components/common/ScrollToTop.tsx,
-    services/admin-frontend/src/pages/AuthPages/SignIn.tsx,
-    services/admin-frontend/src/pages/Dashboard/Home.tsx,
-    services/admin-frontend/src/pages/Conversations/List.tsx,
-    services/admin-frontend/src/pages/Conversations/Detail.tsx,
-    services/admin-frontend/src/pages/Agents/List.tsx,
-    services/admin-frontend/src/pages/Agents/Edit.tsx,
-    services/admin-frontend/src/pages/OtherPage/NotFound.tsx,
-    services/admin-frontend/src/layout/__tests__/AppLayout.test.tsx
+    services/admin-frontend/src/main.tsx
   </files>
   <read_first>
-    - .planning/phases/07-frontends-user-chat-admin-panel/07-RESEARCH.md §2 lines 666-705 (route table; declarative BrowserRouter from "react-router") + §2 lines 706-783 (file-level guidance + AppHeader/AppSidebar edits)
-    - .planning/phases/07-frontends-user-chat-admin-panel/07-PATTERNS.md §"main.tsx" lines 410-436 (QueryClientProvider + ThemeProvider + SidebarProvider wrap order) + §"App.tsx" lines 366-403 (route table verbatim)
-    - .planning/phases/07-frontends-user-chat-admin-panel/07-UI-SPEC.md §"Component Inventory → Admin FE" lines 274-313 (AppLayout/Sidebar/Topbar/DarkModeToggle requirements) + §"Color → Admin FE" + §"Responsive contract" (sm/md/lg sidebar collapse)
-    - .planning/phases/07-frontends-user-chat-admin-panel/07-CONTEXT.md D-34 (TailAdmin's stock sidebar + topbar; 3 nav items; collapse below md) + D-43 (best-effort logout)
-    - TailAdmin upstream (clone in /tmp/tailadmin/ from 07-06) — files to reference: `src/layout/AppLayout.tsx`, `src/layout/AppHeader.tsx`, `src/layout/AppSidebar.tsx`, `src/layout/Backdrop.tsx`, `src/components/common/ScrollToTop.tsx`, `src/pages/AuthPages/SignIn.tsx`, `src/pages/OtherPage/NotFound.tsx`
+    - .planning/phases/07-frontends-user-chat-admin-panel/07-PATTERNS.md §"main.tsx" lines 410-436 (QueryClientProvider + ThemeProvider + SidebarProvider wrap order)
     - services/admin-frontend/src/lib/queryClient.ts (07-06)
     - services/admin-frontend/src/context/SidebarContext.tsx + ThemeContext.tsx (07-06; verbatim TailAdmin)
+    - CLAUDE.md "Conventions — `.env` is the only config source" (warning #9: ReactQueryDevtools must be DEV-gated, not unconditionally mounted; `import.meta.env.DEV` is Vite's build-time equivalent)
   </read_first>
   <action>
-    1. Lift VERBATIM from TailAdmin/free-react-tailwind-admin-dashboard@&lt;SHA from 07-06 SUMMARY&gt;:
-       - `services/admin-frontend/src/layout/AppLayout.tsx`
-       - `services/admin-frontend/src/layout/Backdrop.tsx`
-       - `services/admin-frontend/src/components/common/ScrollToTop.tsx`
-       - `services/admin-frontend/src/pages/OtherPage/NotFound.tsx`
-       Add `// FORK: VERBATIM from TailAdmin@&lt;SHA&gt;` comment at top of each file.
-    2. Lift `services/admin-frontend/src/layout/AppHeader.tsx` from upstream then EDIT (RESEARCH §2 line 779; comment edits with `// FORK: edited (Phase 7) — drop Notifications, drop Search, keep ThemeToggle + admin email + logout`):
-       - REMOVE: any `<NotificationDropdown>`, `<SearchInput>`/`<HeaderSearch>` markup imports.
-       - KEEP: hamburger button (mobile sidebar trigger), brand mark area (replace with `<Link to="/dashboard">` wrapping `lucide:Bot` + "AgentKit" wordmark — D-07 byte-identical wordmark).
-       - ADD: dark-mode toggle button (lucide:Moon / lucide:Sun) wired to `useTheme()` from `ThemeContext`.
-       - ADD: admin email display (decode JWT via `decodeJwt(localStorage.getItem("jwt") ?? "")?.sub` — fallback "—" if decode fails).
-       - ADD: logout button per D-43:
-         ```tsx
-         const handleLogout = useCallback(() =&gt; {
-           const jwt = localStorage.getItem("jwt");
-           // Best-effort POST; don't await before clearing
-           if (jwt) {
-             fetch(`${import.meta.env.VITE_BACKEND_URL}/api/admin/auth/logout`, {
-               method: "POST",
-               headers: { Authorization: `Bearer ${jwt}` },
-             }).catch(() =&gt; { /* ignore — best-effort */ });
-           }
-           localStorage.removeItem("jwt");
-           window.location.href = "/login";
-         }, []);
-         ```
-       - "Log out" button label is sentence-case per UI-SPEC §"Primary CTAs" line 191.
-    3. Lift `services/admin-frontend/src/layout/AppSidebar.tsx` from upstream then EDIT to render 3 nav items only (RESEARCH §2 line 781). Use `lucide-react` icons (`LayoutDashboard`, `MessagesSquare`, `Bot` — match the brand mark icon for the Agents row):
-       - Top: `<BrandMark>`-equivalent inline (lucide:Bot + "AgentKit" wordmark).
-       - Three `<NavLink>` rows (`react-router` `NavLink` provides `isActive`):
-         - `to="/dashboard"` — icon `LayoutDashboard`, label "Dashboard"
-         - `to="/conversations"` — icon `MessagesSquare`, label "Conversations"
-         - `to="/agents"` — icon `Bot`, label "Agents"
-       - Active styling: `aria-[current=page]:bg-brand-50 aria-[current=page]:text-brand-500` + left border (UI-SPEC §"Color → Admin FE" item 5 — sidebar nav active route).
-       - Drop the SidebarWidget CTA (RESEARCH §2 line 651 marks it OPTIONAL; for v1 we drop).
-       - Comment edits with `// FORK: edited (Phase 7) — 3 nav items only; no SidebarWidget`.
-    4. Lift `services/admin-frontend/src/pages/AuthPages/SignIn.tsx` from upstream then EDIT:
-       - Replace any internal `SignUpForm` link / "Don't have an account?" text — drop entirely (single seeded admin per Phase 3 D-01; UI-SPEC §"Voice constraints" — no marketing copy).
-       - Body imports `<SignInForm>` from `../../components/auth/SignInForm` (Task 2).
-    5. Create placeholder pages:
-       - `services/admin-frontend/src/pages/Dashboard/Home.tsx`:
-         ```tsx
-         export default function DashboardPage() {
-           return (
-             &lt;div className="p-8"&gt;
-               &lt;h1 className="text-lg font-semibold leading-tight mb-4"&gt;Dashboard&lt;/h1&gt;
-               &lt;p className="text-sm text-gray-500 dark:text-gray-400"&gt;
-                 Coming in plan 07-09 — KPI tiles, charts, range/granularity controls.
-               &lt;/p&gt;
-             &lt;/div&gt;
-           );
-         }
-         ```
-       - `services/admin-frontend/src/pages/Conversations/List.tsx` — same shape, "Coming in plan 07-10".
-       - `services/admin-frontend/src/pages/Conversations/Detail.tsx` — "Coming in plan 07-11 / 07-12".
-       - `services/admin-frontend/src/pages/Agents/List.tsx` — "Coming in plan 07-13".
-       - `services/admin-frontend/src/pages/Agents/Edit.tsx` — "Coming in plan 07-13".
-    6. Replace `services/admin-frontend/src/main.tsx` with the wrapper stack (07-PATTERNS lines 414-435 verbatim):
+    1. Replace `services/admin-frontend/src/main.tsx` with the wrapper stack (07-PATTERNS lines 414-435 base; ReactQueryDevtools wrapped in `import.meta.env.DEV` per warning #9 fix):
        ```tsx
        import { StrictMode } from "react";
        import { createRoot } from "react-dom/client";
@@ -251,75 +159,29 @@ window.location.href = "/login";
                  &lt;App /&gt;
                &lt;/SidebarProvider&gt;
              &lt;/ThemeProvider&gt;
-             &lt;ReactQueryDevtools initialIsOpen={false} /&gt;
+             {/* CLAUDE.md `.env`-only config spirit: DEV-only devtools (warning #9 fix). */}
+             {import.meta.env.DEV &amp;&amp; &lt;ReactQueryDevtools initialIsOpen={false} /&gt;}
            &lt;/QueryClientProvider&gt;
          &lt;/StrictMode&gt;,
        );
        ```
        The `ThemeContext` and `SidebarContext` exact provider component names depend on what TailAdmin upstream exports — verify in /tmp/tailadmin/src/context/. Adjust imports to match.
-    7. Create `services/admin-frontend/src/layout/__tests__/AppLayout.test.tsx` (smoke + sidebar collapse responsive snapshot per AFE-04):
-       ```tsx
-       import { describe, expect, it } from "vitest";
-       import { renderWithQueryClient } from "../../test/renderWithQueryClient";
-       import { MemoryRouter } from "react-router";
-       import { ThemeProvider } from "../../context/ThemeContext";
-       import { SidebarProvider } from "../../context/SidebarContext";
-       import AppLayout from "../AppLayout";
-
-       function renderLayout(initialEntries = ["/dashboard"]) {
-         return renderWithQueryClient(
-           &lt;MemoryRouter initialEntries={initialEntries}&gt;
-             &lt;ThemeProvider&gt;
-               &lt;SidebarProvider&gt;
-                 &lt;AppLayout /&gt;
-               &lt;/SidebarProvider&gt;
-             &lt;/ThemeProvider&gt;
-           &lt;/MemoryRouter&gt;,
-         );
-       }
-
-       describe("AppLayout", () =&gt; {
-         it("renders the three nav links: Dashboard, Conversations, Agents", () =&gt; {
-           const { getByText } = renderLayout();
-           expect(getByText("Dashboard")).toBeInTheDocument();
-           expect(getByText("Conversations")).toBeInTheDocument();
-           expect(getByText("Agents")).toBeInTheDocument();
-         });
-
-         it("renders the AgentKit wordmark in the sidebar", () =&gt; {
-           const { getAllByText } = renderLayout();
-           // Wordmark may appear in sidebar header AND topbar — assert ≥1.
-           expect(getAllByText("AgentKit").length).toBeGreaterThanOrEqual(1);
-         });
-
-         it("renders a hamburger button (mobile sidebar trigger)", () =&gt; {
-           const { container } = renderLayout();
-           // TailAdmin's hamburger has aria-label "Toggle sidebar" or similar — adjust to actual upstream label
-           const hamburger = container.querySelector("button[aria-label*='sidebar' i]");
-           expect(hamburger).not.toBeNull();
-         });
-       });
-       ```
-       The `aria-label*='sidebar'` selector is intentionally loose to tolerate TailAdmin's exact label string. If the upstream uses a different aria-label (e.g., "Open menu"), update the selector accordingly during execution.
-    8. Run the suite: `docker compose exec -T admin-frontend npm run test`. Expect 6 (07-06 baseline) + 3 = 9 passed.
   </action>
   <verify>
-    <automated>cd /Users/anzozulia/Desktop/agentkit_scaffold_tech_demo &amp;&amp; grep -c "QueryClientProvider" services/admin-frontend/src/main.tsx &amp;&amp; grep -c "ThemeProvider" services/admin-frontend/src/main.tsx &amp;&amp; grep -c "SidebarProvider" services/admin-frontend/src/main.tsx &amp;&amp; grep -c '"Dashboard"' services/admin-frontend/src/layout/AppSidebar.tsx &amp;&amp; grep -c '"Conversations"' services/admin-frontend/src/layout/AppSidebar.tsx &amp;&amp; grep -c '"Agents"' services/admin-frontend/src/layout/AppSidebar.tsx &amp;&amp; ! grep -i "Notification" services/admin-frontend/src/layout/AppHeader.tsx &amp;&amp; grep -c "best-effort" services/admin-frontend/src/layout/AppHeader.tsx &amp;&amp; docker compose exec -T admin-frontend npm run test -- src/layout/__tests__/AppLayout.test.tsx 2>&amp;1 | tail -8</automated>
+    <automated>cd /Users/anzozulia/Desktop/agentkit_scaffold_tech_demo &amp;&amp; grep -c "QueryClientProvider" services/admin-frontend/src/main.tsx &amp;&amp; grep -c "ThemeProvider" services/admin-frontend/src/main.tsx &amp;&amp; grep -c "SidebarProvider" services/admin-frontend/src/main.tsx &amp;&amp; grep -c "import.meta.env.DEV" services/admin-frontend/src/main.tsx &amp;&amp; grep -c "ReactQueryDevtools" services/admin-frontend/src/main.tsx</automated>
   </verify>
   <acceptance_criteria>
-    - `services/admin-frontend/src/main.tsx` wraps `<App />` in `<QueryClientProvider>` → `<ThemeProvider>` → `<SidebarProvider>` → child; AND mounts `<ReactQueryDevtools />`.
-    - `services/admin-frontend/src/layout/AppSidebar.tsx` renders exactly 3 NavLink rows with text "Dashboard" / "Conversations" / "Agents".
-    - `services/admin-frontend/src/layout/AppHeader.tsx` does NOT contain `Notification` (case-insensitive grep returns 0). Contains the literal `best-effort` comment for the logout flow.
-    - All 5 placeholder pages exist with "Coming in plan 07-NN" copy.
-    - AppLayout test exits 0 with 3 passed.
+    - `services/admin-frontend/src/main.tsx` wraps `<App />` in `<QueryClientProvider>` → `<ThemeProvider>` → `<SidebarProvider>` → child.
+    - `<ReactQueryDevtools initialIsOpen={false} />` is wrapped in `{import.meta.env.DEV && ...}` (warning #9 fix — production bundle excludes devtools render path).
+    - `services/admin-frontend/src/main.tsx` contains the literal pattern `import.meta.env.DEV` (verified by grep).
   </acceptance_criteria>
   <done>
-    Layout shell + 5 placeholder pages + main.tsx wrappers ready; later plans replace placeholders one by one without touching the layout.
+    main.tsx wired with the wrapper stack; ReactQueryDevtools is DEV-only.
   </done>
 </task>
 
 <task type="auto" tdd="true">
-  <name>Task 2: SignInForm + ProtectedRoute + App.tsx route table; sanitize redirect; tests</name>
+  <name>Task 2: SignInForm + ProtectedRoute + App.tsx route table; sanitize redirect; 11 RTL tests</name>
   <files>
     services/admin-frontend/src/App.tsx,
     services/admin-frontend/src/components/auth/SignInForm.tsx,
@@ -333,6 +195,7 @@ window.location.href = "/login";
     - .planning/phases/07-frontends-user-chat-admin-panel/07-UI-SPEC.md §"Primary CTAs" line 185 ("Sign in") + §"Error states" lines 211-214 ("Wrong email or password." inline above Sign In; "We couldn't reach the server. Check your connection and try again." for network/5xx; "Session expired — please sign in." callout above the form when `redirect` query param is present) + §"Color → Admin FE" item 1 (Login Sign In button uses brand-500)
     - .planning/phases/07-frontends-user-chat-admin-panel/07-CONTEXT.md D-26 (route table) + D-33 (Login screen shape) + D-36 (react-hook-form + zod)
     - services/admin-frontend/src/lib/jwt.ts (07-06 — decodeJwt for ProtectedRoute)
+    - services/admin-frontend/src/layout/AppLayout.tsx (07-07a — wrapped under ProtectedRoute)
     - services/backend/app/api/admin/auth.py (POST /login, /logout, /me — already shipped Phase 3)
   </read_first>
   <behavior>
@@ -624,7 +487,7 @@ window.location.href = "/login";
        });
        ```
        Each test follows the standard pattern: render, drive userEvent input, mock fetch, assert state. For the sanitization tests (6 + 7), navigate is verified by the route swap (`screen.getByTestId("route-dashboard")` after submit) — sanitization renders /dashboard, NOT the malicious URL.
-    6. Run all admin-FE tests: `docker compose exec -T admin-frontend npm run test`. Expect 9 (from Task 1) + 11 (8 SignInForm + 3 ProtectedRoute) = 20 passed.
+    6. Run all admin-FE tests: `docker compose exec -T admin-frontend npm run test`. Expect 9 (07-07a) + 11 (8 SignInForm + 3 ProtectedRoute) = 20 passed.
   </action>
   <verify>
     <automated>cd /Users/anzozulia/Desktop/agentkit_scaffold_tech_demo &amp;&amp; grep -c 'sanitizeRedirect' services/admin-frontend/src/components/auth/SignInForm.tsx &amp;&amp; grep -c '!raw.startsWith("/") || raw.startsWith("//")' services/admin-frontend/src/components/auth/SignInForm.tsx &amp;&amp; grep -c "Wrong email or password" services/admin-frontend/src/components/auth/SignInForm.tsx &amp;&amp; grep -c "Session expired" services/admin-frontend/src/components/auth/SignInForm.tsx &amp;&amp; grep -c "decodeJwt" services/admin-frontend/src/components/auth/ProtectedRoute.tsx &amp;&amp; grep -c "ProtectedRoute" services/admin-frontend/src/App.tsx &amp;&amp; grep -c '"react-router"' services/admin-frontend/src/App.tsx &amp;&amp; ! grep '"react-router-dom"' services/admin-frontend/src/App.tsx &amp;&amp; docker compose exec -T admin-frontend npm run test 2>&amp;1 | tail -10</automated>
@@ -635,10 +498,10 @@ window.location.href = "/login";
     - SignInForm renders `"Session expired — please sign in."` callout when `?redirect` query param is present.
     - `services/admin-frontend/src/components/auth/ProtectedRoute.tsx` imports `decodeJwt` and uses `payload.exp * 1000 < Date.now()` for expiry check.
     - `services/admin-frontend/src/App.tsx` imports from `"react-router"` (NOT `"react-router-dom"`).
-    - All 11 new tests pass + the 9 from Task 1 = 20 total green: `docker compose exec -T admin-frontend npm run test` exits 0 with `20 passed`.
+    - All 11 new tests pass + the 9 from 07-07a = 20 total green: `docker compose exec -T admin-frontend npm run test` exits 0 with `20 passed`.
   </acceptance_criteria>
   <done>
-    Auth shell complete: ProtectedRoute guards every protected route; SignInForm validates + sanitizes; App.tsx routes are wired; logout flow in AppHeader works; AFE-02/03/04/05/06 all advanced.
+    Auth shell complete: ProtectedRoute guards every protected route; SignInForm validates + sanitizes; App.tsx routes wrap protected pages in `<AppLayout>`; AFE-02/06 advanced.
   </done>
 </task>
 
@@ -651,36 +514,36 @@ window.location.href = "/login";
 |----------|-------------|
 | `?redirect=&lt;raw&gt;` query param | UNTRUSTED until sanitized; must reject `//evil.com`, `javascript:`, `http://...` |
 | Login form pre-auth POST | Documented exception to apiClient (no JWT yet); 401 surfaces inline, not in apiClient redirect |
-| `localStorage.jwt` mutation in SignInForm + Logout | The two endpoints that legitimately set/clear this key |
-| TailAdmin verbatim layout files | Diff reviewable; SHA-pinned per Pitfall E |
+| `localStorage.jwt` mutation in SignInForm | The legitimate set path |
+| `import.meta.env.DEV` build-time flag | Vite injects at build; production bundle has DEV=false |
 
 ## STRIDE Threat Register
 
 | Threat ID | Category | Component | Disposition | Mitigation Plan |
 |-----------|----------|-----------|-------------|-----------------|
-| T-07-07-01 | T (Open redirect) | SignInForm `?redirect` | mitigate | `sanitizeRedirect` rejects anything not starting with `/` or starting with `//`. Test 6+7 verify against `//evil.com` and `javascript:alert(1)`. RESEARCH §"Security Domain" line 2197. |
-| T-07-07-02 | I (Info Disclosure — Login bypasses apiClient) | SignInForm pre-auth POST | accept | Documented exception — there's no JWT yet to send through apiClient. Lint enforcement deferred to Phase 8 polish. |
-| T-07-07-03 | T (XSS via JWT payload `sub` field rendered in topbar) | AppHeader email display | mitigate | `decodeJwt(...)?.sub` returns a string from the JWT payload; rendered via React text content (NOT `dangerouslySetInnerHTML`). The JWT itself is server-issued (Phase 3 D-09 argon2-cffi + PyJWT) so a tampered token would fail the server-side decode on the next request. |
-| T-07-07-04 | I (Info Disclosure — JWT in URL) | SignInForm onSubmit | mitigate | JWT is stored in localStorage, NOT in any URL or query string. Login navigation uses `navigate(redirect)` which is path-only. RESEARCH §"Security Domain" line 2207. |
-| T-07-07-05 | I (Info Disclosure — logout doesn't invalidate token server-side) | AppHeader logout | accept | Best-effort POST per D-43; if it fails, token stays valid until natural expiry. Project-locked trade-off; commercial forks add denylist. RESEARCH §"Security Domain" line 2195. |
-| T-07-07-06 | T (Tampering — ProtectedRoute trust boundary inverted) | ProtectedRoute decode | mitigate | Local exp check is DEFENSE-IN-DEPTH ONLY. Even if attacker forges a JWT with future exp, every protected REST call hits `apiClient` → backend signature-verifies (Phase 3 D-09 + 03-11 hardening). The local check just prevents a forged token from rendering an empty admin shell. RESEARCH §"Security Domain" line 2174. |
+| T-07-07b-01 | T (Open redirect) | SignInForm `?redirect` | mitigate | `sanitizeRedirect` rejects anything not starting with `/` or starting with `//`. Test 6+7 verify against `//evil.com` and `javascript:alert(1)`. RESEARCH §"Security Domain" line 2197. |
+| T-07-07b-02 | I (Info Disclosure — Login bypasses apiClient) | SignInForm pre-auth POST | accept | Documented exception — there's no JWT yet to send through apiClient. Lint enforcement deferred to Phase 8 polish. |
+| T-07-07b-03 | I (Info Disclosure — JWT in URL) | SignInForm onSubmit | mitigate | JWT is stored in localStorage, NOT in any URL or query string. Login navigation uses `navigate(redirect)` which is path-only. RESEARCH §"Security Domain" line 2207. |
+| T-07-07b-04 | T (Tampering — ProtectedRoute trust boundary inverted) | ProtectedRoute decode | mitigate | Local exp check is DEFENSE-IN-DEPTH ONLY. Even if attacker forges a JWT with future exp, every protected REST call hits `apiClient` → backend signature-verifies (Phase 3 D-09 + 03-11 hardening). The local check just prevents a forged token from rendering an empty admin shell. RESEARCH §"Security Domain" line 2174. |
+| T-07-07b-05 | I (Info Disclosure — devtools leaking query state in production) | ReactQueryDevtools | mitigate | `import.meta.env.DEV` gate ensures Vite build excludes the devtools render path in `npm run build` output (warning #9 fix). |
 </threat_model>
 
 <verification>
 - All 20 admin-FE tests green.
-- `docker compose exec -T admin-frontend npm run build` exits 0.
-- Manual smoke (recorded in 07-15 wave-end UAT): visit `http://localhost:5174/`, redirected to `/login`; submit valid creds, land on `/dashboard` placeholder; click Conversations, Agents nav; toggle dark mode; logout returns to `/login`.
+- `docker compose exec -T admin-frontend npm run build` exits 0 AND the production bundle does NOT include ReactQueryDevtools (verified by inspecting `dist/` HTML for the absence of devtools mount markers).
+- Manual smoke (recorded in 07-16 wave-end UAT): visit `http://localhost:5174/`, redirected to `/login`; submit valid creds, land on `/dashboard` placeholder; click Conversations, Agents nav; toggle dark mode; logout returns to `/login`.
 </verification>
 
 <success_criteria>
-- AFE-02 / AFE-03 / AFE-04 / AFE-05 / AFE-06 all advanced; routing shell + login + protected layout fully tested.
-- 07-08 onwards can replace placeholder pages without modifying App.tsx, layout, or auth components.
+- AFE-02 / AFE-06 advanced; routing shell + login + protected layout fully tested.
+- ReactQueryDevtools is DEV-only (warning #9 closed).
+- 07-08..07-14 can replace placeholder pages without modifying App.tsx, layout, or auth components.
 </success_criteria>
 
 <output>
-After completion, create `.planning/phases/07-frontends-user-chat-admin-panel/07-07-SUMMARY.md`. Capture:
+After completion, create `.planning/phases/07-frontends-user-chat-admin-panel/07-07b-SUMMARY.md`. Capture:
 - Final test count (20) + which tests are RTL-behaviour vs smoke.
-- Note any TailAdmin upstream divergences encountered (e.g., specific aria-label strings used in AppLayout test selector).
+- Note any TailAdmin upstream divergences encountered (e.g., specific ThemeProvider/SidebarProvider component names).
 - Confirmation that `react-router` (NOT `react-router-dom`) is imported everywhere.
-- Confirmation of D-43 logout best-effort pattern (no `await` before `localStorage.removeItem`).
+- Confirmation of `import.meta.env.DEV` gate on ReactQueryDevtools (grep verification + `npm run build` output check that devtools is tree-shaken).
 </output>
