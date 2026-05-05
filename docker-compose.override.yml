@@ -43,8 +43,12 @@ services:
     # CR-02: vite.config.ts drives port (5173); --host kept since the config
     # binds to 0.0.0.0 inside the container.
     command: ["sh", "-c", "npm ci && npm run dev -- --host 0.0.0.0"]
-    # Override published port — Vite dev server speaks 5173 directly (not nginx 80)
-    ports:
+    # Override published port — Vite dev server speaks 5173 directly (not nginx 80).
+    # !override replaces the base file's `ports: - "5173:80"` instead of concatenating
+    # — Compose v2 default-merges lists, which would produce a phantom dual-bind on
+    # host port 5173 and fail container start with "port already allocated".
+    # Compose v2.24+ semantics.
+    ports: !override
       - "5173:5173"
 
   admin-frontend:
@@ -63,8 +67,10 @@ services:
     # CR-02: vite.config.ts now drives port (5174); --host kept since the
     # admin config copy-paste still binds to 0.0.0.0 inside the container.
     command: ["sh", "-c", "npm ci && npm run dev -- --host 0.0.0.0"]
-    # Override published port — Vite dev server speaks 5174 directly (not nginx 80)
-    ports:
+    # Override published port — Vite dev server speaks 5174 directly (not nginx 80).
+    # !override replaces the base file's `ports: - "5174:80"` instead of concatenating
+    # (see user-frontend block above). Compose v2.24+ semantics.
+    ports: !override
       - "5174:5174"
 
 # IN-07: declare the named node_modules volumes so `docker volume ls` reports
