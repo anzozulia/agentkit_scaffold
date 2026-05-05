@@ -1,4 +1,4 @@
-import { render } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 const mockUseChatKit = vi.fn(() => ({ control: { __mock__: true } }));
@@ -46,5 +46,35 @@ describe("ChatKitPanel", () => {
     const onError = opts.onError as (e: { error: unknown }) => void;
     onError({ error: { status: 401 } });
     expect(onSessionExpired).toHaveBeenCalled();
+  });
+
+  it("composer.attachments.accept includes image/* with png/jpg/jpeg/webp + application/pdf (UFE-06 allowlist)", () => {
+    render(<ChatKitPanel scheme="light" onSessionExpired={vi.fn()} />);
+    const opts = mockUseChatKit.mock.calls.at(-1)![0] as Record<string, unknown>;
+    const composer = opts.composer as {
+      attachments: { accept: Record<string, string[]> };
+    };
+    expect(composer.attachments.accept["image/*"]).toEqual([
+      ".png",
+      ".jpg",
+      ".jpeg",
+      ".webp",
+    ]);
+    expect(composer.attachments.accept["application/pdf"]).toEqual([".pdf"]);
+  });
+
+  it("non-401 onError renders ChatKitErrorFallback (no session expire)", () => {
+    const onSessionExpired = vi.fn();
+    render(<ChatKitPanel scheme="light" onSessionExpired={onSessionExpired} />);
+    const opts = mockUseChatKit.mock.calls.at(-1)![0] as Record<string, unknown>;
+    const onError = opts.onError as (e: { error: unknown }) => void;
+    // Suppress the panel's console.error in this test.
+    const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    act(() => {
+      onError({ error: { status: 500 } });
+    });
+    expect(screen.getByText("Something went wrong.")).toBeInTheDocument();
+    expect(onSessionExpired).not.toHaveBeenCalled();
+    errSpy.mockRestore();
   });
 });
