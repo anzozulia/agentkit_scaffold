@@ -100,7 +100,7 @@ Requirements for initial release. Each maps to roadmap phases.
 - [ ] **UFE-02**: A pre-chat screen with a single name input gates access to the chat; the entered name is sent to the backend and bound to the conversation
 - [ ] **UFE-03**: After name entry, the chat panel mounts using ChatKit defaults (streaming, typing indicators, retry, regenerate, attachment previews, copy, message timestamps)
 - [x] **UFE-04** *(SUPERSEDED by Phase 4 D-19 LOCKED — 2026-05-05)*: Phase 4 D-19 LOCKED — sliding-1h HttpOnly cookie auto-reissues on every /api/chatkit* request; ChatKitPanel's onError handler maps HTTP 401 to onSessionExpired which clears local state and re-prompts the pre-chat name screen per Phase 4 D-19. Original wording: ~~"ChatKit `getClientSecret` refresh handler is wired so the chat session survives token rotation"~~. Rationale in `.planning/phases/04-chatkit-integration/04-CONTEXT.md` D-19.
-- [ ] **UFE-05**: User frontend renders an inline handoff indicator when the AI hands off between agents ("Connecting you with Returns specialist…")
+- [x] **UFE-05** *(SUPERSEDED by Phase 7 D-13 — 2026-05-05)*: User FE renders pure messaging like the OpenAI demo — NO handoff indicator and NO agent metadata. Agent identity is admin-side only (Phase 7 D-14 agent-name pill in Conversation Detail). Original wording: ~~"User frontend renders an inline handoff indicator when the AI hands off between agents ('Connecting you with Returns specialist…')"~~. Rationale in `.planning/phases/07-frontends-user-chat-admin-panel/07-CONTEXT.md` D-13.
 - [ ] **UFE-06**: User frontend supports image and document uploads natively via ChatKit
 - [ ] **UFE-07**: User frontend has a polished theme (accent colour + light/dark) consistent with the overall demo
 
@@ -301,7 +301,7 @@ Which phases cover which requirements. Updated during roadmap creation.
 | UFE-02 | Phase 7 | Pending |
 | UFE-03 | Phase 7 | Pending |
 | UFE-04 | Phase 7 | Superseded |
-| UFE-05 | Phase 7 | Pending |
+| UFE-05 | Phase 7 | Superseded |
 | UFE-06 | Phase 7 | Pending |
 | UFE-07 | Phase 7 | Pending |
 | AFE-01 | Phase 7 | Pending |
