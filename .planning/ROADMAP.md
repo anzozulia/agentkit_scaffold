@@ -225,8 +225,8 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] 07-09-PLAN.md — Dashboard: 6 KPI tiles + 4 Recharts charts + range/granularity dropdown + shared Skeleton/Empty/Error triplet (DASH-01..06)
 - [x] 07-10-PLAN.md — Conversations List: TanStack Table + 5 filters + chips + URL state + table-to-cards swap (CONV-01..04)
 - [x] 07-11-PLAN.md — Conversation Detail: two-card layout + right-pane swap + ToolCallCard + agent-name pill (CONV-05..08)
-- [ ] 07-12-PLAN.md — useConversationStream hook (Pitfall #15 mitigation) + LiveToggle + JumpToLatestPill + IntersectionObserver (CONV-09/10)
-- [ ] 07-13-PLAN.md — Agents List + Edit page (CodeMirror + dropdown + dirty guard + nav-away confirm + 422 mapping + toast) (AGNT-01..05)
+- [x] 07-12-PLAN.md — useConversationStream hook (Pitfall #15 mitigation) + LiveToggle + JumpToLatestPill + IntersectionObserver (CONV-09/10)
+- [x] 07-13-PLAN.md — Agents List + Edit page (CodeMirror + dropdown + dirty guard + nav-away confirm + 422 mapping + toast) (AGNT-01..05)
 - [ ] 07-14-PLAN.md — Cross-cutting polish: hover-only state wrap + global jsdom shims + dark-mode token sweep
 - [ ] 07-15-PLAN.md — Admin FE wave-end smoke + manual UAT checkpoint (full route walk + AGNT-05 no-restart end-to-end)
 - [ ] 07-16-PLAN.md — Cross-cutting cleanup: REQUIREMENTS.md UFE-05 supersedence + 07-VALIDATION.md task IDs + Makefile test-frontends aggregate
