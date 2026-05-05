@@ -213,7 +213,7 @@ Decimal phases appear between their surrounding integers in numeric order.
   4. The Agents page lists configurable agents and the edit form accepts model (dropdown of models loaded from the backend) + prompt instructions; saving via PATCH validates the model and returns to the list, and the edit takes effect on the next user message without restart
   5. Both frontends are responsive across `sm`/`md`/`lg` breakpoints (sidebar collapses to a hamburger on mobile, tables become card lists or scroll cleanly), support dark mode, use a cohesive accent colour with hover transitions, and the user FE's theme is consistent with the admin panel's
 **Plans:** 17 plans
-- [ ] 07-01-PLAN.md — User FE deps + Vitest harness + lib/config + lib/uploads + BrandMark
+- [x] 07-01-PLAN.md — User FE deps + Vitest harness + lib/config + lib/uploads + BrandMark
 - [ ] 07-02-PLAN.md — Pre-chat name screen + useChatSession hook (UFE-02)
 - [ ] 07-03-PLAN.md — App shell + Home + ChatKitPanel + ThemeToggle + useColorScheme (UFE-01/03/04/07)
 - [ ] 07-04-PLAN.md — ChatKit error fallback + attachment allowlist test extension (UFE-06/07)
