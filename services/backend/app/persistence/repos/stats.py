@@ -1,4 +1,5 @@
-"""StatsRepo — admin dashboard aggregation SQL (Phase 6 D-31..D-34 + D-54..D-55).
+"""StatsRepo — admin dashboard aggregation SQL (Phase 6 D-31..D-34 + D-54..D-55,
+extended with D-24 kpi_sparklines in Phase 7 plan 07-08).
 
 Single public method `overview(range_str, granularity, from_, to, now)` returns a
 StatsOverviewResponse Pydantic model. All percentile math via Postgres
@@ -7,6 +8,13 @@ same-window-immediately-prior (D-33). Bucket alignment via date_trunc (D-54).
 
 Pitfall F: percentile_cont returns Postgres `numeric` → asyncpg `Decimal`.
 Cast to float Python-side; schema fields are typed `float | None`.
+
+Plan 07-08 (D-24) addition: `_kpi_sparklines()` helper computes 6 bucketed
+series (total_conversations, total_messages, avg_messages_per_conversation,
+avg_duration_ms, p50_turn_latency_ms, p95_turn_latency_ms). All buckets share
+date_trunc(:granularity, ts) alignment with `volume.buckets`; percentile_cont
+results pass through `_to_float` for Pitfall F. Per ADR 0001, every WHERE
+clause keeps the org_id filter.
 
 Construction note (Plan 06-05 deviation Rule 3): the StatsRangeMeta and
 ComparisonPeriodMeta sub-models do NOT have populate_by_name=True (only the
@@ -28,9 +36,11 @@ from app.api.admin.schemas import (
     ComparisonPeriodMeta,
     DurationStats,
     KpiMetric,
+    KpiSparklines,
     LatencyByAgent,
     LatencyByTool,
     LatencyMetrics,
+    SparklineBucket,
     StatsKpis,
     StatsOverviewResponse,
     StatsRangeMeta,
@@ -117,6 +127,166 @@ class StatsRepo:
 
     def __init__(self, db: AsyncSession) -> None:
         self._db = db
+
+    async def _kpi_sparklines(
+        self,
+        cur_from: datetime,
+        cur_to: datetime,
+        gran: Literal["hour", "day"],
+    ) -> KpiSparklines:
+        """Compute the 6 KPI sparkline series (D-24, plan 07-08).
+
+        Each series is bucketed via ``date_trunc(:gran, <ts column>)`` so the
+        bucket times align with ``volume.buckets`` for the same window. Every
+        WHERE clause keeps the org_id filter (ADR 0001 invariant). Pitfall F:
+        percentile_cont rows pass through ``_to_float`` at the boundary.
+
+        Series:
+          1. total_conversations  — COUNT(conversations) per bucket of created_at
+          2. total_messages       — COUNT(turns) per bucket of started_at
+          3. avg_messages_per_conversation — AVG(turn_count) per conv-bucket
+          4. avg_duration_ms      — AVG(EXTRACT(EPOCH FROM ended-created)*1000)
+                                    over ended convs only (ended_at IS NOT NULL)
+          5. p50_turn_latency_ms  — percentile_cont(0.5) of Turn.duration_ms
+          6. p95_turn_latency_ms  — percentile_cont(0.95) of Turn.duration_ms
+        """
+        # ---- 1. total_conversations sparkline (parity with volume.buckets) ---
+        conv_bucket = func.date_trunc(gran, Conversation.created_at).label("bucket")
+        conv_stmt = (
+            select(conv_bucket, func.count(Conversation.id).label("n"))
+            .where(
+                Conversation.org_id == SINGLE_TENANT_ORG_ID,
+                Conversation.created_at >= cur_from,
+                Conversation.created_at < cur_to,
+            )
+            .group_by("bucket")
+            .order_by("bucket")
+        )
+        conv_rows = (await self._db.execute(conv_stmt)).all()
+        total_conv_series = [
+            SparklineBucket(t=r.bucket, value=float(int(r.n))) for r in conv_rows
+        ]
+
+        # ---- 2. total_messages sparkline (count turns by started_at bucket) --
+        turn_bucket = func.date_trunc(gran, Turn.started_at).label("bucket")
+        msg_stmt = (
+            select(turn_bucket, func.count(Turn.id).label("n"))
+            .where(
+                Turn.org_id == SINGLE_TENANT_ORG_ID,
+                Turn.started_at >= cur_from,
+                Turn.started_at < cur_to,
+            )
+            .group_by("bucket")
+            .order_by("bucket")
+        )
+        msg_rows = (await self._db.execute(msg_stmt)).all()
+        total_msg_series = [
+            SparklineBucket(t=r.bucket, value=float(int(r.n))) for r in msg_rows
+        ]
+
+        # ---- 3. avg_messages_per_conversation sparkline ---------------------
+        # Per-conv turn_count via correlated subquery, then AVG over
+        # conversations grouped by their created_at bucket. LEFT OUTER JOIN
+        # so a conversation with zero turns contributes turn_count=0 to the
+        # AVG (rather than being excluded).
+        # Subquery: per-conversation turn_count.
+        per_conv_subq = (
+            select(
+                Conversation.id.label("conv_id"),
+                Conversation.created_at.label("created_at"),
+                func.count(Turn.id).label("turn_count"),
+            )
+            .outerjoin(Turn, Turn.conversation_id == Conversation.id)
+            .where(
+                Conversation.org_id == SINGLE_TENANT_ORG_ID,
+                Conversation.created_at >= cur_from,
+                Conversation.created_at < cur_to,
+            )
+            .group_by(Conversation.id, Conversation.created_at)
+            .subquery()
+        )
+        avg_msg_bucket = func.date_trunc(gran, per_conv_subq.c.created_at).label(
+            "bucket"
+        )
+        avg_msg_stmt = (
+            select(avg_msg_bucket, func.avg(per_conv_subq.c.turn_count).label("avg"))
+            .group_by("bucket")
+            .order_by("bucket")
+        )
+        avg_msg_rows = (await self._db.execute(avg_msg_stmt)).all()
+        avg_msg_series = [
+            SparklineBucket(t=r.bucket, value=_to_float(r.avg)) for r in avg_msg_rows
+        ]
+
+        # ---- 4. avg_duration_ms sparkline (ended convs only) ----------------
+        # WHERE ended_at IS NOT NULL excludes active-only buckets entirely
+        # (test_overview_kpi_sparklines_avg_duration_null_for_active_only_window
+        # asserts the resulting series is either empty or value=None per row;
+        # this SQL produces an empty series when no ended convs exist in window).
+        avg_dur_bucket = func.date_trunc(gran, Conversation.created_at).label("bucket")
+        avg_dur_stmt = (
+            select(
+                avg_dur_bucket,
+                func.avg(
+                    func.extract(
+                        "epoch", Conversation.ended_at - Conversation.created_at
+                    )
+                    * 1000
+                ).label("avg"),
+            )
+            .where(
+                Conversation.org_id == SINGLE_TENANT_ORG_ID,
+                Conversation.created_at >= cur_from,
+                Conversation.created_at < cur_to,
+                Conversation.ended_at.is_not(None),
+            )
+            .group_by("bucket")
+            .order_by("bucket")
+        )
+        avg_dur_rows = (await self._db.execute(avg_dur_stmt)).all()
+        avg_dur_series = [
+            SparklineBucket(t=r.bucket, value=_to_float(r.avg)) for r in avg_dur_rows
+        ]
+
+        # ---- 5 + 6. p50/p95 turn-latency sparklines (Pitfall F float-cast) --
+        # percentile_cont returns Postgres numeric → asyncpg Decimal. Per-bucket
+        # group via date_trunc; only completed turns (duration_ms IS NOT NULL).
+        lat_bucket = func.date_trunc(gran, Turn.started_at).label("bucket")
+        lat_stmt = (
+            select(
+                lat_bucket,
+                func.percentile_cont(0.5)
+                .within_group(Turn.duration_ms.asc())
+                .label("p50"),
+                func.percentile_cont(0.95)
+                .within_group(Turn.duration_ms.asc())
+                .label("p95"),
+            )
+            .where(
+                Turn.org_id == SINGLE_TENANT_ORG_ID,
+                Turn.started_at >= cur_from,
+                Turn.started_at < cur_to,
+                Turn.duration_ms.is_not(None),
+            )
+            .group_by("bucket")
+            .order_by("bucket")
+        )
+        lat_rows = (await self._db.execute(lat_stmt)).all()
+        p50_series = [
+            SparklineBucket(t=r.bucket, value=_to_float(r.p50)) for r in lat_rows
+        ]
+        p95_series = [
+            SparklineBucket(t=r.bucket, value=_to_float(r.p95)) for r in lat_rows
+        ]
+
+        return KpiSparklines(
+            total_conversations=total_conv_series,
+            total_messages=total_msg_series,
+            avg_messages_per_conversation=avg_msg_series,
+            avg_duration_ms=avg_dur_series,
+            p50_turn_latency_ms=p50_series,
+            p95_turn_latency_ms=p95_series,
+        )
 
     async def overview(
         self,
@@ -441,6 +611,12 @@ class StatsRepo:
             p95_ms=_to_float(dur_row.p95_ms),
         )
 
+        # ---- KPI sparklines (D-24, plan 07-08) -----------------------------
+        # Bundles 6 series (one per KPI tile) sharing the same window + gran
+        # date_trunc alignment as `volume.buckets`. Percentile_cont rows pass
+        # through `_to_float` for Pitfall F.
+        sparklines = await self._kpi_sparklines(cur_from, cur_to, gran)
+
         # NOTE: StatsRangeMeta + ComparisonPeriodMeta lack populate_by_name=True
         # on the schema (only StatsOverviewResponse has it). We use
         # `model_validate({"from": ..., ...})` rather than kwargs because
@@ -467,4 +643,5 @@ class StatsRepo:
             comparison_period=ComparisonPeriodMeta.model_validate(
                 {"from": prev_from, "to": prev_to}
             ),
+            kpi_sparklines=sparklines,
         )

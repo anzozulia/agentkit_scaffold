@@ -8,6 +8,12 @@ Covers:
 - Volume bucket alignment to date_trunc (D-54)
 - Tool-usage shape [{tool, count, error_count}] (D-55)
 - Range parsing: 24h, 7d, 30d, custom; custom requires from+to
+- kpi_sparklines D-24 reconciliation option (a) — Phase 7 Plan 07-08:
+  6 bucketed series (total_conversations, total_messages,
+  avg_messages_per_conversation, avg_duration_ms, p50_turn_latency_ms,
+  p95_turn_latency_ms); each bucket = SparklineBucket(t, value: float | None);
+  bucket alignment matches volume.buckets (date_trunc by granularity);
+  Pitfall F float-cast applied to percentile_cont rows.
 """
 from __future__ import annotations
 
@@ -29,12 +35,13 @@ def _bearer(token: str) -> dict[str, str]:
 async def test_overview_shape_24h(
     client: AsyncClient, valid_admin_jwt: str
 ) -> None:
-    """REST-05 / D-31: response has all 7 top-level blocks."""
+    """REST-05 / D-31: response has all 7 top-level blocks (+ kpi_sparklines D-24)."""
     resp = await client.get(
         "/api/admin/stats/overview", headers=_bearer(valid_admin_jwt)
     )
     assert resp.status_code == 200, f"unexpected: {resp.status_code} body={resp.text}"
     body = resp.json()
+    # Phase 7 plan 07-08: kpi_sparklines added per D-24.
     assert set(body.keys()) == {
         "range",
         "kpis",
@@ -43,6 +50,7 @@ async def test_overview_shape_24h(
         "tool_usage",
         "durations",
         "comparison_period",
+        "kpi_sparklines",
     }
     # Default range = 24h with granularity=hour.
     assert body["range"]["granularity"] == "hour"
@@ -50,6 +58,25 @@ async def test_overview_shape_24h(
     cp_to = datetime.fromisoformat(body["comparison_period"]["to"].replace("Z", "+00:00"))
     range_from = datetime.fromisoformat(body["range"]["from"].replace("Z", "+00:00"))
     assert cp_to == range_from, "comparison period 'to' must equal range 'from'"
+    # kpi_sparklines must contain all 6 D-24 series (Phase 7 plan 07-08).
+    assert isinstance(body["kpi_sparklines"], dict)
+    assert set(body["kpi_sparklines"].keys()) == {
+        "total_conversations",
+        "total_messages",
+        "avg_messages_per_conversation",
+        "avg_duration_ms",
+        "p50_turn_latency_ms",
+        "p95_turn_latency_ms",
+    }
+    # Each series is a list of SparklineBucket {t, value: float | None}.
+    for series_name, buckets in body["kpi_sparklines"].items():
+        assert isinstance(buckets, list), f"{series_name} not a list"
+        for bucket in buckets:
+            assert set(bucket.keys()) == {"t", "value"}, (
+                f"{series_name} bucket shape wrong: {bucket}"
+            )
+            assert isinstance(bucket["t"], str)
+            assert bucket["value"] is None or isinstance(bucket["value"], (int, float))
 
 
 @pytest.mark.asyncio
@@ -306,3 +333,240 @@ async def test_custom_range_with_from_to(
     rng_to = datetime.fromisoformat(body["range"]["to"].replace("Z", "+00:00"))
     assert rng_from == datetime(2026, 1, 1, tzinfo=UTC)
     assert rng_to == datetime(2026, 1, 8, tzinfo=UTC)
+
+
+# ============================================================================
+# Phase 7 Plan 07-08 — kpi_sparklines (D-24 reconciliation option (a))
+# 6 bucketed series; each bucket = SparklineBucket(t, value: float | None).
+# ============================================================================
+
+
+@pytest.mark.asyncio
+async def test_overview_kpi_sparklines_total_conversations_matches_volume(
+    client: AsyncClient, session: AsyncSession, valid_admin_jwt: str
+) -> None:
+    """D-24: kpi_sparklines.total_conversations bucket alignment matches volume.buckets.
+
+    Both series count conversations created per bucket, just typed differently
+    (volume.buckets[].count is int; kpi_sparklines.total_conversations[].value is
+    float). Same date_trunc(granularity, conversations.created_at) keys + same
+    org_id filter → must produce identical bucket times AND value-vs-count parity.
+
+    Seed: 5 conversations spread across 3 hour-buckets in the last 24h.
+    """
+    base = datetime.now(UTC).replace(minute=0, second=0, microsecond=0) - timedelta(
+        hours=3
+    )
+    # 2 in bucket 0, 2 in bucket 1, 1 in bucket 2.
+    conv_offsets = [
+        (0, 5),
+        (0, 25),
+        (1, 5),
+        (1, 25),
+        (2, 5),
+    ]
+    session.add_all(
+        [
+            Conversation(
+                user_name=f"Match{i}",
+                created_at=base + timedelta(hours=h, minutes=m),
+            )
+            for i, (h, m) in enumerate(conv_offsets)
+        ]
+    )
+    await session.commit()
+
+    resp = await client.get(
+        "/api/admin/stats/overview?range=24h&granularity=hour",
+        headers=_bearer(valid_admin_jwt),
+    )
+    body = resp.json()
+    vol_buckets = body["volume"]["buckets"]
+    spark_buckets = body["kpi_sparklines"]["total_conversations"]
+    # Index by bucket time so order doesn't matter; both filtered by org_id +
+    # date_trunc('hour', conversations.created_at) over the same window.
+    vol_by_t = {b["t"]: b["count"] for b in vol_buckets}
+    spark_by_t = {b["t"]: b["value"] for b in spark_buckets}
+    assert set(vol_by_t.keys()) == set(spark_by_t.keys()), (
+        f"bucket time alignment mismatch: vol={list(vol_by_t.keys())} "
+        f"spark={list(spark_by_t.keys())}"
+    )
+    for t, count in vol_by_t.items():
+        assert spark_by_t[t] == count, (
+            f"bucket {t}: volume.count={count} vs sparkline.value={spark_by_t[t]}"
+        )
+
+
+@pytest.mark.asyncio
+async def test_overview_kpi_sparklines_total_messages_bucketed_correctly(
+    client: AsyncClient, session: AsyncSession, valid_admin_jwt: str
+) -> None:
+    """D-24: kpi_sparklines.total_messages counts turns per bucket via
+    date_trunc(granularity, turns.started_at).
+
+    Seed: 1 conversation with 2 turns in bucket A and 3 turns in bucket B
+    (different hour-buckets). Sparkline must report value=2 in bucket A and
+    value=3 in bucket B.
+    """
+    bucket_a = datetime.now(UTC).replace(minute=0, second=0, microsecond=0) - timedelta(
+        hours=4
+    )
+    bucket_b = bucket_a + timedelta(hours=1)
+    conv = Conversation(user_name="MsgBucketed", created_at=bucket_a)
+    session.add(conv)
+    await session.flush()
+    # 2 turns in bucket A.
+    for i in range(2):
+        session.add(
+            Turn(
+                conversation_id=conv.id,
+                agent_name="TriageAgent",
+                role="assistant",
+                content=f"a{i}",
+                started_at=bucket_a + timedelta(minutes=10 + i),
+                completed_at=bucket_a + timedelta(minutes=10 + i, milliseconds=50),
+                duration_ms=50,
+                model="gpt-5.4",
+            )
+        )
+    # 3 turns in bucket B.
+    for i in range(3):
+        session.add(
+            Turn(
+                conversation_id=conv.id,
+                agent_name="TriageAgent",
+                role="assistant",
+                content=f"b{i}",
+                started_at=bucket_b + timedelta(minutes=10 + i),
+                completed_at=bucket_b + timedelta(minutes=10 + i, milliseconds=60),
+                duration_ms=60,
+                model="gpt-5.4",
+            )
+        )
+    await session.commit()
+
+    resp = await client.get(
+        "/api/admin/stats/overview?range=24h&granularity=hour",
+        headers=_bearer(valid_admin_jwt),
+    )
+    body = resp.json()
+    spark = body["kpi_sparklines"]["total_messages"]
+    by_t = {b["t"]: b["value"] for b in spark}
+    # Truncated bucket keys should land at the hour boundaries.
+    a_iso = bucket_a.isoformat().replace("+00:00", "Z")
+    b_iso = bucket_b.isoformat().replace("+00:00", "Z")
+    # Allow either Z or +00:00 form — the wire shape is one of these per Pydantic.
+    a_alt = bucket_a.isoformat()
+    b_alt = bucket_b.isoformat()
+    a_value = by_t.get(a_iso, by_t.get(a_alt))
+    b_value = by_t.get(b_iso, by_t.get(b_alt))
+    assert a_value == 2, (
+        f"bucket A expected 2 turns, got value={a_value}; series={spark}"
+    )
+    assert b_value == 3, (
+        f"bucket B expected 3 turns, got value={b_value}; series={spark}"
+    )
+
+
+@pytest.mark.asyncio
+async def test_overview_kpi_sparklines_p50_returns_float_not_decimal(
+    client: AsyncClient, session: AsyncSession, valid_admin_jwt: str
+) -> None:
+    """Pitfall F: percentile_cont returns Postgres numeric → asyncpg Decimal.
+
+    The repo MUST coerce via float() at the boundary so JSON serialization
+    works (Pydantic float | None field). Symptom of regression: response
+    body contains Decimal-shaped strings or 500 from Decimal-not-JSON-serializable.
+
+    Seed: 5 turns with deterministic durations in one hour-bucket → p50 sparkline
+    bucket value MUST be a float (not Decimal, not int) and approximately equal
+    the median.
+    """
+    bucket = datetime.now(UTC).replace(minute=0, second=0, microsecond=0) - timedelta(
+        hours=2
+    )
+    conv = Conversation(user_name="PercentileFloat", created_at=bucket)
+    session.add(conv)
+    await session.flush()
+    durations = [10, 20, 30, 40, 100]
+    for i, dur in enumerate(durations):
+        session.add(
+            Turn(
+                conversation_id=conv.id,
+                agent_name="TriageAgent",
+                role="assistant",
+                content=f"t{i}",
+                started_at=bucket + timedelta(minutes=10 + i),
+                completed_at=bucket + timedelta(minutes=10 + i, milliseconds=dur),
+                duration_ms=dur,
+                model="gpt-5.4",
+            )
+        )
+    await session.commit()
+
+    resp = await client.get(
+        "/api/admin/stats/overview?range=24h&granularity=hour",
+        headers=_bearer(valid_admin_jwt),
+    )
+    assert resp.status_code == 200, f"500 likely Pitfall F regression: {resp.text}"
+    body = resp.json()
+    p50_spark = body["kpi_sparklines"]["p50_turn_latency_ms"]
+    # Find the bucket containing our seeded turns.
+    matching = [b for b in p50_spark if b["value"] is not None and b["value"] > 0]
+    assert matching, f"expected at least one non-null p50 bucket; got {p50_spark}"
+    # All non-null values must be JSON numbers (Python int/float after json.loads),
+    # NOT strings (which is how a Decimal would surface if Pitfall F regressed).
+    for b in matching:
+        assert isinstance(b["value"], (int, float)), (
+            f"p50 sparkline bucket value type is {type(b['value']).__name__}, "
+            f"not int/float — Pitfall F regression? bucket={b}"
+        )
+    # The bucket containing our seeded turns must report the median.
+    seed_bucket_value = next(
+        (b["value"] for b in matching if b["value"] == pytest.approx(30.0, abs=0.5)),
+        None,
+    )
+    assert seed_bucket_value is not None, (
+        f"expected a bucket with p50 ≈ 30.0 from seeded durations [10,20,30,40,100]; "
+        f"got {p50_spark}"
+    )
+
+
+@pytest.mark.asyncio
+async def test_overview_kpi_sparklines_avg_duration_null_for_active_only_window(
+    client: AsyncClient, session: AsyncSession, valid_admin_jwt: str
+) -> None:
+    """D-24: kpi_sparklines.avg_duration_ms only considers ended conversations.
+
+    avg_duration_ms = AVG(EXTRACT(EPOCH FROM ended_at - created_at) * 1000)
+    over conversations WHERE ended_at IS NOT NULL. When the window has only
+    active conversations (ended_at IS NULL), the series MUST be either empty
+    OR contain only buckets with value=None.
+    """
+    base = datetime.now(UTC).replace(minute=0, second=0, microsecond=0) - timedelta(
+        hours=2
+    )
+    # 3 active-only conversations (ended_at IS NULL).
+    session.add_all(
+        [
+            Conversation(
+                user_name=f"ActiveOnly{i}",
+                created_at=base + timedelta(minutes=10 * i),
+            )
+            for i in range(3)
+        ]
+    )
+    await session.commit()
+
+    resp = await client.get(
+        "/api/admin/stats/overview?range=24h&granularity=hour",
+        headers=_bearer(valid_admin_jwt),
+    )
+    body = resp.json()
+    avg_dur_spark = body["kpi_sparklines"]["avg_duration_ms"]
+    # Either zero rows (HAVING-style filter on ended_at omits empty buckets),
+    # OR all rows have value=None.
+    for b in avg_dur_spark:
+        assert b["value"] is None, (
+            f"expected None for buckets with no ended conversations; bucket={b}"
+        )
