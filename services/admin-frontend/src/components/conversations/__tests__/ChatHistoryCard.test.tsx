@@ -64,9 +64,21 @@ describe("ChatHistoryCard (with IntersectionObserver auto-scroll)", () => {
   });
 
   it("creates an IntersectionObserver to track the bottom anchor", () => {
-    const spy = vi.fn().mockImplementation(() => new StubIntersectionObserver(() => {}));
-    vi.stubGlobal("IntersectionObserver", spy);
+    let constructed = false;
+    class TrackingObserver {
+      // eslint-disable-next-line @typescript-eslint/no-unused-vars, @typescript-eslint/no-explicit-any
+      constructor(_cb: any, _opts?: any) {
+        constructed = true;
+      }
+      observe(): void {}
+      unobserve(): void {}
+      disconnect(): void {}
+      takeRecords(): unknown[] {
+        return [];
+      }
+    }
+    vi.stubGlobal("IntersectionObserver", TrackingObserver);
     render(<ChatHistoryCard messages={sampleMessages} />);
-    expect(spy).toHaveBeenCalled();
+    expect(constructed).toBe(true);
   });
 });

@@ -32,10 +32,7 @@ import type {
   TurnDetail,
 } from "../../types/api";
 
-function makeWrapper(): {
-  client: QueryClient;
-  wrapper: (props: { children: ReactNode }) => JSX.Element;
-} {
+function makeWrapper() {
   const client = new QueryClient({
     defaultOptions: {
       queries: { retry: false, gcTime: 0, staleTime: 0 },

@@ -1,20 +1,63 @@
 // services/admin-frontend/src/components/conversations/ChatHistoryCard.tsx
 //
-// Static (snapshot-only) chat history card for Phase 7 07-11. 07-12
-// will layer IntersectionObserver-based auto-scroll + JumpToLatestPill
-// (D-15) on top — this file MUST remain stable through that change.
+// Phase 7 07-12 — adds IntersectionObserver-based auto-scroll on top of
+// 07-11's static render path. When the user is at (or near) the bottom
+// of the chat history, new messages auto-scroll into view; when scrolled
+// up, the JumpToLatestPill (D-15) appears at bottom-centre and clicking
+// it scrolls back to the latest.
 //
-// Empty state copy (D-31 / UI-SPEC §"Empty states" line 199): heading
-// "Conversation hasn't started." + body "Waiting for the first message."
+// Pattern: 07-PATTERNS §"ChatHistoryCard.tsx" lines 793-829 +
+// RESEARCH §4 lines 1037-1083 (IntersectionObserver root = scroll
+// container, threshold 0, rootMargin "100px" so we treat anything
+// within 100px of the anchor as "at bottom").
+//
+// Empty-state copy (D-31 / UI-SPEC §"Empty states" line 199) preserved
+// verbatim from 07-11: "Conversation hasn't started." /
+// "Waiting for the first message."
 
-import MessageBubble, { type Message } from "./MessageBubble";
+import { useEffect, useRef, useState } from "react";
 import EmptyState from "../shared/EmptyState";
+import JumpToLatestPill from "./JumpToLatestPill";
+import MessageBubble, { type Message } from "./MessageBubble";
 
 type Props = {
   messages: Message[];
 };
 
 export default function ChatHistoryCard({ messages }: Props) {
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const bottomAnchorRef = useRef<HTMLDivElement>(null);
+  const [isAtBottom, setIsAtBottom] = useState(true);
+  const lastCountRef = useRef(messages.length);
+
+  // Watch the bottom anchor — set isAtBottom when within 100px of bottom.
+  useEffect(() => {
+    const anchor = bottomAnchorRef.current;
+    if (!anchor || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(
+      ([entry]) => setIsAtBottom(entry.isIntersecting),
+      { root: scrollContainerRef.current, threshold: 0, rootMargin: "100px" },
+    );
+    observer.observe(anchor);
+    return () => observer.disconnect();
+  }, []);
+
+  // Auto-scroll on new message ONLY when user is at bottom (D-15).
+  useEffect(() => {
+    if (
+      messages.length > lastCountRef.current &&
+      isAtBottom &&
+      bottomAnchorRef.current
+    ) {
+      bottomAnchorRef.current.scrollIntoView({ behavior: "smooth" });
+    }
+    lastCountRef.current = messages.length;
+  }, [messages.length, isAtBottom]);
+
+  const jumpToLatest = () => {
+    bottomAnchorRef.current?.scrollIntoView({ behavior: "smooth" });
+  };
+
   if (messages.length === 0) {
     return (
       <div className="rounded-2xl bg-white dark:bg-gray-dark flex-1 min-h-0 flex items-center justify-center">
@@ -26,10 +69,17 @@ export default function ChatHistoryCard({ messages }: Props) {
     );
   }
   return (
-    <div className="rounded-2xl bg-white dark:bg-gray-dark flex-1 min-h-0 overflow-y-auto p-6 space-y-4">
-      {messages.map((m) => (
-        <MessageBubble key={m.id} message={m} />
-      ))}
+    <div className="relative rounded-2xl bg-white dark:bg-gray-dark flex-1 min-h-0 overflow-hidden">
+      <div
+        ref={scrollContainerRef}
+        className="h-full overflow-y-auto p-6 space-y-4"
+      >
+        {messages.map((m) => (
+          <MessageBubble key={m.id} message={m} />
+        ))}
+        <div ref={bottomAnchorRef} className="h-1" />
+      </div>
+      {!isAtBottom && <JumpToLatestPill onClick={jumpToLatest} />}
     </div>
   );
 }
