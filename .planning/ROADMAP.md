@@ -21,7 +21,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 5: Multi-Agent AI Core + Persist Observability** - Triage + 3 subagents with native handoffs, dynamic models, `PersistRunHooks` writing turns/tool calls + emitting metrics + publishing to bus (completed 2026-05-04; HUMAN-UAT pending for 4 live-LLM items)
 - [x] **Phase 6: Admin REST + WebSocket Live Stream** - Admin REST surface (conversations, agents, stats) and the single sanctioned WS for live-conversation streaming (completed 2026-05-04; 12 code-review findings resolved post-verification)
 - [x] **Phase 7: Frontends — User Chat + Admin Panel** - User pre-chat + ChatKit panel and admin login/dashboard/conversations/agents pages, built in parallel (completed 2026-05-05)
-- [ ] **Phase 7.1: Phase 7 Gap Closure (INSERTED)** - Lock in 6 UAT hotfixes with regression tests; close plan-spec drift discovered when running real ChatKit messages end-to-end
+- [x] **Phase 7.1: Phase 7 Gap Closure (INSERTED)** - Lock in 6 UAT hotfixes with regression tests; close plan-spec drift discovered when running real ChatKit messages end-to-end (completed 2026-05-05)
 - [ ] **Phase 8: Observability Tooling, Containerisation & Demo Hardening** - Grafana provisioning, Dockerfiles + compose profiles, realistic seed, deviation-tested `make demo`, fork checklist finalised
 
 ## Phase Details
@@ -262,7 +262,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] 07.1-04-PLAN.md — PersistRunHooks turn_id_var.set(None) + Runner.run_streamed lifecycle integration test (Gap 5 source fix; SC-3 + SC-6)
 - [x] 07.1-05-PLAN.md — Extract _derive_role to chatkit/decode.py + admin Detail integration test (Gap 6 backend; SC-4)
 - [x] 07.1-06-PLAN.md — Per-FE .env.example files + README Environment sections (Gaps 1 + 3 docs; SC-7)
-- [ ] 07.1-07-PLAN.md — ROADMAP completion verification + Phase 7.1 finalization (cosmetic SC-8)
+- [x] 07.1-07-PLAN.md — ROADMAP completion verification + Phase 7.1 finalization (cosmetic SC-8)
 **Guardrails (carried forward)**:
   - Pitfall #15 (TanStack/WS double-source) — applies to any test that mocks ChatKit; mocks must match real payload shape
   - Pitfall #25 (TailAdmin licensing) — gap-closure cannot lift any new TailAdmin Pro components
@@ -302,5 +302,5 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8
 | 5. Multi-Agent AI Core + Persist Observability | 8/8 | Complete (HUMAN-UAT pending) | 2026-05-04 |
 | 6. Admin REST + WebSocket Live Stream | 6/6 | Complete   | 2026-05-04 |
 | 7. Frontends — User Chat + Admin Panel | 17/17 | Complete (HUMAN-UAT pending) | 2026-05-05 |
-| 7.1. Phase 7 Gap Closure (INSERTED) | 0/7 | Planned | - |
+| 7.1. Phase 7 Gap Closure (INSERTED) | 7/7 | Complete | 2026-05-05 |
 | 8. Observability Tooling, Containerisation & Demo Hardening | 0/TBD | Not started | - |
