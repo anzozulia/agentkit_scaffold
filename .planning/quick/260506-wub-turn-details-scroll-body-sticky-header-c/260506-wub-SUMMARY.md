@@ -96,3 +96,15 @@ None.
 - [x] Full vitest run under TZ=UTC passes (190/190; +3 over baseline).
 
 ## Self-Check: PASSED
+
+## Post-merge hotfix (2026-05-06)
+
+User-reported regression after the initial `84be003` shipped: live UAT showed the right-card body still wasn't scrolling when a `search_products` tool call expanded its JSON, AND the chat card on the left scrolled to the top and became unscrollable.
+
+**Diagnosis:** the body div had `flex-1 overflow-y-auto` but missing `min-h-0`. Flex children default to `min-height: auto` (= cannot shrink below content size). A large `<pre>` of JSON pushed the body taller than its container, the grid row stretched to fit, the outer page wrapper's `overflow-hidden` clipped it visually but the layout still stretched. ChatHistoryCard's `h-full` resolved to the now-stretched grid row — taller than viewport — leaving its scroll container bigger than what's visible (looked like "scrolled to top, unscrollable").
+
+**Fix (commit `ebc1ece`):** one-token addition — `flex-1 min-h-0 overflow-y-auto`. Both cards now bound to their grid row; both scroll independently when content overflows.
+
+**Test impact:** none new added (the existing structural sticky-header test asserts `flex-1` and `overflow-y-auto` but not `min-h-0` because that's a layout-correctness invariant rather than a contract assertion). 190/190 vitest still green.
+
+This hotfix authorised by the user as a bypass of the GSD-quick workflow given the surgical scope (one-token CSS fix on a file already in the same task's scope).
