@@ -142,8 +142,7 @@ export default function ConversationsListPage() {
   });
 
   return (
-    <div className="p-6 space-y-4">
-      <h1 className="text-lg font-semibold leading-tight">Conversations</h1>
+    <div className="p-3 space-y-4">
       <FilterBar />
       {chips.length > 0 && (
         <div className="flex flex-wrap gap-2">

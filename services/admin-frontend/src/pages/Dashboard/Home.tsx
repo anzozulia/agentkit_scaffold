@@ -60,9 +60,8 @@ export default function DashboardPage() {
   });
 
   return (
-    <div className="p-6 space-y-6">
-      <div className="flex items-center justify-between">
-        <h1 className="text-lg font-semibold leading-tight">Dashboard</h1>
+    <div className="p-3 space-y-6">
+      <div className="flex items-center justify-end">
         <RangeGranularityDropdown value={range} onChange={setRange} />
       </div>
 

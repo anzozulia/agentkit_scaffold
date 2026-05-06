@@ -146,11 +146,8 @@ export default function ConversationDetailPage() {
       : undefined;
 
   return (
-    <div className="p-6 flex flex-col gap-4 h-[calc(100vh-4rem)]">
+    <div className="p-3 flex flex-col gap-4 h-[calc(100vh-4rem)]">
       <div className="flex items-center justify-between">
-        <h1 className="text-lg font-semibold leading-tight">
-          {query.data.conversation.user_name} — Conversation
-        </h1>
         <LiveToggle
           status={query.data.conversation.status}
           value={live}
