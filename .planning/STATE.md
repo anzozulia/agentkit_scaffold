@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-05-02)
 Phase: 8
 Plan: Not started
 Status: Ready to plan
-Last activity: 2026-05-06
+Last activity: 2026-05-06 - Completed quick task 260506-waz: Live-update Conversation overview totals + date picker hotfix
 
 Progress: [██████████] 100%
 
@@ -189,6 +189,12 @@ Recent decisions affecting current work:
 [From .planning/todos/pending/ — ideas captured during sessions]
 
 None yet.
+
+### Quick Tasks Completed
+
+| # | Description | Date | Commit | Directory |
+|---|-------------|------|--------|-----------|
+| 260506-waz | Live-update Conversation overview totals + date picker hotfix | 2026-05-06 | 1f9ea3c | [260506-waz-live-update-conversation-overview-totals](./quick/260506-waz-live-update-conversation-overview-totals/) |
 
 ### Blockers/Concerns
 
