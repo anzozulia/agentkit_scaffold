@@ -21,13 +21,13 @@ progress:
 See: .planning/PROJECT.md (updated 2026-05-02)
 
 **Core value:** Show clients a working, polished AI customer-support solution that proves we can ship real agentic systems — and give our own team a clean foundation to fork from when starting commercial projects.
-**Current focus:** Phase 07.3 — user-identity-architecture-search-products-spec-change-inser
+**Current focus:** Phase 07.4 — full-agent-run-history-context-preservation-inserted
 
 ## Current Position
 
-Phase: 8
+Phase: 7.4 (inserted 2026-05-07)
 Plan: Not started
-Status: Ready to plan
+Status: Ready for /gsd-ai-integration-phase 07.4 (research → AI-SPEC.md before plan)
 Last activity: 2026-05-07 - Completed quick task 260507-0hl: Fix last_activity_at bump + InfoCard total messages source
 
 Progress: [██████████] 100%
