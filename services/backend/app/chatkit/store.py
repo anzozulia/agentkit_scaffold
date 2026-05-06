@@ -54,13 +54,15 @@ from typing import Any
 from chatkit.store import NotFoundError, Store
 from chatkit.types import Attachment, FileAttachment, Page, ThreadItem, ThreadMetadata
 from pydantic import TypeAdapter
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from app.chatkit.context import AgentKitContext
+from app.persistence.base import SINGLE_TENANT_ORG_ID
 from app.persistence.models.chatkit_attachment import ChatKitAttachment
 from app.persistence.models.chatkit_item import ChatKitItem
 from app.persistence.models.chatkit_thread import ChatKitThread
+from app.persistence.models.conversation import Conversation
 
 logger = logging.getLogger(__name__)
 
@@ -369,6 +371,25 @@ class PgChatKitStore(Store[AgentKitContext]):
         # No ON CONFLICT — ``add_thread_item`` is for NEW items; ``save_item``
         # handles UPDATE.
         await context.db_session.execute(stmt)
+        # Bug A fix (260507-0hl): bump Conversation.last_activity_at on every
+        # persisted ChatKit item. Covers BOTH the user_message path (which
+        # doesn't go through PersistRunHooks) AND the assistant-item path —
+        # either bump leaves last_activity_at correctly past the row default,
+        # unblocking the Phase 7.2 lazy idle-promotion in
+        # ConversationRepo._persist_idle_status_if_needed. We use
+        # datetime.now(UTC) (not item.created_at) because ChatKit emits
+        # naive timestamps at this surface (see the existing tz-aware coercion
+        # block below for the user_message branch); using now(UTC) keeps the
+        # column tz-aware and matches the row default plus the PersistRunHooks
+        # bumps elsewhere in the codebase.
+        await context.db_session.execute(
+            update(Conversation)
+            .where(
+                Conversation.id == context.user_session.conversation_id,
+                Conversation.org_id == SINGLE_TENANT_ORG_ID,
+            )
+            .values(last_activity_at=datetime.now(UTC))
+        )
         # 07.2-14: live-publish user messages so admin sees them without refresh.
         if data_blob.get("type") == "user_message":
             try:

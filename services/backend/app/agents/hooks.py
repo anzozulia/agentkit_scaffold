@@ -70,6 +70,7 @@ from app.obs.metrics import (
     turns_total,
 )
 from app.persistence.base import SINGLE_TENANT_ORG_ID
+from app.persistence.models.conversation import Conversation
 from app.persistence.models.tool_call import ToolCall
 from app.persistence.models.turn import TURN_ERROR_MAX_LEN, Turn
 from app.pubsub.events import (
@@ -322,6 +323,19 @@ class PersistRunHooks(RunHooks[AgentContext[AgentKitContext]]):
                 reasoning_tokens=reasoning_tokens,
             )
         )
+        # Bug A fix (260507-0hl): bump Conversation.last_activity_at on every
+        # persisted assistant-turn finalisation. Without this, the Phase 7.2
+        # lazy idle-promotion (_persist_idle_status_if_needed) collapses
+        # ended_at onto created_at because last_activity_at never advances
+        # past the row default.
+        await self._ctx.db_session.execute(
+            update(Conversation)
+            .where(
+                Conversation.id == self._ctx.user_session.conversation_id,
+                Conversation.org_id == SINGLE_TENANT_ORG_ID,
+            )
+            .values(last_activity_at=completed_at)
+        )
         ai_turn_duration_seconds.labels(agent=agent.name).observe(duration_ms / 1000.0)
         turns_total.labels(agent=agent.name).inc()
         await self._ctx.bus.publish(  # Plan 05-08 D-19: bus is now a typed AgentKitContext field
@@ -446,6 +460,18 @@ class PersistRunHooks(RunHooks[AgentContext[AgentKitContext]]):
                 error=error_text,
             )
         )
+        # Bug A fix (260507-0hl): bump Conversation.last_activity_at on every
+        # persisted tool call. Covers the common case of a tool-only turn
+        # (handoff / lookup) finalising before any assistant content lands —
+        # without this the conversation appears idle to the Phase 7.2 helper.
+        await self._ctx.db_session.execute(
+            update(Conversation)
+            .where(
+                Conversation.id == self._ctx.user_session.conversation_id,
+                Conversation.org_id == SINGLE_TENANT_ORG_ID,
+            )
+            .values(last_activity_at=completed_at)
+        )
         ai_tool_call_duration_seconds.labels(
             tool=tool.name, status=status_label,
         ).observe(duration_ms / 1000.0)
@@ -533,6 +559,19 @@ class PersistRunHooks(RunHooks[AgentContext[AgentKitContext]]):
                 completed_at=completed_at,
                 duration_ms=duration_ms,
             )
+        )
+        # Bug A fix (260507-0hl): bump Conversation.last_activity_at on the
+        # error-close path too. A crash mid-turn is still activity from the
+        # admin observability standpoint and should keep the conversation
+        # out of the Phase 7.2 lazy idle-promotion's "idle for 60min" bucket
+        # until the user goes truly silent.
+        await self._ctx.db_session.execute(
+            update(Conversation)
+            .where(
+                Conversation.id == self._ctx.user_session.conversation_id,
+                Conversation.org_id == SINGLE_TENANT_ORG_ID,
+            )
+            .values(last_activity_at=completed_at)
         )
         # WR-04: align bus event with the DB row — emit None for "no
         # measurement" rather than 0, matching on_agent_end.
