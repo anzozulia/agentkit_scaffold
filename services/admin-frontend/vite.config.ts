@@ -9,7 +9,7 @@ export default defineConfig({
     port: 5174, // admin-frontend lives on 5174; user-frontend lives on 5173
     strictPort: true,
     proxy: {
-      '/api': { target: 'http://backend:8000', changeOrigin: false, ws: false },
+      '/api': { target: 'http://backend:8000', changeOrigin: false, ws: true },
     },
   },
   preview: {
