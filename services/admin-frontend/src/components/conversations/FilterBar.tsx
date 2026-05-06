@@ -3,7 +3,7 @@
 // Filter row above the Conversations table (Phase 7 D-30 / 07-10 Task 2).
 // Phase 7.2 item 12: the boolean tool-call toggle is removed from this row.
 // Inputs:
-//   1. DateRangePicker (from/to)        — react-day-picker v9 popover
+//   1. DateRangePicker (from/to)        — flatpickr range-mode popover
 //   2. Status select                    — {active, ended, any}
 //   3. Agent select                     — {Triage, Order, Catalog, Returns}
 //   4. User name search input           — debounced 300ms before URL push

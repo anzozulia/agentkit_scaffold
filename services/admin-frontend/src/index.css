@@ -814,30 +814,88 @@ span.flatpickr-weekday,
   border-radius: 9999px;
 }
 
-/* ─── Phase 7.2 item 17 polish: react-day-picker palette to match ───
- * the project (brand-500 selected, brand-50 range middle). v9 uses
- * `.rdp-root` to scope its own CSS variables (see
- * node_modules/react-day-picker/src/style.css line 2). We override
- * here without importing `react-day-picker/style.css`, so only the
- * variables we set apply — the rest of rdp's defaults still ship via
- * its own internal style block.
- *
- * Why scope to `.rdp-root`: rdp v9 declares its variables on
- * `.rdp-root { ... }`, so overrides MUST live on the same selector
- * (or a more specific descendant) to win the cascade.
- *
- * Forks can drop this block; rdp falls back to its blue/light defaults.
+/* ─── flatpickr palette + dark-mode overrides (DateRangePicker) ───
+ * flatpickr ships its own theme via `flatpickr/dist/themes/light.css`
+ * (imported in DateRangePicker.tsx). We override the accent + dark
+ * surfaces here. The .flatpickr-calendar popover renders at the
+ * document root, so .dark must be on <html> (it is — ThemeContext).
  */
-.rdp-root {
-  --rdp-accent-color: #465fff; /* color-brand-500 */
-  --rdp-accent-background-color: #ecf3ff; /* color-brand-50 */
-  --rdp-day_button-border-radius: 0.5rem;
-  --rdp-range_start-color: #ffffff;
-  --rdp-range_end-color: #ffffff;
+.flatpickr-day.selected,
+.flatpickr-day.startRange,
+.flatpickr-day.endRange,
+.flatpickr-day.selected:hover,
+.flatpickr-day.startRange:hover,
+.flatpickr-day.endRange:hover {
+  background: #465fff; /* brand-500 */
+  border-color: #465fff;
+  color: #ffffff;
 }
-.dark .rdp-root {
-  --rdp-accent-color: #7592ff; /* color-brand-400 — readable on gray-dark bg */
-  --rdp-accent-background-color: rgba(70, 95, 255, 0.16);
+.flatpickr-day.inRange {
+  background: #ecf3ff; /* brand-50 */
+  border-color: #ecf3ff;
+  box-shadow: -5px 0 0 #ecf3ff, 5px 0 0 #ecf3ff;
+  color: #1d2939;
+}
+.flatpickr-day.today {
+  border-color: #465fff;
+}
+.flatpickr-day.today:hover {
+  background: #ecf3ff;
+  color: #1d2939;
+}
+
+.dark .flatpickr-calendar {
+  background: #1a2231; /* gray-dark */
+  border-color: #344054; /* gray-700 */
+  color: #e4e7ec; /* gray-200 */
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+}
+.dark .flatpickr-calendar.arrowTop:before,
+.dark .flatpickr-calendar.arrowTop:after {
+  border-bottom-color: #1a2231;
+}
+.dark .flatpickr-months,
+.dark .flatpickr-weekdays {
+  background: transparent;
+}
+.dark .flatpickr-month,
+.dark .flatpickr-current-month,
+.dark .flatpickr-current-month input.cur-year,
+.dark .flatpickr-monthDropdown-months {
+  color: #e4e7ec;
+  background: transparent;
+}
+.dark .flatpickr-monthDropdown-months option {
+  background: #1a2231;
+  color: #e4e7ec;
+}
+.dark .flatpickr-weekday {
+  color: #98a2b3; /* gray-400 */
+}
+.dark .flatpickr-day {
+  color: #e4e7ec;
+}
+.dark .flatpickr-day:hover:not(.flatpickr-disabled):not(.selected):not(.startRange):not(.endRange):not(.inRange) {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: transparent;
+}
+.dark .flatpickr-day.flatpickr-disabled,
+.dark .flatpickr-day.prevMonthDay,
+.dark .flatpickr-day.nextMonthDay {
+  color: #475467; /* gray-600 */
+}
+.dark .flatpickr-day.inRange {
+  background: rgba(70, 95, 255, 0.16); /* brand-500 16% */
+  border-color: rgba(70, 95, 255, 0.16);
+  box-shadow: -5px 0 0 rgba(70, 95, 255, 0.16), 5px 0 0 rgba(70, 95, 255, 0.16);
+  color: #e4e7ec;
+}
+.dark .flatpickr-day.today {
+  border-color: #7592ff; /* brand-400 */
+}
+.dark .flatpickr-prev-month svg,
+.dark .flatpickr-next-month svg {
+  fill: #e4e7ec;
 }
 
 /* ─── Phase 7.2 polish: dark-mode rebuild (item 6) ───
@@ -903,33 +961,6 @@ span.flatpickr-weekday,
 }
 .dark .recharts-legend-item-text {
   color: #98a2b3 !important; /* gray-400 */
-}
-
-/* react-day-picker — dark-mode structural surfaces (palette already
- * handled by .rdp-root variable overrides above; this block covers the
- * non-variable rules: caption text, head cell labels, hover, popover bg). */
-.dark .rdp-root {
-  background-color: #1a2231; /* gray-dark — popover surface */
-  color: #e4e7ec; /* gray-200 */
-}
-.dark .rdp-caption_label,
-.dark .rdp-month_caption {
-  color: #e4e7ec; /* gray-200 */
-}
-.dark .rdp-head_cell,
-.dark .rdp-weekday {
-  color: #98a2b3; /* gray-400 */
-}
-.dark .rdp-nav_button,
-.dark .rdp-button_previous,
-.dark .rdp-button_next {
-  color: #e4e7ec; /* gray-200 */
-}
-.dark .rdp-day_button:hover:not([disabled]):not(.rdp-selected) {
-  background-color: rgba(255, 255, 255, 0.06);
-}
-.dark .rdp-day_outside .rdp-day_button {
-  color: #475467; /* gray-600 */
 }
 
 /* CodeMirror PromptEditor (Agents Edit) — react-codemirror's default
