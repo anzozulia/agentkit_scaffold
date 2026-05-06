@@ -4,12 +4,24 @@
 // Always visible until the user clicks an AI message; on click the
 // parent page swaps this for TurnDetailCard (D-09 right-pane swap).
 //
+// Phase 7.3 D-16 / D-17 / D-18 / D-21:
+// - 'New customer' pill (D-18) shown above the <dl> when is_new_customer.
+// - Customer ID row (D-17) renders 8-char prefix + lucide <Copy /> button
+//   + tooltip with full UUID + transient "Copied" toast on click.
+// - The Unicode copy-glyph placeholder from D-17's display string is rendered
+//   as the lucide-react <Copy /> icon per D-21 amendment (visual consistency
+//   with surrounding admin pages; lucide-react is already a dep).
+//
 // Compact single-column layout; no expand/collapse. Fields per CONV-08:
 // user_name + status + started_at + ended_at? + last_activity + total
 // messages + total tool calls + total tokens? + agents involved.
 //
 // XSS note (T-07-11-03): user_name comes from backend; React auto-
-// escapes via text content. agents_involved badges are also text-only.
+// escapes via text content. customer_id is a UUID (not user-controllable);
+// agents_involved badges are also text-only.
+
+import { useState } from "react";
+import { Copy } from "lucide-react";
 
 import { formatDateTime } from "../../lib/format";
 import type { ConversationSummary } from "../../types/api";
@@ -22,8 +34,14 @@ export default function ConversationInfoCard({ conversation }: Props) {
       <h2 className="text-base font-semibold leading-tight">
         Conversation overview
       </h2>
+      {conversation.is_new_customer && (
+        <span className="text-xs rounded-full bg-brand-50 dark:bg-brand-500/10 text-brand-500 px-2 py-0.5 inline-block">
+          New customer
+        </span>
+      )}
       <dl className="space-y-3 text-sm">
         <Row label="User name" value={conversation.user_name} />
+        <CustomerIdRow id={conversation.customer_id} />
         <Row
           label="Status"
           value={conversation.status === "active" ? "Active" : "Ended"}
@@ -67,6 +85,49 @@ function Row({ label, value }: { label: string; value: string }) {
     <div className="flex items-baseline justify-between gap-3">
       <dt className="text-xs text-gray-500 dark:text-gray-400">{label}</dt>
       <dd className="text-sm font-medium tabular-nums">{value}</dd>
+    </div>
+  );
+}
+
+// Phase 7.3 D-17 / D-21 — Customer ID row with prefix-truncated UUID,
+// lucide <Copy /> icon button, tooltip (title attr) with full UUID,
+// transient "Copied" toast on click.
+function CustomerIdRow({ id }: { id: string }) {
+  const [copied, setCopied] = useState(false);
+
+  const onCopy = async () => {
+    try {
+      await navigator.clipboard.writeText(id);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    } catch {
+      // navigator.clipboard may be unavailable in non-secure contexts; the
+      // button visually no-ops (browser silently rejects). Acceptable in a
+      // dev/UAT demo. Forks running on https have full support.
+    }
+  };
+
+  const prefix = id.slice(0, 8);
+
+  return (
+    <div className="flex items-baseline justify-between gap-3">
+      <dt className="text-xs text-gray-500 dark:text-gray-400">Customer ID</dt>
+      <dd className="text-sm font-medium tabular-nums flex items-center gap-1">
+        <span title={id}>{prefix}…</span>
+        <button
+          type="button"
+          onClick={onCopy}
+          aria-label="Copy customer ID"
+          className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"
+        >
+          <Copy className="w-3 h-3" />
+        </button>
+        {copied && (
+          <span role="status" className="ml-1 text-xs text-brand-500">
+            Copied
+          </span>
+        )}
+      </dd>
     </div>
   );
 }

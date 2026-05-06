@@ -59,6 +59,58 @@ async def test_full_detail_shape(
     assert len(body["chatkit_items"]) == 2
 
 
+# ============================================================================
+# Phase 7.3 Plan 05 — admin Conversation Detail surfaces customer_id +
+# is_new_customer on the ConversationSummary payload (D-16 / D-17 / D-18).
+# ============================================================================
+
+
+@pytest.mark.asyncio
+async def test_get_full_detail_includes_customer_id_and_is_new_customer(
+    client: AsyncClient,
+    valid_admin_jwt: str,
+    seed_conversation: Conversation,
+) -> None:
+    """Phase 7.3 D-16 / D-17 / D-18: detail endpoint surfaces the bound CRM
+    customer + is_new_customer denorm.
+
+    The ``seed_conversation`` fixture (conftest.py) populates
+    ``customer_id=00000000-0000-0000-0000-000000000999`` and
+    ``is_new_customer=True``; this test asserts the wire shape carries both
+    fields end-to-end via the GET /api/admin/conversations/{id} endpoint.
+
+    Drives admin FE (Plan 7.3-05 Task 2) — the ConversationInfoCard renders
+    a 'Customer ID' row + 'New customer' pill from these two fields.
+    """
+    resp = await client.get(
+        f"/api/admin/conversations/{seed_conversation.id}",
+        headers=_bearer(valid_admin_jwt),
+    )
+    assert resp.status_code == 200, f"unexpected: {resp.status_code} body={resp.text}"
+    body = resp.json()
+    assert "customer_id" in body["conversation"], (
+        "Phase 7.3 D-17 regression: admin Detail wire shape MUST carry "
+        "customer_id on the ConversationSummary payload."
+    )
+    assert (
+        body["conversation"]["customer_id"]
+        == "00000000-0000-0000-0000-000000000999"
+    ), (
+        "Phase 7.3 D-17 regression: customer_id must round-trip the "
+        "Conversation row's customer_id column. Owner: "
+        "app/persistence/repos/conversation.py::ConversationRepo.get_full_detail."
+    )
+    assert "is_new_customer" in body["conversation"], (
+        "Phase 7.3 D-16 / D-18 regression: admin Detail wire shape MUST "
+        "carry is_new_customer on the ConversationSummary payload."
+    )
+    assert body["conversation"]["is_new_customer"] is True, (
+        "Phase 7.3 D-18 regression: is_new_customer must round-trip the "
+        "Conversation row's denormalized boolean. Drives the 'New customer' "
+        "pill in ConversationInfoCard."
+    )
+
+
 @pytest.mark.asyncio
 async def test_tool_calls_embedded_under_turns(
     client: AsyncClient,

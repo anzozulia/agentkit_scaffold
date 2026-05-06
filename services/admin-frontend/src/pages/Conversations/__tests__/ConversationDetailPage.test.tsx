@@ -31,6 +31,8 @@ function makeDetail(
     conversation: {
       id: "c-1",
       user_name: "Alice",
+      customer_id: "12345678-90ab-cdef-1234-567890abcdef",   // Phase 7.3 D-17
+      is_new_customer: false,                                 // Phase 7.3 D-18
       created_at: "2026-05-04T10:00:00Z",
       last_activity_at: "2026-05-04T10:05:00Z",
       ended_at: null,
@@ -241,5 +243,103 @@ describe("ConversationDetailPage", () => {
     });
     // ToolCallCard renders the tool_name in its header
     expect(screen.getByText("lookup_order")).toBeInTheDocument();
+  });
+
+  // ========================================================================
+  // Phase 7.3 Plan 05 — Customer-ID row (D-17 / D-21) + 'New customer' pill
+  // (D-18) on ConversationInfoCard.
+  // ========================================================================
+
+  it("renders customer ID label, 8-char prefix, and lucide Copy button", async () => {
+    renderPage();
+    await waitFor(() => {
+      expect(screen.getByText("Conversation overview")).toBeInTheDocument();
+    });
+    // Customer ID label renders.
+    expect(screen.getByText("Customer ID")).toBeInTheDocument();
+    // 8-char prefix + ellipsis ("12345678…").
+    expect(screen.getByText("12345678…")).toBeInTheDocument();
+    // Locked aria-label per D-17 / D-21 (lucide Copy button, NOT Unicode glyph).
+    expect(screen.getByLabelText("Copy customer ID")).toBeInTheDocument();
+  });
+
+  it("Customer ID prefix span has full UUID as title attribute (tooltip)", async () => {
+    renderPage();
+    await waitFor(() => {
+      expect(screen.getByText("Conversation overview")).toBeInTheDocument();
+    });
+    // The prefix span has title=full UUID per D-17 (hover-tooltip = full UUID).
+    const prefix = screen.getByText("12345678…");
+    expect(prefix).toHaveAttribute(
+      "title",
+      "12345678-90ab-cdef-1234-567890abcdef",
+    );
+  });
+
+  it("clicking Copy button writes full UUID to clipboard and shows Copied toast", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    // userEvent v14 by default replaces navigator.clipboard with its own
+    // simulation. Disable that via writeToClipboard:false on setup AND
+    // override the clipboard mock AFTER setup so our spy survives.
+    const user = userEvent.setup({ writeToClipboard: false });
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+      writable: true,
+    });
+
+    renderPage();
+    await waitFor(() => {
+      expect(screen.getByText("Conversation overview")).toBeInTheDocument();
+    });
+
+    const button = screen.getByLabelText("Copy customer ID");
+    await user.click(button);
+
+    await waitFor(() => {
+      expect(writeText).toHaveBeenCalledWith(
+        "12345678-90ab-cdef-1234-567890abcdef",
+      );
+    });
+    // D-17 — transient "Copied" toast appears (role=status).
+    await waitFor(() => {
+      expect(screen.getByText("Copied")).toBeInTheDocument();
+    });
+  });
+
+  it("'New customer' pill is absent when is_new_customer is false (default)", async () => {
+    renderPage();
+    await waitFor(() => {
+      expect(screen.getByText("Conversation overview")).toBeInTheDocument();
+    });
+    // Default fixture has is_new_customer=false → pill ABSENT (D-18).
+    expect(screen.queryByText("New customer")).not.toBeInTheDocument();
+  });
+
+  it("'New customer' pill is present when is_new_customer is true (D-18)", async () => {
+    renderPage("/conversations/c-1", {
+      conversation: {
+        id: "c-1",
+        user_name: "Alice",
+        customer_id: "12345678-90ab-cdef-1234-567890abcdef",
+        is_new_customer: true,                                  // D-18 trigger
+        created_at: "2026-05-04T10:00:00Z",
+        last_activity_at: "2026-05-04T10:05:00Z",
+        ended_at: null,
+        title: null,
+        status: "active",
+        total_turns: 1,
+        total_tool_calls: 1,
+        total_input_tokens: 10,
+        total_output_tokens: 5,
+        total_tokens: 15,
+        agents_involved: ["TriageAgent"],
+      },
+    });
+    await waitFor(() => {
+      expect(screen.getByText("Conversation overview")).toBeInTheDocument();
+    });
+    // D-18 — pill present when is_new_customer === true.
+    expect(screen.getByText("New customer")).toBeInTheDocument();
   });
 });

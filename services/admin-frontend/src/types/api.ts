@@ -55,6 +55,8 @@ export type ChatKitItemSummary = {
 export type ConversationSummary = {
   id: string;
   user_name: string;
+  customer_id: string;          // Phase 7.3 D-17 (UUID as string)
+  is_new_customer: boolean;     // Phase 7.3 D-16 / D-18
   created_at: string;
   last_activity_at: string;
   ended_at: string | null;
@@ -77,6 +79,8 @@ export type ConversationDetailResponse = {
 export type ConversationListItem = {
   id: string;
   user_name: string;
+  customer_id: string;          // Phase 7.3 D-17
+  is_new_customer: boolean;     // Phase 7.3 D-18
   created_at: string;
   last_activity_at: string;
   ended_at: string | null;

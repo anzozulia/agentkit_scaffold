@@ -391,3 +391,64 @@ async def test_idempotent_lazy_write_does_not_overwrite_existing_ended_at(
     assert refreshed.ended_at is not None
     # ended_at unchanged — IS NULL guard prevents overwrite.
     assert abs((refreshed.ended_at - explicit_ended).total_seconds()) < 1
+
+
+# ============================================================================
+# Phase 7.3 Plan 05 — list endpoint surfaces customer_id + is_new_customer
+# (D-16 / D-17 / D-18 — CONTEXT D-18 LOCKED: list AND detail carry the columns).
+# ============================================================================
+
+
+@pytest.mark.asyncio
+async def test_list_items_include_customer_id_and_is_new_customer(
+    client: AsyncClient,
+    session: AsyncSession,
+    valid_admin_jwt: str,
+) -> None:
+    """Phase 7.3 D-16 / D-17 / D-18: list endpoint carries the same two
+    fields per CONTEXT D-18 'list AND detail endpoints carry the columns'.
+
+    Two seeded conversations: one new customer, one returning. The wire
+    shape must surface both ``customer_id`` and ``is_new_customer`` on
+    each ConversationListItem so future admin list-table filters /
+    column renderings can read straight from the payload.
+    """
+    new_customer = uuid.UUID("11111111-1111-1111-1111-111111111111")
+    returning_customer = uuid.UUID("22222222-2222-2222-2222-222222222222")
+    new_conv = Conversation(
+        user_name="Newby",
+        last_activity_at=datetime(2026, 5, 2, tzinfo=UTC),
+        customer_id=new_customer,
+        is_new_customer=True,
+    )
+    returning_conv = Conversation(
+        user_name="Returner",
+        last_activity_at=datetime(2026, 5, 1, tzinfo=UTC),
+        customer_id=returning_customer,
+        is_new_customer=False,
+    )
+    session.add_all([new_conv, returning_conv])
+    await session.commit()
+
+    resp = await client.get(
+        "/api/admin/conversations", headers=_bearer(valid_admin_jwt)
+    )
+    assert resp.status_code == 200, f"unexpected: {resp.status_code} body={resp.text}"
+    items_by_name = {it["user_name"]: it for it in resp.json()["items"]}
+
+    assert "customer_id" in items_by_name["Newby"], (
+        "Phase 7.3 D-17 regression: admin list wire shape MUST carry "
+        "customer_id on each ConversationListItem."
+    )
+    assert items_by_name["Newby"]["customer_id"] == str(new_customer)
+    assert items_by_name["Newby"]["is_new_customer"] is True, (
+        "Phase 7.3 D-18 regression: is_new_customer must surface True for "
+        "first-time customers on the list endpoint."
+    )
+
+    assert items_by_name["Returner"]["customer_id"] == str(returning_customer)
+    assert items_by_name["Returner"]["is_new_customer"] is False, (
+        "Phase 7.3 D-18 regression: is_new_customer must surface False for "
+        "returning customers on the list endpoint (drives 'New customer' "
+        "pill ABSENT in ConversationInfoCard)."
+    )
