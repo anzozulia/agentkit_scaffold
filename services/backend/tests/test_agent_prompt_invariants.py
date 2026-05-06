@@ -73,10 +73,28 @@ def _strip_locked_directive(instructions: str) -> str:
     ``test_catalog_instructions_use_structured_filter_wording`` (for D-13)
     fails first; the strip below would no longer match — the unstripped tail
     would then be scanned in full.
+
+    WR-05: defensive LOUD assertion. The cascade-failure assumption above
+    ("the other test fails first") only holds when the full suite runs
+    together. If THIS file is selected in isolation (e.g.
+    ``pytest -k forbidden`` or ``pytest tests/test_agent_prompt_invariants.py``),
+    a missing prefix anchor would silently turn the strip into a no-op and
+    the directive's own negative-example wording would (correctly) match the
+    forbidden list — producing a false positive that masks the real bug
+    (directive refactor without anchor update). Assert the anchor is present
+    so the failure mode is loud and points at THIS file's invariant.
     """
-    out = instructions
-    if out.startswith(IDENTITY_BINDING_DIRECTIVE):
-        out = out[len(IDENTITY_BINDING_DIRECTIVE):]
+    assert instructions.startswith(IDENTITY_BINDING_DIRECTIVE), (
+        "WR-05 anchor failure: agent instructions no longer start with the "
+        "LOCKED IDENTITY_BINDING_DIRECTIVE constant. The strip below has "
+        "silently become a no-op, which would either (a) mis-fire the "
+        "forbidden-substring scan against the directive's own negative "
+        "examples (false positive) or (b) hide a real prompt-drift "
+        "regression. Update either app/agents/seed.py to re-anchor the "
+        "directive at the start, or this strip helper to match the new "
+        "anchor."
+    )
+    out = instructions[len(IDENTITY_BINDING_DIRECTIVE):]
     for phrase in _D13_LOCKED_NEGATION_PHRASES:
         out = out.replace(phrase, "")
     return out
