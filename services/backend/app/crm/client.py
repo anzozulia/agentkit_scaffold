@@ -173,6 +173,26 @@ class CrmClient:
         """Phase 7.3: do an ownership pre-check before the side-effecting POST
         (don't cancel orders the user doesn't own — Spoofing/Tampering threat).
 
+        BL-02: the defence-in-depth post-check fires only on the 200-OK path.
+        On a 4xx response from CRM (e.g., 409 "already cancelled"), the
+        upstream error text would otherwise leak verbatim through
+        ``_error_dict(exc)`` — exposing the order's actual state and customer
+        details across customers if a TOCTOU race reassigned ``customer_id``
+        between the pre-check and the POST. Today's CRM does not reassign
+        ``customer_id`` on orders, but the defence-in-depth comment
+        anticipates this exact race; with the success-only post-check, a
+        same-second concurrent reassignment + non-ownership-flavoured 4xx
+        would have leaked the foreign customer's order state.
+
+        The fix: on httpx.HTTPStatusError from the POST, re-verify ownership
+        via ``get_order(..., expected_customer_id=...)``. ``get_order`` now
+        normalises 404 to the canonical owner-mismatch shape (BL-03), so the
+        recheck collapses both the "order missing" and "owner mismatch"
+        cases into the indistinguishable canonical 404. If the recheck still
+        confirms ownership, the POST 4xx is a legitimate non-ownership error
+        against the user's own order (e.g., "already cancelled") and
+        ``_error_dict(exc)`` is surfaced as before.
+
         BL-03: the post-check on the success path uses the renamed helper
         (``_owner_mismatch_dict_order``).
         """
@@ -190,7 +210,28 @@ class CrmClient:
                 return _owner_mismatch_dict_order()
             return order.model_dump(mode="json")
         except httpx.HTTPStatusError as exc:
+            # BL-02: re-verify ownership before surfacing CRM's error text.
+            # Avoids leaking order-state details across customers if the POST
+            # 4xx'd for a non-ownership reason. ``get_order`` normalises 404
+            # to the canonical owner-mismatch shape (BL-03), so the recheck
+            # collapses "order missing" and "owner mismatch" into the same
+            # indistinguishable canonical 404.
+            recheck = await self.get_order(
+                order_id, expected_customer_id=expected_customer_id,
+            )
+            if (
+                isinstance(recheck, dict)
+                and recheck.get("error") == "order_not_found"
+            ):
+                return recheck
+            # Pre-check passed AND recheck still confirms ownership: the 4xx
+            # is a legitimate non-ownership error against the user's own
+            # order (e.g., "already cancelled"). Surface the upstream shape.
             if exc.response.status_code == 404:
+                # Belt-and-braces: even when the recheck confirms ownership,
+                # never surface a verbatim 404 message — keep the canonical
+                # shape so the ``cancel_order`` 4xx path is identical to the
+                # ``get_order`` 4xx path.
                 return _owner_mismatch_dict_order()
             return _error_dict(exc)
         except httpx.HTTPError as exc:
