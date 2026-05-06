@@ -110,6 +110,10 @@ function renderPage(
 beforeEach(() => {
   vi.stubGlobal("fetch", vi.fn());
   vi.stubEnv("VITE_BACKEND_URL", "http://localhost:8000");
+  // jsdom does not implement scrollIntoView. The 260506-wub hotfix
+  // follow-up adds a mount-time scrollIntoView in ChatHistoryCard;
+  // without this stub every test in this file errors at first paint.
+  HTMLElement.prototype.scrollIntoView = vi.fn();
   try {
     localStorage.setItem("jwt", "x");
   } catch {

@@ -26,6 +26,11 @@ class StubIntersectionObserver {
 
 beforeEach(() => {
   vi.stubGlobal("IntersectionObserver", StubIntersectionObserver);
+  // jsdom does not implement scrollIntoView. Default to a no-op so the
+  // 260506-wub hotfix's mount-time bottom-scroll doesn't throw in tests
+  // that don't explicitly assert against it. Tests that need a spy
+  // overwrite this in-place via `HTMLElement.prototype.scrollIntoView`.
+  HTMLElement.prototype.scrollIntoView = vi.fn();
 });
 
 afterEach(() => {
@@ -61,6 +66,28 @@ describe("ChatHistoryCard (with IntersectionObserver auto-scroll)", () => {
     expect(screen.getByText("Hi there")).toBeInTheDocument();
     // Initial isAtBottom=true → pill should not render
     expect(screen.queryByText("↓ Jump to latest")).toBeNull();
+  });
+
+  // 260506-wub hotfix follow-up: opening an existing conversation should
+  // land at the latest message, not at the top. The fix adds a one-shot
+  // mount-time scrollIntoView that fires when messages first become
+  // non-empty.
+  it("scrolls the bottom anchor into view on initial render with messages", () => {
+    const scrollSpy = vi.fn();
+    // jsdom doesn't implement scrollIntoView; install a tracking spy.
+    HTMLElement.prototype.scrollIntoView = scrollSpy;
+    render(<ChatHistoryCard messages={sampleMessages} />);
+    expect(scrollSpy).toHaveBeenCalled();
+    // First call must use behavior: "instant" so initial-load doesn't
+    // animate a long scroll-down.
+    expect(scrollSpy.mock.calls[0][0]).toEqual({ behavior: "instant" });
+  });
+
+  it("does NOT scroll on initial render when messages is empty", () => {
+    const scrollSpy = vi.fn();
+    HTMLElement.prototype.scrollIntoView = scrollSpy;
+    render(<ChatHistoryCard messages={[]} />);
+    expect(scrollSpy).not.toHaveBeenCalled();
   });
 
   it("creates an IntersectionObserver to track the bottom anchor", () => {

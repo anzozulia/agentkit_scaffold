@@ -29,6 +29,7 @@ export default function ChatHistoryCard({ messages }: Props) {
   const bottomAnchorRef = useRef<HTMLDivElement>(null);
   const [isAtBottom, setIsAtBottom] = useState(true);
   const lastCountRef = useRef(messages.length);
+  const hasInitialScrolledRef = useRef(false);
 
   // Watch the bottom anchor — set isAtBottom when within 100px of bottom.
   useEffect(() => {
@@ -41,6 +42,23 @@ export default function ChatHistoryCard({ messages }: Props) {
     observer.observe(anchor);
     return () => observer.disconnect();
   }, []);
+
+  // 260506-wub hotfix: jump to bottom the first time messages become
+  // non-empty so opening an existing conversation lands at the latest
+  // message instead of the top. The auto-scroll-on-new-message effect
+  // below only fires when `messages.length > lastCountRef.current`, which
+  // is FALSE on a cache hit / synchronous snapshot (lengths are equal at
+  // first paint).
+  useEffect(() => {
+    if (
+      !hasInitialScrolledRef.current &&
+      messages.length > 0 &&
+      bottomAnchorRef.current
+    ) {
+      bottomAnchorRef.current.scrollIntoView({ behavior: "instant" });
+      hasInitialScrolledRef.current = true;
+    }
+  }, [messages.length]);
 
   // Auto-scroll on new message ONLY when user is at bottom (D-15).
   useEffect(() => {
