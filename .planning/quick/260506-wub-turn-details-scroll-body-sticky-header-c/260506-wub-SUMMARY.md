@@ -108,3 +108,18 @@ User-reported regression after the initial `84be003` shipped: live UAT showed th
 **Test impact:** none new added (the existing structural sticky-header test asserts `flex-1` and `overflow-y-auto` but not `min-h-0` because that's a layout-correctness invariant rather than a contract assertion). 190/190 vitest still green.
 
 This hotfix authorised by the user as a bypass of the GSD-quick workflow given the surgical scope (one-token CSS fix on a file already in the same task's scope).
+
+### Hotfix follow-up: motion.div wrappers also missing min-h-0 (commit `e3ac629`)
+
+Live UAT after `ebc1ece` showed the bug persisted. Diagnosis: `TurnDetailCard`'s body min-h-0 was necessary but not sufficient — the grid item itself (the `motion.div` wrapper around `ConversationInfoCard` / `TurnDetailCard` in `Detail.tsx`) defaults to `min-height: auto`. So even with TurnDetailCard's body bounded, the grid row could still stretch based on the motion.div's content height. Added `min-h-0` to both motion.div wrappers (overview and turn variants) — the grid row now stays bounded to the parent flex's calc height regardless of right-pane content size. ChatHistoryCard's scroll context stays intact too. 190/190 still green; no new tests added (same layout-invariant rationale).
+
+### Hotfix follow-up: open conversation should land at bottom (commit `bdbe3c4`)
+
+User-reported regression: opening a conversation rendered at the top of the chat history rather than at the latest message. Diagnosis: the existing auto-scroll effect only fires when `messages.length > lastCountRef.current` — on a TanStack Query cache hit / synchronous WS snapshot, messages is fully populated at first paint and the `>` check is false.
+
+**Fix:** added a one-shot mount effect to `ChatHistoryCard` that calls `scrollIntoView({ behavior: "instant" })` the first time messages become non-empty (guarded by `hasInitialScrolledRef`). The smooth-scroll-on-new-message effect for live WS updates is unchanged.
+
+**Test impact:**
+- 2 new assertions in `ChatHistoryCard.test.tsx` (mount-time scroll fires with `behavior: "instant"`; not called when messages empty)
+- Added global `scrollIntoView` stub in both `ChatHistoryCard.test.tsx` and `ConversationDetailPage.test.tsx` `beforeEach` (jsdom doesn't implement `scrollIntoView`; without the stub the new mount effect throws and breaks every transitive test)
+- 192/192 vitest green (190 → +2 new mount-scroll assertions)

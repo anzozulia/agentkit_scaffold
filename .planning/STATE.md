@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-05-02)
 Phase: 8
 Plan: Not started
 Status: Ready to plan
-Last activity: 2026-05-06 - Hotfix on quick task 260506-wub: add min-h-0 to TurnDetailCard body so flex child can scroll
+Last activity: 2026-05-07 - Hotfix on quick task 260506-wub: scroll ChatHistoryCard to bottom on initial mount
 
 Progress: [██████████] 100%
 
