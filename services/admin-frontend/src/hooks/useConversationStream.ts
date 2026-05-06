@@ -55,14 +55,24 @@ export function useConversationStream(
   const reconnectTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
-    if (!enabled) return;
+    console.log("[ws] hook effect fired", { conversationId, enabled });
+    if (!enabled) {
+      console.log("[ws] hook disabled, returning early");
+      return;
+    }
 
     let cancelled = false;
 
     const connect = () => {
-      if (cancelled) return;
+      if (cancelled) {
+        console.log("[ws] connect aborted (cancelled)");
+        return;
+      }
       const jwt = localStorage.getItem("jwt");
-      if (!jwt) return;
+      if (!jwt) {
+        console.warn("[ws] connect aborted (no jwt in localStorage)");
+        return;
+      }
 
       // Phase 6 D-46 subprotocol auth — `Bearer.<jwt>`.
       // Phase 7.1-06 sets VITE_BACKEND_URL="" (same-origin via Vite proxy) so we must
@@ -72,10 +82,18 @@ export function useConversationStream(
       // never reach the FE. Surfaced during 07.2 manual UAT 2026-05-06.
       const backendOrigin = import.meta.env.VITE_BACKEND_URL || window.location.origin;
       const url = `${backendOrigin.replace(/^http/, "ws")}/api/admin/ws/conversations/${conversationId}`;
-      const ws = new WebSocket(url, [`Bearer.${jwt}`]);
+      console.log("[ws] connecting", { url, jwtLen: jwt.length });
+      let ws: WebSocket;
+      try {
+        ws = new WebSocket(url, [`Bearer.${jwt}`]);
+      } catch (err) {
+        console.error("[ws] WebSocket constructor threw", err);
+        return;
+      }
       wsRef.current = ws;
 
       ws.onopen = () => {
+        console.log("[ws] OPEN", { url, subprotocol: ws.protocol });
         reconnectAttemptRef.current = 0;
       };
 
@@ -87,6 +105,7 @@ export function useConversationStream(
           console.error("[ws] malformed frame", ev.data);
           return;
         }
+        console.log("[ws] frame", frame.type, frame);
         if (frame.type === "ping") return;
         if (frame.type === "snapshot") {
           // SNAPSHOT REPLACES cache (D-35).
@@ -108,16 +127,15 @@ export function useConversationStream(
         );
       };
 
-      ws.onclose = () => {
+      ws.onclose = (e) => {
+        console.log("[ws] CLOSE", { code: e.code, reason: e.reason, wasClean: e.wasClean });
         if (cancelled) return;
         wsRef.current = null;
         scheduleReconnect();
       };
 
       ws.onerror = (e) => {
-        // onclose fires after onerror in browsers — let scheduleReconnect
-        // handle the retry. Just log so test runs are diagnosable.
-        console.error("[ws] error", e);
+        console.error("[ws] ERROR", e);
       };
     };
 
