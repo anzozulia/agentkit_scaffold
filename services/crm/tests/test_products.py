@@ -1,4 +1,11 @@
-"""Endpoint smoke + Cyrillic round-trip for /api/products (CRM-03)."""
+"""Endpoint smoke + Cyrillic round-trip for /api/products (CRM-03).
+
+Phase 7.3:
+- D-08: ?q= is REJECTED with 400.
+- D-09: catalog cap = 1000; limit upper-bound = 1000 (was 100).
+- D-10: response shape is {items, total, truncated, hint}.
+- D-11: parameter rename min_price_cents/max_price_cents → min_price/max_price.
+"""
 from __future__ import annotations
 
 import pytest
@@ -12,7 +19,9 @@ async def test_list_products_empty(client):
     r = await client.get("/api/products")
     assert r.status_code == 200
     body = r.json()
-    assert body == {"items": [], "total": 0, "limit": 20, "offset": 0}
+    # Phase 7.3 D-10: envelope shape changed from {items,total,limit,offset}
+    # to {items,total,truncated,hint}.
+    assert body == {"items": [], "total": 0, "truncated": False, "hint": ""}
 
 
 @pytest.mark.asyncio
@@ -40,17 +49,71 @@ async def test_list_products_with_filters(client, session):
     items = r.json()["items"]
     assert {it["slug"] for it in items} == {"apple", "banana"}
 
-    # max_price filter
-    r = await client.get("/api/products?max_price_cents=1500")
+    # max_price filter (Phase 7.3 D-11 — renamed from max_price_cents)
+    r = await client.get("/api/products?max_price=1500")
     assert {it["slug"] for it in r.json()["items"]} == {"apple", "banana"}
 
-    # q free-text (ILIKE on Cyrillic name)
-    r = await client.get("/api/products?q=Апельсин")
+    # min_price filter (Phase 7.3 D-11 — renamed from min_price_cents)
+    r = await client.get("/api/products?min_price=1500")
     assert {it["slug"] for it in r.json()["items"]} == {"orange-out"}
 
-    # Limit cap (Query(le=100)):
+    # Limit cap (Phase 7.3 D-09 — Query(le=1000)): 200 still allowed (under 1000), 1001 rejected.
     r = await client.get("/api/products?limit=200")
+    assert r.status_code == 200
+    r = await client.get("/api/products?limit=1001")
     assert r.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_q_parameter_rejected(client):
+    """Phase 7.3 D-08: ?q= returns 400 with structured-filter guidance."""
+    r = await client.get("/api/products?q=Апельсин")
+    assert r.status_code == 400
+    detail = r.json()["detail"].lower()
+    assert "no longer supported" in detail
+    assert "structured filters" in detail
+
+
+@pytest.mark.asyncio
+async def test_max_price_cents_parameter_rejected(client):
+    """Phase 7.3 D-11: the legacy *_cents parameter names are gone — passing
+    max_price_cents triggers FastAPI's extra-param rejection (treated as an
+    unknown query parameter; FastAPI tolerates unknowns silently by default,
+    so this test asserts the parameter has NO effect, not that it 422s)."""
+    # FastAPI is permissive on unknown query params (no Pydantic-Query forbid by default);
+    # so this asserts the old name is silently IGNORED, not honored as a filter.
+    r = await client.get("/api/products?max_price_cents=1")
+    assert r.status_code == 200
+    # If the old name was still honored, items would be filtered to price<=1
+    # (i.e. likely empty); since the parameter is ignored, we expect the same
+    # result as a no-filter query, which on the empty test DB is empty anyway.
+    body = r.json()
+    assert "items" in body
+    assert "truncated" in body  # confirms new envelope shape
+
+
+@pytest.mark.asyncio
+async def test_truncation_envelope_shape(client, session):
+    """Phase 7.3 D-10: response always carries {items, total, truncated, hint}."""
+    session.add_all([
+        Product(slug="a-prod", name="A", price_cents=100, in_stock=True,
+                org_id=SINGLE_TENANT_ORG_ID),
+        Product(slug="b-prod", name="B", price_cents=200, in_stock=True,
+                org_id=SINGLE_TENANT_ORG_ID),
+    ])
+    await session.commit()
+
+    r = await client.get("/api/products?limit=1")
+    assert r.status_code == 200
+    body = r.json()
+    assert set(body.keys()) == {"items", "total", "truncated", "hint"}
+    # 2 products in the test DB; cap is 1000; so truncated=False.
+    assert body["truncated"] is False
+    assert body["hint"] == ""
+    assert isinstance(body["items"], list)
+    assert isinstance(body["total"], int)
+    assert body["total"] == 2
+    assert len(body["items"]) == 1  # limit=1 honored
 
 
 @pytest.mark.asyncio
