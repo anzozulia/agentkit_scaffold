@@ -1,19 +1,20 @@
-"""Plan 04-05 Task 1 — pin AgentKitContext shape (UPDATED Plan 05-08 D-19).
+"""Plan 04-05 Task 1 — pin AgentKitContext shape (UPDATED Plan 05-08 D-19;
+Phase 7.3 D-Discretion #1 added customer_id).
 
 Phase 4 wraps the per-request data carrier as one of the four allowed Pitfall #2
 wrappers (RequestContext role). This test file pins the shape so future commits
 can't drift the contract:
 
-- 5 typed fields (Plan 05-08 D-19 added bus + crm): ``request: Request``,
-  ``db_session: AsyncSession``, ``user_session: UserSession``,
-  ``bus: ConversationBus``, ``crm: CrmClient``.
+- 6 typed fields (Plan 05-08 D-19 added bus + crm; Phase 7.3 added customer_id):
+  ``request: Request``, ``db_session: AsyncSession``, ``user_session: UserSession``,
+  ``customer_id: uuid.UUID``, ``bus: ConversationBus``, ``crm: CrmClient``.
 - ``slots=True`` (NOT ``frozen=True``) — Plan 05-08 (D-19) extended with ``bus`` +
-  ``crm`` fields; the slots/not-frozen invariant remains so future field additions
-  don't require a rewrite.
+  ``crm`` fields and Phase 7.3 added ``customer_id``; the slots/not-frozen
+  invariant remains so future field additions don't require a rewrite.
 - No business-logic methods on the dataclass — passive data carrier (Pitfall #2:
   no ``ConversationContextService`` shape).
 
-Per RESEARCH §4.2 + PATTERNS.md L397-422 + Plan 05-08 D-19 (bus + crm extension).
+Per RESEARCH §4.2 + PATTERNS.md L397-422 + Plan 05-08 D-19 + Phase 7.3 D-Discretion #1.
 """
 from __future__ import annotations
 
@@ -24,15 +25,36 @@ from dataclasses import fields, is_dataclass
 import pytest
 
 
-def test_agentkit_context_is_dataclass_with_five_typed_fields() -> None:
-    """The 5 typed fields are: request, db_session, user_session, bus, crm
-    (RESEARCH §4.2 + Plan 05-08 D-19 added bus + crm)."""
+def test_agentkit_context_is_dataclass_with_six_typed_fields() -> None:
+    """The 6 typed fields are: request, db_session, user_session, customer_id, bus, crm
+    (RESEARCH §4.2 + Plan 05-08 D-19 added bus + crm; Phase 7.3 added customer_id)."""
     from app.chatkit.context import AgentKitContext
 
     assert is_dataclass(AgentKitContext), "AgentKitContext must be a dataclass"
     field_names = {f.name for f in fields(AgentKitContext)}
-    assert field_names == {"request", "db_session", "user_session", "bus", "crm"}, (
-        f"Expected 5 fields (request, db_session, user_session, bus, crm); got {field_names}"
+    assert field_names == {
+        "request", "db_session", "user_session", "customer_id", "bus", "crm",
+    }, (
+        "Expected 6 fields (request, db_session, user_session, customer_id, "
+        f"bus, crm); got {field_names}"
+    )
+
+
+def test_agentkit_context_field_order_per_d_discretion_1() -> None:
+    """Phase 7.3 D-Discretion #1: customer_id sits between user_session and bus.
+
+    Reviewer-friendly chronological grouping (Phase 4 fields → Phase 7.3 →
+    Phase 5 fields). Order is verified via dataclass.fields() iteration which
+    preserves declaration order.
+    """
+    from app.chatkit.context import AgentKitContext
+
+    field_order = [f.name for f in fields(AgentKitContext)]
+    assert field_order == [
+        "request", "db_session", "user_session", "customer_id", "bus", "crm",
+    ], (
+        "Phase 7.3 D-Discretion #1 ordering violated: customer_id must sit "
+        f"between user_session and bus; got {field_order}"
     )
 
 
@@ -55,7 +77,8 @@ def test_agentkit_context_uses_slots_not_frozen() -> None:
 def test_agentkit_context_field_types_match_research() -> None:
     """Pin the type annotations so Phase 5's extension landed cleanly.
 
-    Plan 05-08 D-19 added ``bus: ConversationBus`` and ``crm: CrmClient``.
+    Plan 05-08 D-19 added ``bus: ConversationBus`` and ``crm: CrmClient``;
+    Phase 7.3 added ``customer_id: uuid.UUID``.
     """
     from fastapi import Request
     from sqlalchemy.ext.asyncio import AsyncSession
@@ -71,6 +94,7 @@ def test_agentkit_context_field_types_match_research() -> None:
     assert annotations["request"] is Request
     assert annotations["db_session"] is AsyncSession
     assert annotations["user_session"] is UserSession
+    assert annotations["customer_id"] is uuid.UUID
     assert annotations["bus"] is ConversationBus
     assert annotations["crm"] is CrmClient
 
@@ -91,12 +115,12 @@ def test_agentkit_context_has_no_business_logic_methods() -> None:
     )
 
 
-def test_agentkit_context_can_be_instantiated_with_five_args() -> None:
+def test_agentkit_context_can_be_instantiated_with_six_args() -> None:
     """Smoke test: construct an instance using lightweight stand-ins for each field
     (the dataclass itself doesn't enforce runtime types — annotations only).
 
-    Plan 05-08 D-19: bus + crm are now required fields; smoke uses
-    ``ConversationBus()`` (no-arg ctor) and ``CrmClient(http=AsyncMock())``.
+    Plan 05-08 D-19: bus + crm are required fields; Phase 7.3 added customer_id
+    (positioned between user_session and bus per D-Discretion #1).
     """
     import uuid as _uuid  # avoid masking outer import
     from unittest.mock import AsyncMock
@@ -116,6 +140,7 @@ def test_agentkit_context_can_be_instantiated_with_five_args() -> None:
     # Use simple sentinels for request + db_session — dataclass doesn't validate.
     sentinel_request = object()
     sentinel_session = object()
+    customer_id = _uuid.uuid4()
     bus = ConversationBus()
     crm = CrmClient(http=AsyncMock())
 
@@ -123,12 +148,14 @@ def test_agentkit_context_can_be_instantiated_with_five_args() -> None:
         request=sentinel_request,  # type: ignore[arg-type]
         db_session=sentinel_session,  # type: ignore[arg-type]
         user_session=user_session,
+        customer_id=customer_id,
         bus=bus,
         crm=crm,
     )
     assert ctx.request is sentinel_request
     assert ctx.db_session is sentinel_session
     assert ctx.user_session.conversation_id == user_session.conversation_id
+    assert ctx.customer_id == customer_id
     assert ctx.bus is bus
     assert ctx.crm is crm
 

@@ -233,6 +233,8 @@ async def test_idle_conversation_transitions_to_ended_via_detail_path(
         user_name="Dave",
         last_activity_at=last_activity,
         ended_at=None,
+        customer_id=uuid.UUID('00000000-0000-0000-0000-000000000999'),
+        is_new_customer=True,
     )
     session.add(conv)
     await session.commit()

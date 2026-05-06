@@ -16,6 +16,8 @@ Covers:
 """
 from __future__ import annotations
 
+import uuid
+
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -55,10 +57,14 @@ async def test_default_sort_last_activity_desc(
 ) -> None:
     """D-28: default sort by last_activity_at DESC."""
     older = Conversation(
-        user_name="Older", last_activity_at=datetime(2026, 1, 1, tzinfo=UTC)
+        user_name="Older", last_activity_at=datetime(2026, 1, 1, tzinfo=UTC),
+        customer_id=uuid.UUID('00000000-0000-0000-0000-000000000999'),
+        is_new_customer=True,
     )
     newer = Conversation(
-        user_name="Newer", last_activity_at=datetime(2026, 5, 1, tzinfo=UTC)
+        user_name="Newer", last_activity_at=datetime(2026, 5, 1, tzinfo=UTC),
+        customer_id=uuid.UUID('00000000-0000-0000-0000-000000000999'),
+        is_new_customer=True,
     )
     session.add_all([older, newer])
     await session.commit()
@@ -99,8 +105,8 @@ async def test_filter_status_active(
     client: AsyncClient, session: AsyncSession, valid_admin_jwt: str
 ) -> None:
     """D-26 / D-27: ?status=active returns only conversations with ended_at IS NULL."""
-    active = Conversation(user_name="Active")
-    ended = Conversation(user_name="Ended", ended_at=datetime.now(UTC))
+    active = Conversation(user_name="Active", customer_id=uuid.UUID('00000000-0000-0000-0000-000000000999'), is_new_customer=True)
+    ended = Conversation(user_name="Ended", ended_at=datetime.now(UTC), customer_id=uuid.UUID('00000000-0000-0000-0000-000000000999'), is_new_customer=True)
     session.add_all([active, ended])
     await session.commit()
     resp = await client.get(
@@ -117,8 +123,8 @@ async def test_filter_status_ended(
     client: AsyncClient, session: AsyncSession, valid_admin_jwt: str
 ) -> None:
     """D-26 / D-27: ?status=ended returns only conversations with ended_at IS NOT NULL."""
-    conversation_active = Conversation(user_name="Active2")
-    conversation_ended = Conversation(user_name="Ended2", ended_at=datetime.now(UTC))
+    conversation_active = Conversation(user_name="Active2", customer_id=uuid.UUID('00000000-0000-0000-0000-000000000999'), is_new_customer=True)
+    conversation_ended = Conversation(user_name="Ended2", ended_at=datetime.now(UTC), customer_id=uuid.UUID('00000000-0000-0000-0000-000000000999'), is_new_customer=True)
     session.add_all([conversation_active, conversation_ended])
     await session.commit()
     resp = await client.get(
@@ -140,7 +146,7 @@ async def test_filter_agent(
     """D-27: ?agent=OrderLookupAgent matches conversations with at least one OrderLookup turn."""
     # seed_turns_and_tool_calls has TriageAgent + OrderLookupAgent.
     # Add a separate conversation with only TriageAgent.
-    other = Conversation(user_name="TriageOnly")
+    other = Conversation(user_name="TriageOnly", customer_id=uuid.UUID('00000000-0000-0000-0000-000000000999'), is_new_customer=True)
     session.add(other)
     await session.flush()
     session.add(
@@ -171,7 +177,7 @@ async def test_filter_has_tool_calls_true(
 ) -> None:
     """D-27: ?has_tool_calls=true returns only conversations with at least one ToolCall."""
     # Add a no-tool-calls conversation.
-    notools = Conversation(user_name="NoTools")
+    notools = Conversation(user_name="NoTools", customer_id=uuid.UUID('00000000-0000-0000-0000-000000000999'), is_new_customer=True)
     session.add(notools)
     await session.commit()
     resp = await client.get(
@@ -191,7 +197,7 @@ async def test_filter_has_tool_calls_false(
     seed_turns_and_tool_calls: tuple[Conversation, list[Turn], list[ToolCall]],
 ) -> None:
     """D-27: ?has_tool_calls=false returns only conversations with NO ToolCalls."""
-    notools = Conversation(user_name="NoTools2")
+    notools = Conversation(user_name="NoTools2", customer_id=uuid.UUID('00000000-0000-0000-0000-000000000999'), is_new_customer=True)
     session.add(notools)
     await session.commit()
     resp = await client.get(
@@ -210,10 +216,10 @@ async def test_filter_user_name_ilike(
     """D-27: ?user_name=ann ILIKE-matches Ann, anna, BANNER (case-insensitive)."""
     session.add_all(
         [
-            Conversation(user_name="Ann"),
-            Conversation(user_name="anna"),
-            Conversation(user_name="BANNER"),
-            Conversation(user_name="Bob"),
+            Conversation(user_name="Ann", customer_id=uuid.UUID('00000000-0000-0000-0000-000000000999'), is_new_customer=True),
+            Conversation(user_name="anna", customer_id=uuid.UUID('00000000-0000-0000-0000-000000000999'), is_new_customer=True),
+            Conversation(user_name="BANNER", customer_id=uuid.UUID('00000000-0000-0000-0000-000000000999'), is_new_customer=True),
+            Conversation(user_name="Bob", customer_id=uuid.UUID('00000000-0000-0000-0000-000000000999'), is_new_customer=True),
         ]
     )
     await session.commit()
@@ -235,8 +241,8 @@ async def test_filter_date_range_right_open(
     boundary = datetime(2026, 5, 2, 0, 0, 0, tzinfo=UTC)  # excluded by 'to'
     session.add_all(
         [
-            Conversation(user_name="Inside", created_at=inside_lo),
-            Conversation(user_name="OnBoundary", created_at=boundary),
+            Conversation(user_name="Inside", created_at=inside_lo, customer_id=uuid.UUID('00000000-0000-0000-0000-000000000999'), is_new_customer=True),
+            Conversation(user_name="OnBoundary", created_at=boundary, customer_id=uuid.UUID('00000000-0000-0000-0000-000000000999'), is_new_customer=True),
         ]
     )
     await session.commit()
@@ -288,6 +294,8 @@ async def test_idle_conversation_transitions_to_ended_with_ended_at_equals_last_
         user_name="Alice",
         last_activity_at=last_activity,
         ended_at=None,
+        customer_id=uuid.UUID('00000000-0000-0000-0000-000000000999'),
+        is_new_customer=True,
     )
     session.add(conv)
     await session.commit()
@@ -326,6 +334,8 @@ async def test_active_conversation_under_threshold_stays_active(
         user_name="Bob",
         last_activity_at=last_activity,
         ended_at=None,
+        customer_id=uuid.UUID('00000000-0000-0000-0000-000000000999'),
+        is_new_customer=True,
     )
     session.add(conv)
     await session.commit()
@@ -362,6 +372,8 @@ async def test_idempotent_lazy_write_does_not_overwrite_existing_ended_at(
         user_name="Carol",
         last_activity_at=last_activity,
         ended_at=explicit_ended,
+        customer_id=uuid.UUID('00000000-0000-0000-0000-000000000999'),
+        is_new_customer=True,
     )
     session.add(conv)
     await session.commit()

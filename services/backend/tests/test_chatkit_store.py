@@ -60,6 +60,8 @@ async def _seed_conversation(session: AsyncSession, conversation_id: uuid.UUID) 
         Conversation(
             id=conversation_id,
             user_name="alice",
+            customer_id=uuid.UUID('00000000-0000-0000-0000-000000000999'),
+            is_new_customer=True,
         )
     )
     await session.flush()
@@ -117,6 +119,7 @@ def _build_context(
         ),
         bus=ConversationBus(),
         crm=CrmClient(http=httpx.AsyncClient()),
+        customer_id=uuid.uuid4(),
     )
 
 
@@ -187,6 +190,7 @@ def test_generate_thread_id_returns_conversation_id_string() -> None:
         ),
         bus=ConversationBus(),
         crm=CrmClient(http=httpx.AsyncClient()),
+        customer_id=uuid.uuid4(),
     )
     store = PgChatKitStore()
     assert store.generate_thread_id(ctx) == str(cid)

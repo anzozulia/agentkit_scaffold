@@ -108,7 +108,7 @@ def _make_request() -> Request:
 @pytest_asyncio.fixture
 async def conversation(session: AsyncSession) -> Conversation:
     """INSERT a Conversation row so chatkit_attachments FK constraint passes."""
-    conv = Conversation(user_name="Alice")
+    conv = Conversation(user_name="Alice", customer_id=uuid.UUID('00000000-0000-0000-0000-000000000999'), is_new_customer=True)
     session.add(conv)
     await session.commit()
     await session.refresh(conv)
@@ -138,6 +138,7 @@ async def test_oversize_rejected_413(
         user_session=_make_user_session(conversation.id),
         bus=ConversationBus(),
         crm=CrmClient(http=httpx.AsyncClient()),
+        customer_id=uuid.uuid4(),
     )
     oversize_data = bytes(settings.max_attachment_bytes + 1)
     with pytest.raises(HTTPException) as exc_info:
@@ -172,6 +173,7 @@ async def test_unrecognized_format_rejected_415(
         user_session=_make_user_session(conversation.id),
         bus=ConversationBus(),
         crm=CrmClient(http=httpx.AsyncClient()),
+        customer_id=uuid.uuid4(),
     )
     garbage = b"NOT_A_VALID_FILE_FORMAT_AT_ALL_JUST_PLAIN_TEXT" + b"x" * 300
     with pytest.raises(HTTPException) as exc_info:
@@ -203,6 +205,7 @@ async def test_allowlist_miss_rejected_415(
         user_session=_make_user_session(conversation.id),
         bus=ConversationBus(),
         crm=CrmClient(http=httpx.AsyncClient()),
+        customer_id=uuid.uuid4(),
     )
     # MZ header (Windows PE/EXE signature; filetype.guess returns
     # Type(mime="application/x-msdownload")).
@@ -264,6 +267,7 @@ async def test_claim_vs_sniff_mismatch_rejected_415(
         user_session=_make_user_session(conversation.id),
         bus=ConversationBus(),
         crm=CrmClient(http=httpx.AsyncClient()),
+        customer_id=uuid.uuid4(),
     )
 
     # Upload actual PNG bytes — sniff returns image/png, claim says image/jpeg.
@@ -308,6 +312,7 @@ async def test_empty_payload_rejected_400(
         user_session=_make_user_session(conversation.id),
         bus=ConversationBus(),
         crm=CrmClient(http=httpx.AsyncClient()),
+        customer_id=uuid.uuid4(),
     )
     with pytest.raises(HTTPException) as exc_info:
         await attachment_store.write_file("att_empty_test", b"", ctx)
@@ -341,6 +346,7 @@ async def test_valid_png_accepted_and_row_inserted(
         user_session=_make_user_session(conversation.id),
         bus=ConversationBus(),
         crm=CrmClient(http=httpx.AsyncClient()),
+        customer_id=uuid.uuid4(),
     )
 
     attachment = await attachment_store.write_file(
@@ -382,8 +388,8 @@ async def test_read_file_rejects_cross_conversation_403(
 ) -> None:
     """User B reads attachment from User A's conversation -> 403 (T-04-05)."""
     # Two distinct conversations.
-    conv_a = Conversation(user_name="Alice")
-    conv_b = Conversation(user_name="Bob")
+    conv_a = Conversation(user_name="Alice", customer_id=uuid.UUID('00000000-0000-0000-0000-000000000999'), is_new_customer=True)
+    conv_b = Conversation(user_name="Bob", customer_id=uuid.UUID('00000000-0000-0000-0000-000000000999'), is_new_customer=True)
     session.add_all([conv_a, conv_b])
     await session.commit()
     await session.refresh(conv_a)
@@ -409,6 +415,7 @@ async def test_read_file_rejects_cross_conversation_403(
         user_session=_make_user_session(conv_b.id, user_name="Bob"),
         bus=ConversationBus(),
         crm=CrmClient(http=httpx.AsyncClient()),
+        customer_id=uuid.uuid4(),
     )
 
     # Bob tries to read Alice's attachment -> 403.
