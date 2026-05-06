@@ -11,6 +11,7 @@
 
 import { ArrowLeft } from "lucide-react";
 import ToolCallCard from "./ToolCallCard";
+import { formatDuration } from "../../lib/format";
 import type { TurnDetail } from "../../types/api";
 
 type Props = { turn: TurnDetail; onBack: () => void };
@@ -37,7 +38,7 @@ export default function TurnDetailCard({ turn, onBack }: Props) {
           <Row label="Completed at" value={turn.completed_at} />
         )}
         {turn.duration_ms !== null && (
-          <Row label="Duration" value={`${turn.duration_ms}ms`} />
+          <Row label="Duration" value={formatDuration(turn.duration_ms)} />
         )}
         {turn.input_tokens !== null && (
           <Row

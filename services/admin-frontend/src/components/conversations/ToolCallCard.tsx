@@ -19,6 +19,7 @@
 import { ChevronDown, ChevronRight } from "lucide-react";
 import clsx from "clsx";
 import { useState } from "react";
+import { formatDuration } from "../../lib/format";
 import type { ToolCallDetail } from "../../types/api";
 
 type Props = { toolCall: ToolCallDetail };
@@ -51,7 +52,7 @@ export default function ToolCallCard({ toolCall }: Props) {
         </span>
         <span className="flex items-center gap-3">
           <span className="text-xs text-gray-500 tabular-nums">
-            {toolCall.duration_ms}ms
+            {formatDuration(toolCall.duration_ms)}
           </span>
           <span
             className={clsx(

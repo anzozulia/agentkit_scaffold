@@ -64,9 +64,13 @@ describe("ToolCallCard", () => {
     expect(screen.getByText("boom")).toBeInTheDocument();
   });
 
-  it("renders duration_ms as 'XXXms'", () => {
+  it("renders duration_ms via formatDuration helper (Phase 7.2 item 15)", () => {
+    // formatDuration: 1234ms → "1.23 s" (>= 1000ms uses '<n.nn> s' shape).
     render(<ToolCallCard toolCall={makeToolCall({ duration_ms: 1234 })} />);
-    expect(screen.getByText("1234ms")).toBeInTheDocument();
+    expect(screen.getByText("1.23 s")).toBeInTheDocument();
+    // And a sub-second case → '<n> ms' shape.
+    render(<ToolCallCard toolCall={makeToolCall({ duration_ms: 845 })} />);
+    expect(screen.getByText("845 ms")).toBeInTheDocument();
   });
 
   it("args/result rendered as <pre> text — XSS guard", async () => {
