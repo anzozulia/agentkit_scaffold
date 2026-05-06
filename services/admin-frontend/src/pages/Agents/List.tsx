@@ -47,16 +47,16 @@ export default function AgentsListPage() {
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-gray-200 dark:border-gray-800">
-                  <th className="text-left py-3 px-4 text-xs font-semibold text-gray-500">
+                  <th className="text-left py-3 px-4 text-xs font-semibold text-gray-500 dark:text-gray-400">
                     Name
                   </th>
-                  <th className="text-left py-3 px-4 text-xs font-semibold text-gray-500">
+                  <th className="text-left py-3 px-4 text-xs font-semibold text-gray-500 dark:text-gray-400">
                     Role
                   </th>
-                  <th className="text-left py-3 px-4 text-xs font-semibold text-gray-500">
+                  <th className="text-left py-3 px-4 text-xs font-semibold text-gray-500 dark:text-gray-400">
                     Model
                   </th>
-                  <th className="text-left py-3 px-4 text-xs font-semibold text-gray-500">
+                  <th className="text-left py-3 px-4 text-xs font-semibold text-gray-500 dark:text-gray-400">
                     Last edited
                   </th>
                 </tr>
@@ -83,7 +83,7 @@ export default function AgentsListPage() {
                             {a.model}
                           </code>
                         </td>
-                        <td className="py-3 px-4 text-gray-500 text-xs">
+                        <td className="py-3 px-4 text-gray-500 dark:text-gray-400 text-xs">
                           {formatDateTime(a.updated_at)}
                         </td>
                       </tr>

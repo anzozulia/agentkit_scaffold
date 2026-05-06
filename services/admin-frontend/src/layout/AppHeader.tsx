@@ -105,7 +105,7 @@ const AppHeader: React.FC = () => {
           <button
             onClick={toggleApplicationMenu}
             aria-label="Open application menu"
-            className="flex items-center justify-center w-10 h-10 text-gray-700 rounded-lg z-99999 [@media(hover:hover)]:hover:bg-gray-100 dark:text-gray-400 [@media(hover:hover)]:dark:hover:bg-gray-800 lg:hidden"
+            className="flex items-center justify-center w-10 h-10 text-gray-700 dark:text-gray-300 rounded-lg z-99999 [@media(hover:hover)]:hover:bg-gray-100 dark:text-gray-400 [@media(hover:hover)]:dark:hover:bg-gray-800 lg:hidden"
           >
             <svg
               width="24"

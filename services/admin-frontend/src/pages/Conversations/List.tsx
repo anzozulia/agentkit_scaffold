@@ -238,11 +238,11 @@ export default function ConversationsListPage() {
                   >
                     <div className="flex items-center justify-between">
                       <span className="font-semibold">{c.user_name}</span>
-                      <span className="text-xs text-gray-500">
+                      <span className="text-xs text-gray-500 dark:text-gray-400">
                         {formatDateTime(c.last_activity_at)}
                       </span>
                     </div>
-                    <div className="text-xs text-gray-500 mt-1">
+                    <div className="text-xs text-gray-500 dark:text-gray-400 mt-1">
                       {c.total_turns} messages · {c.total_tool_calls} tool
                       calls · {c.status}
                     </div>
@@ -254,7 +254,7 @@ export default function ConversationsListPage() {
       {/* Pagination footer */}
       {query.data && query.data.items.length > 0 && (
         <div className="flex items-center justify-between text-sm pt-4">
-          <span className="text-gray-500">
+          <span className="text-gray-500 dark:text-gray-400">
             Page {query.data.page} · {query.data.total} total
           </span>
           <div className="flex gap-2">

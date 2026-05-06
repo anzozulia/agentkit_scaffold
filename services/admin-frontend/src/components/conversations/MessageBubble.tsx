@@ -68,7 +68,7 @@ export default function MessageBubble({ message }: { message: Message }) {
         {message.content}
       </div>
       <span
-        className="text-xs text-gray-500 mt-1"
+        className="text-xs text-gray-500 dark:text-gray-400 mt-1"
         title={message.timestamp}
         onMouseEnter={() => setShowAbsTime(true)}
         onMouseLeave={() => setShowAbsTime(false)}

@@ -69,7 +69,7 @@ export default function TurnDetailCard({ turn, onBack }: Props) {
       )}
       {turn.tool_calls.length > 0 && (
         <div>
-          <p className="text-xs font-semibold text-gray-500 mb-2">
+          <p className="text-xs font-semibold text-gray-500 dark:text-gray-400 mb-2">
             Tool calls ({turn.tool_calls.length})
           </p>
           <div className="space-y-2">
@@ -86,7 +86,7 @@ export default function TurnDetailCard({ turn, onBack }: Props) {
 function Row({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex items-baseline justify-between gap-3">
-      <dt className="text-xs text-gray-500">{label}</dt>
+      <dt className="text-xs text-gray-500 dark:text-gray-400">{label}</dt>
       <dd className="text-sm tabular-nums">{value}</dd>
     </div>
   );

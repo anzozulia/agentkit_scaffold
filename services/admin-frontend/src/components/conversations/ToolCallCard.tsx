@@ -51,7 +51,7 @@ export default function ToolCallCard({ toolCall }: Props) {
           {toolCall.tool_name}
         </span>
         <span className="flex items-center gap-3">
-          <span className="text-xs text-gray-500 tabular-nums">
+          <span className="text-xs text-gray-500 dark:text-gray-400 tabular-nums">
             {formatDuration(toolCall.duration_ms)}
           </span>
           <span

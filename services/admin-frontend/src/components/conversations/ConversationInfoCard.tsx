@@ -45,7 +45,7 @@ export default function ConversationInfoCard({ conversation }: Props) {
           />
         )}
         <div>
-          <dt className="text-xs text-gray-500">Agents involved</dt>
+          <dt className="text-xs text-gray-500 dark:text-gray-400">Agents involved</dt>
           <dd className="flex flex-wrap gap-1 mt-1">
             {conversation.agents_involved.map((a) => (
               <span
@@ -65,7 +65,7 @@ export default function ConversationInfoCard({ conversation }: Props) {
 function Row({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex items-baseline justify-between gap-3">
-      <dt className="text-xs text-gray-500">{label}</dt>
+      <dt className="text-xs text-gray-500 dark:text-gray-400">{label}</dt>
       <dd className="text-sm font-medium tabular-nums">{value}</dd>
     </div>
   );

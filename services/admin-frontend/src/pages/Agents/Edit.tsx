@@ -131,7 +131,7 @@ export default function AgentEditPage() {
 
   if (!key) return null;
   if (agentQuery.isLoading) {
-    return <div className="p-6 text-sm text-gray-500">Loading…</div>;
+    return <div className="p-6 text-sm text-gray-500 dark:text-gray-400">Loading…</div>;
   }
   if (agentQuery.error || !agentQuery.data) {
     return (
@@ -148,7 +148,7 @@ export default function AgentEditPage() {
       {/* Breadcrumb (D-16) */}
       <nav
         aria-label="Breadcrumb"
-        className="flex items-center gap-2 text-sm text-gray-500"
+        className="flex items-center gap-2 text-sm text-gray-500 dark:text-gray-400"
       >
         <Link
           to="/agents"

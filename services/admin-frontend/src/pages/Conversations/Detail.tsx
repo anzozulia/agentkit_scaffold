@@ -144,7 +144,7 @@ export default function ConversationDetailPage() {
 
   if (query.isLoading) {
     return (
-      <div className="p-6 text-sm text-gray-500" role="status">
+      <div className="p-6 text-sm text-gray-500 dark:text-gray-400" role="status">
         Loading…
       </div>
     );
