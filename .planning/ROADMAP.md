@@ -361,7 +361,14 @@ These two changes are bundled because they share the same surface: `function_too
   12. **A new Alembic migration** adds `customer_id: UUID` to the `conversations` table (nullable initially for backfill compatibility, eventually NOT NULL once existing demo conversations are reseeded). Indexed for admin lookup. The existing demo seed is updated so seeded conversations populate `customer_id`.
   13. **Admin Conversation Detail surfaces the `customer_id`.** The `ConversationInfoCard` shows the bound user's name (already there) PLUS a small "Customer ID: <uuid prefix>" line. **(This is the only place a UUID is allowed to appear in the admin UI — item 7.2 #3 removes UUIDs from the global header, but the per-conversation customer id is functional information.)**
 
-**Plans:** TBD — likely 4-5 plans: (a) CRM customer lookup-or-create + new endpoint or extension to the existing customers route, (b) `customer_id` migration on `conversations` + `AgentKitContext` extension + pre-chat session handler change, (c) `function_tool` signature sweep + Catalog agent search-products contract change, (d) agent prompt rewrites + `seed-agents` update + regression tests, (e) admin Conversation Detail customer-id rendering.
+**Plans:** 5 plans (Wave 1: 07.3-01 → Wave 2: 07.3-02 → Wave 3: 07.3-03 → Wave 4: 07.3-04 || 07.3-05).
+
+Plans:
+- [ ] 07.3-01-PLAN.md — CRM `POST /api/customers/lookup` + python-slugify dep + email-collision retry + apostrophe pre-strip + Wave 0 tests scaffold
+- [ ] 07.3-02-PLAN.md — Backend session lookup wiring + alembic migration (data wipe + customer_id NOT NULL + is_new_customer NOT NULL + composite index) + AgentKitContext extension + 503-on-CRM-unreach
+- [ ] 07.3-03-PLAN.md — function_tool signature sweep (list_my_orders rename, drop identity args) + per-tool ownership scoping (CrmClient response.customer_id check) + search_products spec change (drop q, rename *_price, 1000-cap envelope) + ReturnResponse.customer_id denorm (D-20)
+- [ ] 07.3-04-PLAN.md — IDENTITY_BINDING_DIRECTIVE constant (D-12 verbatim) + 4 seed.py builder rewrites + D-13 catalog rewrite + forbidden-substring regression test (D-14 12-phrase locked list) + Alice E2E integration test
+- [ ] 07.3-05-PLAN.md — Admin Conversation Detail Customer-ID row (8-char prefix + lucide Copy + tooltip + toast — D-17/D-21) + 'New customer' badge (D-18) + backend ConversationSummary/ListItem schema + repo projection extension
 
 **Guardrails**:
   - **Source-of-truth for prompts** — the `seed-agents` Make target is the canonical place for prompt text. Direct edits to seeded `agent_configs` rows in the DB are a UAT convenience, not a deployment mechanism.
@@ -405,5 +412,5 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8
 | 7. Frontends — User Chat + Admin Panel | 17/17 | Complete (HUMAN-UAT pending) | 2026-05-05 |
 | 7.1. Phase 7 Gap Closure (INSERTED) | 7/7 | Complete | 2026-05-05 |
 | 7.2. Admin Polish + Backend Bug Fixes (INSERTED) | 0/13 | Planned | - |
-| 7.3. User Identity Architecture + Search-Products Spec Change (INSERTED) | 0/TBD | Planned | - |
+| 7.3. User Identity Architecture + Search-Products Spec Change (INSERTED) | 0/5 | Planned | - |
 | 8. Observability Tooling, Containerisation & Demo Hardening | 0/TBD | Not started | - |
