@@ -92,6 +92,38 @@ class CrmClient:
         except ValidationError as exc:
             return {"error": "contract_drift", "message": str(exc)[:200]}
 
+    # ---- Customers (Phase 7.3) -------------------------------------------
+
+    async def lookup_customer(
+        self, name: str,
+    ) -> dict[str, Any]:
+        """Phase 7.3 D-01: idempotent lookup-or-create at CRM by name.
+
+        Returns the parsed CRM response shape::
+
+            {"customer": {"id": "<uuid>", "name": str, "email": str, "created_at": str},
+             "created": bool}
+
+        DIVERGES from other CrmClient methods: on httpx.HTTPError we RAISE so the
+        /session handler can map to 503 per D-07 ("Identity service unavailable;
+        retry"). The other tool-facing methods absorb errors into a
+        ``{"error", "message"}`` dict because the LLM downstream needs to recover
+        gracefully; the /session caller is HUMAN-interactive and a 503 with retry
+        UX is the right surface.
+        """
+        # Note: deliberately NO try/except — httpx.HTTPError, response.raise_for_status,
+        # and JSON parse errors all propagate. The /session handler catches and 503s.
+        resp = await self._http.post(
+            "/api/customers/lookup", json={"name": name},
+        )
+        resp.raise_for_status()
+        body = resp.json()
+        if not isinstance(body, dict) or "customer" not in body or "created" not in body:
+            raise httpx.HTTPError(
+                f"Unexpected /customers/lookup shape: {body!r}",
+            )
+        return body
+
     # ---- Products ---------------------------------------------------------
 
     async def search_products(

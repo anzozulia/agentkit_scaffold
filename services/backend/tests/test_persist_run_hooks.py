@@ -80,7 +80,7 @@ def _make_fake_tool(*, name: str) -> types.SimpleNamespace:
 
 @pytest_asyncio.fixture
 async def conversation(session: AsyncSession) -> Conversation:
-    conv = Conversation(user_name="Alice")
+    conv = Conversation(user_name="Alice", customer_id=uuid.UUID('00000000-0000-0000-0000-000000000999'), is_new_customer=True)
     session.add(conv)
     await session.commit()
     await session.refresh(conv)

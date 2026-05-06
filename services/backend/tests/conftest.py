@@ -196,6 +196,28 @@ async def client(engine: AsyncEngine) -> AsyncIterator[AsyncClient]:
     _crm_http = _httpx.AsyncClient(base_url="http://crm-test:8000", timeout=10.0)
     app.state.crm_client = CrmClient(_crm_http)
 
+    # Phase 7.3 — POST /api/chatkit/session calls
+    # ``app.state.crm_client.lookup_customer`` synchronously before INSERTing
+    # the Conversation row (D-01 / D-07). The sentinel CrmClient above would
+    # raise a real httpx.ConnectError against the non-routable URL — every
+    # session-test would 503. Default to a stable mock that returns a fixed
+    # customer_id and ``created=True``; tests that need 503 / idempotency /
+    # specific lookup shapes override ``app.state.crm_client.lookup_customer``
+    # in the test body. Mirrors how Phase 5 set up `app.state.bus` /
+    # `app.state.available_models` defaults.
+    async def _default_lookup(name: str) -> dict:
+        return {
+            "customer": {
+                "id": "00000000-0000-0000-0000-000000000111",
+                "name": name,
+                "email": f"{name.lower().replace(' ', '-')}@demo.local",
+                "created_at": "2026-05-06T00:00:00Z",
+            },
+            "created": True,
+        }
+
+    app.state.crm_client.lookup_customer = _default_lookup  # type: ignore[method-assign]
+
     # Phase 5 lockstep — D-04 fallback model list. Tests exercising the
     # catalog flow override via direct ``app.state.available_models = [...]``
     # in the test body.
@@ -228,8 +250,18 @@ async def seed_conversation(session: AsyncSession) -> Conversation:
     Direct ORM insert per RESEARCH §"Test Fixture Strategy Decision" — does NOT
     invoke PersistRunHooks (avoids Phase 5 surface coupling). NO session.refresh()
     per test_auth_login.py asyncpg-pool-teardown discipline.
+
+    Phase 7.3: ``customer_id`` + ``is_new_customer`` are NOT NULL since the
+    Phase 7.3 migration; populate with a fixed test customer_id and
+    is_new_customer=True so existing tests that depend on this fixture
+    (admin REST/WS, attachments, persist-run-hooks) keep working without
+    each test having to thread the new fields manually.
     """
-    conv = Conversation(user_name="Test User")
+    conv = Conversation(
+        user_name="Test User",
+        customer_id=uuid.UUID("00000000-0000-0000-0000-000000000999"),
+        is_new_customer=True,
+    )
     session.add(conv)
     await session.flush()
     # last_activity_at is NOT NULL via client-side default in the Conversation

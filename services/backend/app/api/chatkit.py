@@ -39,13 +39,16 @@ NOT re-introduce them, even in prose):
 """
 from __future__ import annotations
 
+import uuid
 from typing import Annotated, Any
 from urllib.parse import quote
 
+import httpx
 from chatkit.server import StreamingResult
 from fastapi import APIRouter, Depends, HTTPException, Path, Request, Response, status
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, StringConstraints
+from sqlalchemy import select
 
 from app.auth.user_session import (
     UserSessionDep,
@@ -56,6 +59,7 @@ from app.auth.user_session import (
 from app.chatkit.context import AgentKitContext
 from app.db import SessionDep
 from app.obs.metrics import conversations_total
+from app.persistence.base import SINGLE_TENANT_ORG_ID
 from app.persistence.models.conversation import Conversation
 
 # ---------------------------------------------------------------------------
@@ -125,18 +129,24 @@ chatkit_protected_router = APIRouter(
 async def create_session(
     body: SessionCreateRequest,
     response: Response,
+    request: Request,
     session: SessionDep,
 ) -> SessionCreateResponse:
-    """Atomic session creation — D-02 (with D-19 reconciliation).
+    """Atomic session creation — D-02 (with D-19 reconciliation + Phase 7.3 D-07 + D-15).
 
     Steps (NO call to the OpenAI-hosted ChatKit session factory — D-19 LOCKED):
 
     1. Validate body (Pydantic auto — 422 on missing/empty/oversize/extra).
-    2. INSERT Conversation row (auto-generates UUID v4 id).
-    3. encode_user_session(conversation_id, user_name) -> JWT string.
-    4. Issue Set-Cookie via the user-session helper with HttpOnly +
+    2. Phase 7.3 D-01: call CRM POST /customers/lookup synchronously. On
+       httpx.HTTPError (CRM down, network fail, non-2xx status) raise 503 per
+       D-07 — the pre-chat name screen surfaces the retry UI. The Conversation
+       INSERT is NOT attempted in the error path (no partial state).
+    3. INSERT Conversation row with customer_id + is_new_customer populated
+       from the lookup response (D-15 LOCKED NOT NULL).
+    4. encode_user_session(conversation_id, user_name) -> JWT string.
+    5. Issue Set-Cookie via the user-session helper with HttpOnly +
        SameSite=Lax + Path=/api/chatkit + Secure-when-prod.
-    5. Return {conversation_id: str(uuid)} — body shape per D-19.
+    6. Return {conversation_id: str(uuid)} — body shape per D-19.
 
     The validated ``body.user_name`` has already been strip_whitespace'd by
     Pydantic v2 StringConstraints; defensively re-strip for paranoia (does
@@ -151,17 +161,34 @@ async def create_session(
             detail="user_name must be non-empty after strip",
         )
 
-    # 2. INSERT Conversation. id auto-generates as UUID v4 via mapped_column default.
-    conversation = Conversation(user_name=user_name)
+    # Phase 7.3 D-01 / D-07: synchronous CRM lookup-or-create. Raises 503 on any
+    # transport-level failure so the user can retry from the pre-chat screen.
+    crm_client = request.app.state.crm_client
+    try:
+        lookup = await crm_client.lookup_customer(user_name)
+    except httpx.HTTPError:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Identity service unavailable; retry",
+        )
+    customer_id = uuid.UUID(lookup["customer"]["id"])
+    is_new_customer = bool(lookup["created"])
+
+    # 3. INSERT Conversation. id auto-generates as UUID v4 via mapped_column default.
+    conversation = Conversation(
+        user_name=user_name,
+        customer_id=customer_id,
+        is_new_customer=is_new_customer,
+    )
     session.add(conversation)
     await session.flush()  # populate conversation.id; SessionDep async-gen commits at request end
     conversations_total.inc()  # CHAT-03 — Phase 5 wires this (RESEARCH Open Question #5)
 
-    # 3. + 4. Encode JWT + set Set-Cookie (HttpOnly + SameSite=Lax + Path=/api/chatkit)
+    # 4. + 5. Encode JWT + set Set-Cookie (HttpOnly + SameSite=Lax + Path=/api/chatkit)
     token, _exp = encode_user_session(conversation.id, user_name)
     set_user_session_cookie(response, token)
 
-    # 5. Return {conversation_id} ONLY — D-19 LOCKED self-hosted.
+    # 6. Return {conversation_id} ONLY — D-19 LOCKED self-hosted.
     return SessionCreateResponse(conversation_id=str(conversation.id))
 
 
@@ -198,10 +225,23 @@ async def chatkit_endpoint(
     server: AgentKitServer = request.app.state.chatkit_server
 
     payload = await request.body()
+    # Phase 7.3: per-request customer_id read from Conversation.
+    # ADR 0001: filter by org_id even though single-tenant. The cookie dep
+    # has already verified user_session.conversation_id; the customer_id
+    # is guaranteed by the NOT NULL column added in the Phase 7.3 migration.
+    customer_id_row = await session.execute(
+        select(Conversation.customer_id).where(
+            Conversation.id == user_session.conversation_id,
+            Conversation.org_id == SINGLE_TENANT_ORG_ID,
+        ),
+    )
+    customer_id = customer_id_row.scalar_one()
+
     context = AgentKitContext(
         request=request,
         db_session=session,
         user_session=user_session,
+        customer_id=customer_id,                    # NEW Phase 7.3
         bus=request.app.state.bus,                  # NEW Plan 05-08 D-19
         crm=request.app.state.crm_client,           # NEW Plan 05-08 D-19
     )
@@ -294,10 +334,23 @@ async def upload_attachment(
             detail="Attachment payload is required.",
         )
 
+    # Phase 7.3: per-request customer_id read from Conversation.
+    # ADR 0001: filter by org_id even though single-tenant. The cookie dep
+    # has already verified user_session.conversation_id; the customer_id
+    # is guaranteed by the NOT NULL column added in the Phase 7.3 migration.
+    customer_id_row = await session.execute(
+        select(Conversation.customer_id).where(
+            Conversation.id == user_session.conversation_id,
+            Conversation.org_id == SINGLE_TENANT_ORG_ID,
+        ),
+    )
+    customer_id = customer_id_row.scalar_one()
+
     context = AgentKitContext(
         request=request,
         db_session=session,
         user_session=user_session,
+        customer_id=customer_id,                    # NEW Phase 7.3
         bus=request.app.state.bus,                  # NEW Plan 05-08 D-19
         crm=request.app.state.crm_client,           # NEW Plan 05-08 D-19
     )
@@ -351,10 +404,23 @@ async def download_attachment(
             "attachment_store misconfigured — expected AttachmentStoreImpl",
         )
 
+    # Phase 7.3: per-request customer_id read from Conversation.
+    # ADR 0001: filter by org_id even though single-tenant. The cookie dep
+    # has already verified user_session.conversation_id; the customer_id
+    # is guaranteed by the NOT NULL column added in the Phase 7.3 migration.
+    customer_id_row = await session.execute(
+        select(Conversation.customer_id).where(
+            Conversation.id == user_session.conversation_id,
+            Conversation.org_id == SINGLE_TENANT_ORG_ID,
+        ),
+    )
+    customer_id = customer_id_row.scalar_one()
+
     context = AgentKitContext(
         request=request,
         db_session=session,
         user_session=user_session,
+        customer_id=customer_id,                    # NEW Phase 7.3
         bus=request.app.state.bus,                  # NEW Plan 05-08 D-19
         crm=request.app.state.crm_client,           # NEW Plan 05-08 D-19
     )

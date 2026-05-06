@@ -17,6 +17,8 @@ Covers:
 """
 from __future__ import annotations
 
+import uuid
+
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -118,7 +120,7 @@ async def test_percentile_cont_p50_p95_with_seed(
       - p50 = 30.0 (median; rank = 0.5 * (5-1) = 2.0 → element[2] = 30)
       - p95 = 88.0 (rank = 0.95 * (5-1) = 3.8 → 40 + 0.8 * (100-40) = 88)
     """
-    conv = Conversation(user_name="StatsConv")
+    conv = Conversation(user_name="StatsConv", customer_id=uuid.UUID('00000000-0000-0000-0000-000000000999'), is_new_customer=True)
     session.add(conv)
     await session.flush()
     base = datetime.now(UTC) - timedelta(hours=1)
@@ -167,12 +169,16 @@ async def test_delta_pct_math(
         Conversation(
             user_name=f"Prev{i}",
             created_at=prev_start + timedelta(minutes=30 + i),
+            customer_id=uuid.UUID('00000000-0000-0000-0000-000000000999'),
+            is_new_customer=True,
         )
         for i in range(2)
     ] + [
         Conversation(
             user_name=f"Cur{i}",
             created_at=cur_start + timedelta(minutes=30 + i),
+            customer_id=uuid.UUID('00000000-0000-0000-0000-000000000999'),
+            is_new_customer=True,
         )
         for i in range(4)
     ]
@@ -204,6 +210,8 @@ async def test_delta_pct_null_on_zero_previous(
             Conversation(
                 user_name=f"OnlyCur{i}",
                 created_at=cur_start + timedelta(minutes=30 + i),
+                customer_id=uuid.UUID('00000000-0000-0000-0000-000000000999'),
+                is_new_customer=True,
             )
             for i in range(3)
         ]
@@ -228,7 +236,9 @@ async def test_volume_buckets_hour(
     )
     convs = [
         Conversation(
-            user_name=f"V{i}", created_at=base + timedelta(minutes=10 * i)
+            user_name=f"V{i}", created_at=base + timedelta(minutes=10 * i),
+            customer_id=uuid.UUID('00000000-0000-0000-0000-000000000999'),
+            is_new_customer=True,
         )
         for i in range(3)
     ]
@@ -260,7 +270,9 @@ async def test_volume_buckets_day(
     session.add_all(
         [
             Conversation(
-                user_name=f"D{i}", created_at=base + timedelta(hours=i)
+                user_name=f"D{i}", created_at=base + timedelta(hours=i),
+                customer_id=uuid.UUID('00000000-0000-0000-0000-000000000999'),
+                is_new_customer=True,
             )
             for i in range(3)
         ]
@@ -370,6 +382,8 @@ async def test_overview_kpi_sparklines_total_conversations_matches_volume(
             Conversation(
                 user_name=f"Match{i}",
                 created_at=base + timedelta(hours=h, minutes=m),
+                customer_id=uuid.UUID('00000000-0000-0000-0000-000000000999'),
+                is_new_customer=True,
             )
             for i, (h, m) in enumerate(conv_offsets)
         ]
@@ -412,7 +426,7 @@ async def test_overview_kpi_sparklines_total_messages_bucketed_correctly(
         hours=4
     )
     bucket_b = bucket_a + timedelta(hours=1)
-    conv = Conversation(user_name="MsgBucketed", created_at=bucket_a)
+    conv = Conversation(user_name="MsgBucketed", created_at=bucket_a, customer_id=uuid.UUID('00000000-0000-0000-0000-000000000999'), is_new_customer=True)
     session.add(conv)
     await session.flush()
     # 2 turns in bucket A.
@@ -485,7 +499,7 @@ async def test_overview_kpi_sparklines_p50_returns_float_not_decimal(
     bucket = datetime.now(UTC).replace(minute=0, second=0, microsecond=0) - timedelta(
         hours=2
     )
-    conv = Conversation(user_name="PercentileFloat", created_at=bucket)
+    conv = Conversation(user_name="PercentileFloat", created_at=bucket, customer_id=uuid.UUID('00000000-0000-0000-0000-000000000999'), is_new_customer=True)
     session.add(conv)
     await session.flush()
     durations = [10, 20, 30, 40, 100]
@@ -552,6 +566,8 @@ async def test_overview_kpi_sparklines_avg_duration_null_for_active_only_window(
             Conversation(
                 user_name=f"ActiveOnly{i}",
                 created_at=base + timedelta(minutes=10 * i),
+                customer_id=uuid.UUID('00000000-0000-0000-0000-000000000999'),
+                is_new_customer=True,
             )
             for i in range(3)
         ]
@@ -600,6 +616,8 @@ async def test_avg_duration_ms_non_null_when_conversations_have_ended(
             created_at=created,
             last_activity_at=created + timedelta(minutes=d),
             ended_at=created + timedelta(minutes=d),
+            customer_id=uuid.UUID('00000000-0000-0000-0000-000000000999'),
+            is_new_customer=True,
         )
         session.add(conv)
     await session.commit()
@@ -634,6 +652,8 @@ async def test_stats_overview_does_not_trigger_lazy_ended_at_write(
         user_name="Eve",
         last_activity_at=last_activity,
         ended_at=None,
+        customer_id=uuid.UUID('00000000-0000-0000-0000-000000000999'),
+        is_new_customer=True,
     )
     session.add(conv)
     await session.commit()

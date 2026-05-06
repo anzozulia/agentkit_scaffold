@@ -224,3 +224,123 @@ async def test_post_session_two_calls_same_name_create_two_conversations(
     )
     rows = result.scalars().all()
     assert len(rows) == 2, f"expected 2 Conversation rows for Alice, got {len(rows)}"
+
+
+# ---------------------------------------------------------------------------
+# Phase 7.3 D-15 / D-16: customer_id + is_new_customer persisted
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_post_session_persists_customer_id_and_is_new_customer(
+    client: AsyncClient,
+    session: AsyncSession,
+) -> None:
+    """Phase 7.3 D-15 / D-16: customer_id + is_new_customer persisted on Conversation.
+
+    Uses the conftest default ``_default_lookup`` which returns the fixed
+    customer_id ``00000000-0000-0000-0000-000000000111`` and ``created=True``.
+    """
+    resp = await client.post("/api/chatkit/session", json={"user_name": "Alice"})
+    assert resp.status_code == 200, f"unexpected: {resp.status_code} body={resp.text}"
+    conv_id = uuid.UUID(resp.json()["conversation_id"])
+    row = (
+        await session.execute(
+            select(Conversation).where(Conversation.id == conv_id),
+        )
+    ).scalar_one()
+    assert row.customer_id == uuid.UUID(
+        "00000000-0000-0000-0000-000000000111",
+    ), f"expected fixed customer_id, got {row.customer_id}"
+    assert row.is_new_customer is True
+
+
+# ---------------------------------------------------------------------------
+# Phase 7.3 D-07: CRM HTTPError -> 503 with locked detail string
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_post_session_503_when_crm_unreachable(
+    client: AsyncClient,
+) -> None:
+    """Phase 7.3 D-07 LOCKED: CRM HTTPError -> 503 + 'Identity service unavailable; retry'."""
+    import httpx as _httpx
+
+    from app.main import app
+
+    async def _raise(_: str) -> dict:
+        raise _httpx.ConnectError("CRM unreachable")
+
+    # Override the conftest default lookup for this test only. ASGITransport
+    # binds the same `app` module-level instance the conftest configured, so
+    # mutating `app.state.crm_client.lookup_customer` here propagates into
+    # the next request.
+    app.state.crm_client.lookup_customer = _raise  # type: ignore[method-assign]
+
+    resp = await client.post("/api/chatkit/session", json={"user_name": "Alice"})
+    assert resp.status_code == 503, (
+        f"expected 503 on CRM unreach; got {resp.status_code} body={resp.text}"
+    )
+    assert resp.json()["detail"] == "Identity service unavailable; retry"
+
+
+# ---------------------------------------------------------------------------
+# Phase 7.3 D-01 / D-02: idempotent CRM lookup -> same Conversation.customer_id
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_post_session_idempotent_lookup_returns_same_customer_id(
+    client: AsyncClient,
+    session: AsyncSession,
+) -> None:
+    """Phase 7.3 D-01 / D-02: two /session calls with the same user_name resolve
+    to the same Conversation.customer_id (mock simulates CRM idempotency).
+
+    is_new_customer is True on the first call (CRM returned ``created=True``)
+    and False on the second (CRM returned ``created=False``).
+    """
+    from app.main import app
+
+    fixed_id = "00000000-0000-0000-0000-000000000222"
+    call_count = 0
+
+    async def _mock(name: str) -> dict:
+        nonlocal call_count
+        call_count += 1
+        return {
+            "customer": {
+                "id": fixed_id,
+                "name": name,
+                "email": "alice@demo.local",
+                "created_at": "2026-05-06T00:00:00Z",
+            },
+            "created": call_count == 1,  # first call creates; second is returning
+        }
+
+    app.state.crm_client.lookup_customer = _mock  # type: ignore[method-assign]
+
+    resp1 = await client.post("/api/chatkit/session", json={"user_name": "Alice"})
+    client.cookies.clear()
+    resp2 = await client.post("/api/chatkit/session", json={"user_name": "Alice"})
+    assert resp1.status_code == 200
+    assert resp2.status_code == 200
+
+    conv1 = (
+        await session.execute(
+            select(Conversation).where(
+                Conversation.id == uuid.UUID(resp1.json()["conversation_id"]),
+            ),
+        )
+    ).scalar_one()
+    conv2 = (
+        await session.execute(
+            select(Conversation).where(
+                Conversation.id == uuid.UUID(resp2.json()["conversation_id"]),
+            ),
+        )
+    ).scalar_one()
+    assert conv1.customer_id == conv2.customer_id == uuid.UUID(fixed_id)
+    assert conv1.is_new_customer is True
+    assert conv2.is_new_customer is False
