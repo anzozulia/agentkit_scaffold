@@ -1,17 +1,22 @@
-// FORK: edited (Phase 7 plan 07-07a) — based on TailAdmin/free-react-tailwind-admin-dashboard@21dc917cb6cb22b5f1d12e5af57359a849d19aa8
+// FORK: edited (Phase 7 plan 07-07a; Phase 7.2 plan 07) — based on
+// TailAdmin/free-react-tailwind-admin-dashboard@21dc917cb6cb22b5f1d12e5af57359a849d19aa8
 // Edits vs upstream:
 //   - dropped the upstream alerts/inbox dropdown (not part of v1 admin scope)
 //   - dropped header Search form + Cmd-K keyboard handler
 //     (RESEARCH §2 line 779: minimize to ThemeToggle + UserDropdown)
 //   - dropped UserDropdown component import; inlined dark-mode toggle +
-//     admin email + logout button per D-34 (topbar contents) + D-43
-//     (best-effort logout)
+//     admin email per D-34 (topbar contents)
 //   - replaced upstream <Link to="/"> wrapping logo image set with
 //     <Link to="/dashboard"> wrapping lucide:Bot + "AgentKit" wordmark
 //     per D-07 (byte-identical wordmark across both FEs)
-import { useCallback, useState } from "react";
+//   - Phase 7.2 item 3: read JWT `email` claim instead of `sub` (UUID)
+//     so the header shows the admin's email, not the UUID. Backend mints
+//     both keys (services/backend/app/auth/jwt.py:43).
+//   - Phase 7.2 item 4: removed the sign-out control from the header and
+//     moved its handler verbatim to AppSidebar.tsx (mt-auto bottom-docked).
+import { useState } from "react";
 import { Link } from "react-router";
-import { Bot, LogOut, Moon, Sun } from "lucide-react";
+import { Bot, Moon, Sun } from "lucide-react";
 import { useSidebar } from "../context/SidebarContext";
 import { useTheme } from "../context/ThemeContext";
 import { decodeJwt } from "../lib/jwt";
@@ -34,29 +39,15 @@ const AppHeader: React.FC = () => {
     setApplicationMenuOpen(!isApplicationMenuOpen);
   };
 
-  // Admin email: decode JWT payload `sub` (set server-side per Phase 3 D-09).
+  // Admin email: decode JWT payload `email` claim (set server-side per Phase 3
+  // D-09; payload includes both `sub` (UUID) and `email`). Phase 7.2 item 3
+  // fix: read `email` instead of `sub` so the header shows the human-readable
+  // email, not the UUID. Backend mints both keys (services/backend/app/auth/jwt.py:43).
   // The decoder catches all errors and returns null; rendered as plain text
   // (NOT dangerouslySetInnerHTML) so a tampered token can't yield XSS.
   // Fallback "—" preserves layout when no JWT is present (e.g., test renders).
   const jwt = typeof window !== "undefined" ? localStorage.getItem("jwt") : null;
-  const adminEmail = (jwt && decodeJwt(jwt)?.sub) || "—";
-
-  // D-43 best-effort logout: POST /api/admin/auth/logout for hygiene, do NOT
-  // await before clearing local state. The backend has no denylist (Phase 3
-  // D-09); the token will naturally expire if the POST never lands.
-  const handleLogout = useCallback(() => {
-    const currentJwt = localStorage.getItem("jwt");
-    if (currentJwt) {
-      void fetch(`${import.meta.env.VITE_BACKEND_URL}/api/admin/auth/logout`, {
-        method: "POST",
-        headers: { Authorization: `Bearer ${currentJwt}` },
-      }).catch(() => {
-        /* ignore — best-effort */
-      });
-    }
-    localStorage.removeItem("jwt");
-    window.location.href = "/login";
-  }, []);
+  const adminEmail = (jwt && decodeJwt(jwt)?.email) || "—";
 
   return (
     <header className="sticky top-0 flex w-full bg-white border-gray-200 z-99999 dark:border-gray-800 dark:bg-gray-900 lg:border-b">
@@ -163,16 +154,6 @@ const AppHeader: React.FC = () => {
             >
               {adminEmail}
             </span>
-
-            {/* Log out button (sentence-case label per UI-SPEC §"Primary CTAs") */}
-            <button
-              type="button"
-              onClick={handleLogout}
-              className="flex items-center gap-2 px-4 h-11 text-sm font-medium text-gray-700 transition-colors bg-white border border-gray-200 rounded-lg [@media(hover:hover)]:hover:bg-gray-100 dark:border-gray-800 dark:bg-gray-900 dark:text-gray-300 [@media(hover:hover)]:dark:hover:bg-gray-800"
-            >
-              <LogOut className="size-4" aria-hidden="true" />
-              <span>Log out</span>
-            </button>
           </div>
         </div>
       </div>

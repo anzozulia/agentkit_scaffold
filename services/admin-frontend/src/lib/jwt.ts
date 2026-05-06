@@ -11,7 +11,7 @@
 export function decodeJwt(
   token: string,
 ):
-  | { sub?: string; exp?: number; iat?: number }
+  | { sub?: string; email?: string; exp?: number; iat?: number }
   | null {
   try {
     const [, payloadB64] = token.split(".");

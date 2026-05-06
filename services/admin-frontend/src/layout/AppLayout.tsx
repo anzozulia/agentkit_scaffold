@@ -1,6 +1,7 @@
-// FORK: VERBATIM from TailAdmin/free-react-tailwind-admin-dashboard@21dc917cb6cb22b5f1d12e5af57359a849d19aa8
-// (SHA recorded in 07-06-SUMMARY.md). DO NOT EDIT — Pitfall E mitigation:
-// every edit increases the upstream-merge conflict surface for forks.
+// FORK: edited (Phase 7.2 item 1) — based on TailAdmin/free-react-tailwind-admin-dashboard@21dc917cb6cb22b5f1d12e5af57359a849d19aa8
+// Edits vs upstream:
+//   - tightened layout shell padding from `p-4 ... md:p-6` to `p-3 ... md:p-4`
+//     (Phase 7.2 D-locked "drop one Tailwind step" — admin densification per item 1)
 import { SidebarProvider, useSidebar } from "../context/SidebarContext";
 import { Outlet } from "react-router";
 import AppHeader from "./AppHeader";
@@ -22,7 +23,7 @@ const LayoutContent: React.FC = () => {
         } ${isMobileOpen ? "ml-0" : ""}`}
       >
         <AppHeader />
-        <div className="p-4 mx-auto max-w-(--breakpoint-2xl) md:p-6">
+        <div className="p-3 mx-auto max-w-(--breakpoint-2xl) md:p-4">
           <Outlet />
         </div>
       </div>

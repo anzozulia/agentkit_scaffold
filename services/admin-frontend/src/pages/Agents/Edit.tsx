@@ -144,7 +144,7 @@ export default function AgentEditPage() {
   const agent = agentQuery.data;
 
   return (
-    <div className="p-6 max-w-3xl space-y-6">
+    <div className="p-3 max-w-3xl space-y-6">
       {/* Breadcrumb (D-16) */}
       <nav
         aria-label="Breadcrumb"

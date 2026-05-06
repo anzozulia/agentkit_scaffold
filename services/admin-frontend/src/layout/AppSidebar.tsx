@@ -1,4 +1,5 @@
-// FORK: edited (Phase 7 plan 07-07a) — based on TailAdmin/free-react-tailwind-admin-dashboard@21dc917cb6cb22b5f1d12e5af57359a849d19aa8
+// FORK: edited (Phase 7 plan 07-07a; Phase 7.2 plan 07) — based on
+// TailAdmin/free-react-tailwind-admin-dashboard@21dc917cb6cb22b5f1d12e5af57359a849d19aa8
 // Edits vs upstream:
 //   - replaced upstream Link-to-"/" + logo image set with inline brand mark
 //     (lucide:Bot + "AgentKit" wordmark) per D-07
@@ -12,8 +13,15 @@
 //     MessagesSquare, Bot
 //   - swapped useLocation-based active-state for react-router NavLink's
 //     built-in `isActive` render prop (no manual location.pathname compare)
+//   - Phase 7.2 (items 4, 5): moved the sign-out control from AppHeader's
+//     bottom-right to this sidebar's bottom (mt-auto wrapper); pulled the
+//     left border into the baseline class as a 2px transparent bar that
+//     swaps to blue-500 on active, so a selected row no longer widens
+//     compared to its neighbours (the prior styling applied a 4px border
+//     only on the active row, shifting the layout).
+import { useCallback } from "react";
 import { NavLink } from "react-router";
-import { Bot, LayoutDashboard, MessagesSquare } from "lucide-react";
+import { Bot, LayoutDashboard, LogOut, MessagesSquare } from "lucide-react";
 import { useSidebar } from "../context/SidebarContext";
 
 type NavItem = {
@@ -32,6 +40,24 @@ const AppSidebar: React.FC = () => {
   const { isExpanded, isMobileOpen, isHovered, setIsHovered } = useSidebar();
 
   const showLabels = isExpanded || isHovered || isMobileOpen;
+
+  // D-43 best-effort logout (moved verbatim from AppHeader per Phase 7.2 item 4):
+  // POST /api/admin/auth/logout for hygiene, do NOT await before clearing
+  // local state. The backend has no denylist (Phase 3 D-09); the token will
+  // naturally expire if the POST never lands.
+  const handleLogout = useCallback(() => {
+    const currentJwt = localStorage.getItem("jwt");
+    if (currentJwt) {
+      void fetch(`${import.meta.env.VITE_BACKEND_URL}/api/admin/auth/logout`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${currentJwt}` },
+      }).catch(() => {
+        /* ignore — best-effort */
+      });
+    }
+    localStorage.removeItem("jwt");
+    window.location.href = "/login";
+  }, []);
 
   return (
     <aside
@@ -75,10 +101,10 @@ const AppSidebar: React.FC = () => {
                   <NavLink
                     to={item.path}
                     className={({ isActive }) =>
-                      `menu-item group flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
+                      `menu-item group flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors border-l-2 ${
                         isActive
-                          ? "bg-brand-50 text-brand-500 border-l-4 border-brand-500 dark:bg-brand-500/10"
-                          : "text-gray-700 [@media(hover:hover)]:hover:bg-gray-100 dark:text-gray-300 [@media(hover:hover)]:dark:hover:bg-gray-800"
+                          ? "bg-brand-50 text-brand-500 border-blue-500 dark:bg-brand-500/10"
+                          : "text-gray-700 border-transparent [@media(hover:hover)]:hover:bg-gray-100 dark:text-gray-300 [@media(hover:hover)]:dark:hover:bg-gray-800"
                       } ${!showLabels ? "lg:justify-center" : "lg:justify-start"}`
                     }
                   >
@@ -95,6 +121,16 @@ const AppSidebar: React.FC = () => {
             })}
           </ul>
         </nav>
+      </div>
+      <div className="mt-auto pb-6">
+        <button
+          type="button"
+          onClick={handleLogout}
+          className="flex items-center gap-3 px-3 py-2 text-sm font-medium text-gray-700 dark:text-gray-300 [@media(hover:hover)]:hover:bg-gray-100 dark:[@media(hover:hover)]:hover:bg-gray-800 rounded-lg w-full"
+        >
+          <LogOut className="size-5 shrink-0" aria-hidden="true" />
+          {showLabels && <span>Log out</span>}
+        </button>
       </div>
     </aside>
   );
