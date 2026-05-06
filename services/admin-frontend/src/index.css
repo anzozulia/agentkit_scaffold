@@ -813,3 +813,29 @@ span.flatpickr-weekday,
   background-color: rgba(255, 255, 255, 0.1);
   border-radius: 9999px;
 }
+
+/* ─── Phase 7.2 item 17 polish: react-day-picker palette to match ───
+ * the project (brand-500 selected, brand-50 range middle). v9 uses
+ * `.rdp-root` to scope its own CSS variables (see
+ * node_modules/react-day-picker/src/style.css line 2). We override
+ * here without importing `react-day-picker/style.css`, so only the
+ * variables we set apply — the rest of rdp's defaults still ship via
+ * its own internal style block.
+ *
+ * Why scope to `.rdp-root`: rdp v9 declares its variables on
+ * `.rdp-root { ... }`, so overrides MUST live on the same selector
+ * (or a more specific descendant) to win the cascade.
+ *
+ * Forks can drop this block; rdp falls back to its blue/light defaults.
+ */
+.rdp-root {
+  --rdp-accent-color: #465fff; /* color-brand-500 */
+  --rdp-accent-background-color: #ecf3ff; /* color-brand-50 */
+  --rdp-day_button-border-radius: 0.5rem;
+  --rdp-range_start-color: #ffffff;
+  --rdp-range_end-color: #ffffff;
+}
+.dark .rdp-root {
+  --rdp-accent-color: #7592ff; /* color-brand-400 — readable on gray-dark bg */
+  --rdp-accent-background-color: rgba(70, 95, 255, 0.16);
+}
