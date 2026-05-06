@@ -16,6 +16,7 @@
 
 import { useState } from "react";
 import AgentNamePill from "./AgentNamePill";
+import { formatDateTime } from "../../lib/format";
 
 export type Message = {
   id: string;
@@ -72,19 +73,8 @@ export default function MessageBubble({ message }: { message: Message }) {
         onMouseEnter={() => setShowAbsTime(true)}
         onMouseLeave={() => setShowAbsTime(false)}
       >
-        {showAbsTime ? message.timestamp : formatRelative(message.timestamp)}
+        {showAbsTime ? message.timestamp : formatDateTime(message.timestamp)}
       </span>
     </div>
   );
-}
-
-function formatRelative(iso: string): string {
-  const diff = Date.now() - new Date(iso).getTime();
-  const min = Math.floor(diff / 60_000);
-  if (min < 1) return "just now";
-  if (min < 60) return `${min}m ago`;
-  const h = Math.floor(min / 60);
-  if (h < 24) return `${h}h ago`;
-  const d = Math.floor(h / 24);
-  return `${d}d ago`;
 }

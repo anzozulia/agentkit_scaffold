@@ -13,18 +13,8 @@ import EmptyState from "../../components/shared/EmptyState";
 import ErrorPanel from "../../components/shared/ErrorPanel";
 import SkeletonRow from "../../components/shared/SkeletonRow";
 import { apiFetch } from "../../lib/apiClient";
+import { formatDateTime } from "../../lib/format";
 import type { AgentConfigResponse } from "../../types/api";
-
-function formatRelative(iso: string): string {
-  const diff = Date.now() - new Date(iso).getTime();
-  const min = Math.floor(diff / 60_000);
-  if (min < 1) return "just now";
-  if (min < 60) return `${min}m ago`;
-  const h = Math.floor(min / 60);
-  if (h < 24) return `${h}h ago`;
-  const d = Math.floor(h / 24);
-  return `${d}d ago`;
-}
 
 export default function AgentsListPage() {
   const navigate = useNavigate();
@@ -94,7 +84,7 @@ export default function AgentsListPage() {
                           </code>
                         </td>
                         <td className="py-3 px-4 text-gray-500 text-xs">
-                          {formatRelative(a.updated_at)}
+                          {formatDateTime(a.updated_at)}
                         </td>
                       </tr>
                     ))}

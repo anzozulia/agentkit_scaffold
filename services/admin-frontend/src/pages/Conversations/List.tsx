@@ -35,6 +35,7 @@ import EmptyState from "../../components/shared/EmptyState";
 import ErrorPanel from "../../components/shared/ErrorPanel";
 import SkeletonRow from "../../components/shared/SkeletonRow";
 import { apiFetch } from "../../lib/apiClient";
+import { formatDateTime } from "../../lib/format";
 import {
   buildConversationsQueryString,
   useFiltersUrl,
@@ -54,18 +55,6 @@ function useMediaQuery(query: string): boolean {
   const getSnapshot = () => window.matchMedia(query).matches;
   const getServerSnapshot = () => false;
   return useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
-}
-
-function formatRelative(iso: string): string {
-  const d = new Date(iso);
-  const diff = Date.now() - d.getTime();
-  const min = Math.floor(diff / 60_000);
-  if (min < 1) return "just now";
-  if (min < 60) return `${min}m ago`;
-  const h = Math.floor(min / 60);
-  if (h < 24) return `${h}h ago`;
-  const days = Math.floor(h / 24);
-  return `${days}d ago`;
 }
 
 type ChipDescriptor = { key: keyof Filters; label: string };
@@ -105,12 +94,12 @@ export default function ConversationsListPage() {
     () => [
       columnHelper.accessor("created_at", {
         header: "Started",
-        cell: (i) => formatRelative(i.getValue()),
+        cell: (i) => formatDateTime(i.getValue()),
       }),
       columnHelper.accessor("user_name", { header: "User" }),
       columnHelper.accessor("last_activity_at", {
         header: "Last activity",
-        cell: (i) => formatRelative(i.getValue()),
+        cell: (i) => formatDateTime(i.getValue()),
       }),
       columnHelper.accessor("total_turns", { header: "Messages" }),
       columnHelper.accessor("total_tool_calls", { header: "Tool calls" }),
@@ -250,7 +239,7 @@ export default function ConversationsListPage() {
                     <div className="flex items-center justify-between">
                       <span className="font-semibold">{c.user_name}</span>
                       <span className="text-xs text-gray-500">
-                        {formatRelative(c.last_activity_at)}
+                        {formatDateTime(c.last_activity_at)}
                       </span>
                     </div>
                     <div className="text-xs text-gray-500 mt-1">
