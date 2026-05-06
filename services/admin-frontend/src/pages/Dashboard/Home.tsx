@@ -78,12 +78,7 @@ export default function DashboardPage() {
         )}
         {query.data &&
           KPI_KEYS.map((k) => (
-            <KpiTile
-              key={k}
-              metric={k}
-              data={query.data!.kpis[k]}
-              sparkline={query.data!.kpi_sparklines[k]}
-            />
+            <KpiTile key={k} metric={k} data={query.data!.kpis[k]} />
           ))}
       </div>
 
