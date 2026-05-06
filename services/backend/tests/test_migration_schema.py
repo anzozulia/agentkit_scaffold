@@ -12,8 +12,15 @@ inside this test — the conftest fixture already runs Base.metadata.create_all 
 fresh DB; this test just verifies the metadata object reflects the expected schema.
 The "real" alembic upgrade is exercised by `make migrate-backend` in Plan 04 + the
 SC1 verification gate in Plan 08.
+
+Phase 7.3 EXTENDS this test file with column + index assertions for the
+``customer_id`` + ``is_new_customer`` + composite ``(org_id, customer_id)`` index
+additions to ``conversations`` (D-15 / D-16 / ADR 0001), plus a static check on
+the migration body for the LOCKED FK-respecting wipe order.
 """
 from __future__ import annotations
+
+import pathlib
 
 import app.persistence.models  # noqa: F401  — side-effect: registers all 8 models
 from app.persistence.base import Base
@@ -68,3 +75,87 @@ def test_each_table_has_composite_org_id_id_index() -> None:
             f"ADR 0001 violation: table '{table_name}' missing composite index "
             f"'{expected_index_name}'. found: {sorted(index_names)}"
         )
+
+
+# ---------------------------------------------------------------------------
+# Phase 7.3 additions — D-15 / D-16 / ADR 0001 verification.
+# ---------------------------------------------------------------------------
+
+
+def test_phase_7_3_customer_id_column_exists_and_not_null() -> None:
+    """ROADMAP-7.3-12 + D-15: customer_id column exists, NOT NULL, type uuid.
+
+    Note: SQLAlchemy ``Uuid()`` renders as ``CHAR(32)`` under the dialect-agnostic
+    ``str(col.type)`` form (since SQLAlchemy 2.0 emits ``CHAR(32)`` for non-Postgres
+    backends). We assert on ``type(col.type).__name__`` instead to capture the
+    declared column type ("Uuid"), independent of dialect rendering.
+    """
+    table = Base.metadata.tables["conversations"]
+    cols = {c.name: c for c in table.columns}
+    assert "customer_id" in cols, f"customer_id missing; got {sorted(cols)}"
+    col = cols["customer_id"]
+    assert col.nullable is False, "customer_id must be NOT NULL (D-15 LOCKED)"
+    assert type(col.type).__name__ == "Uuid", (
+        f"customer_id must be Uuid-typed; got {type(col.type).__name__} ({col.type})"
+    )
+
+
+def test_phase_7_3_is_new_customer_column_exists_and_not_null() -> None:
+    """D-16: is_new_customer column exists, NOT NULL, type boolean."""
+    table = Base.metadata.tables["conversations"]
+    cols = {c.name: c for c in table.columns}
+    assert "is_new_customer" in cols, f"is_new_customer missing; got {sorted(cols)}"
+    col = cols["is_new_customer"]
+    assert col.nullable is False, "is_new_customer must be NOT NULL (D-16 LOCKED)"
+    assert type(col.type).__name__ == "Boolean", (
+        f"is_new_customer must be Boolean-typed; got {type(col.type).__name__} ({col.type})"
+    )
+
+
+def test_phase_7_3_composite_index_exists() -> None:
+    """ADR 0001 composite (org_id, customer_id) index exists with correct column order."""
+    table = Base.metadata.tables["conversations"]
+    target = next(
+        (i for i in table.indexes
+         if str(i.name) == "ix_conversations_org_id_customer_id"),
+        None,
+    )
+    assert target is not None, (
+        "composite index missing; got "
+        f"{sorted(str(i.name) for i in table.indexes if i.name)}"
+    )
+    column_names = [c.name for c in target.columns]
+    assert column_names == ["org_id", "customer_id"], (
+        f"index column order matters per ADR 0001; got {column_names}"
+    )
+
+
+def test_phase_7_3_data_wipe_order() -> None:
+    """D-15 LOCKED FK delete order — read the migration file and assert the
+    DELETE statements appear in the canonical FK child→parent sequence.
+
+    Plan-spec drift guard: do not hard-code the migration text here; read it.
+    """
+    versions_dir = pathlib.Path(__file__).resolve().parents[1] / "alembic" / "versions"
+    candidates = list(versions_dir.glob("*phase7_3_customer_id*.py"))
+    assert len(candidates) == 1, (
+        f"expected exactly one phase7.3 migration; got {candidates}"
+    )
+    text = candidates[0].read_text()
+    # Search for the executable `op.execute("DELETE FROM ...")` form so the
+    # docstring's narrative reference to `DELETE FROM conversations` (which
+    # appears BEFORE the actual statements) doesn't pollute index lookups.
+    expected_order = [
+        'op.execute("DELETE FROM tool_calls")',
+        'op.execute("DELETE FROM turns")',
+        'op.execute("DELETE FROM chatkit_attachments")',
+        'op.execute("DELETE FROM chatkit_items")',
+        'op.execute("DELETE FROM chatkit_threads")',
+        'op.execute("DELETE FROM conversations")',
+    ]
+    indices = [text.find(needle) for needle in expected_order]
+    for needle, idx in zip(expected_order, indices, strict=True):
+        assert idx >= 0, f"missing: {needle}"
+    assert indices == sorted(indices), (
+        f"FK delete order violates D-15: {list(zip(expected_order, indices, strict=True))}"
+    )
