@@ -32,6 +32,7 @@ from app.agents.constants import (
     ANTI_HALLUC_TRIAGE,
     DEFAULT_SUBAGENT_MODEL,
     DEFAULT_TRIAGE_MODEL,
+    IDENTITY_BINDING_DIRECTIVE,
 )
 from app.persistence.base import SINGLE_TENANT_ORG_ID
 from app.persistence.models.agent_config import AgentConfig
@@ -43,14 +44,16 @@ logger = logging.getLogger(__name__)
 
 def _triage_instructions() -> str:
     return "\n\n".join([
+        IDENTITY_BINDING_DIRECTIVE,                         # Phase 7.3 D-12 — first paragraph
         "You are the front-line agent. Route the user to the most appropriate "
         "specialist; if unclear, ask one short clarifying question first.",
-        ANTI_HALLUC_TRIAGE,
+        ANTI_HALLUC_TRIAGE,                                 # Phase 5 D-03 — last paragraph (unchanged)
     ])
 
 
 def _order_instructions() -> str:
     return "\n\n".join([
+        IDENTITY_BINDING_DIRECTIVE,                         # Phase 7.3 D-12
         "You are the Order Lookup specialist. Use your tools to look up orders, "
         "tracking, and customer order history. Do not place, cancel, or modify "
         "orders — refer cancellations and returns back through Triage if the "
@@ -60,11 +63,18 @@ def _order_instructions() -> str:
 
 
 def _catalog_instructions() -> str:
+    """Phase 7.3 D-13 LOCKED rewrite — replaces the free-text query line with
+    a structured-fetch directive. Wording verbatim from CONTEXT.md D-13."""
     return "\n\n".join([
+        IDENTITY_BINDING_DIRECTIVE,                         # Phase 7.3 D-12
+        # D-13 LOCKED VERBATIM:
         "You are the Catalog specialist. Help the user find products, check "
-        "availability, and answer product questions. Use search_products with "
-        "the user's free-text query and filters; use get_product to drill into "
-        "a specific item; use check_availability when the user asks whether "
+        "availability, and answer product questions. Use search_products to "
+        "fetch the catalog. If the user's request is text-based (e.g. "
+        "'kitchen items under 500'), fetch with structured filters (in_stock, "
+        "min_price, max_price) and reason about names/descriptions yourself "
+        "— do NOT pass a search query. Use get_product to drill into a "
+        "specific item; use check_availability when the user asks whether "
         "something is in stock.",
         ANTI_HALLUC_SUBAGENT,
     ])
@@ -72,6 +82,7 @@ def _catalog_instructions() -> str:
 
 def _returns_instructions() -> str:
     return "\n\n".join([
+        IDENTITY_BINDING_DIRECTIVE,                         # Phase 7.3 D-12
         "You are the Returns specialist. You can cancel orders that have not "
         "shipped, open return requests, and look up the status of existing "
         "returns. You also answer policy questions using the policy paragraph "
