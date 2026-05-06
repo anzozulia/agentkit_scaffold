@@ -249,3 +249,56 @@ async def test_patch_unknown_key_returns_404(
         headers=_bearer(valid_admin_jwt),
     )
     assert resp.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_get_by_key_returns_single_row(
+    client: AsyncClient,
+    session: AsyncSession,
+    valid_admin_jwt: str,
+) -> None:
+    """REST-03 GET-by-key (Phase 7.2 item 18): returns single AgentConfigResponse for valid key.
+
+    Plan-spec drift guard (Phase 7.1 carry-over): seeds the actual `agent_configs` row via
+    `_seed_four_agents` helper — does NOT stub `AgentRepo.get_by_key`.
+    """
+    await _seed_four_agents(session)
+    resp = await client.get(
+        "/api/admin/agents/triage", headers=_bearer(valid_admin_jwt)
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["key"] == "triage"
+    assert body["display_name"] == "Triage"
+    assert body["role"] == "Triage"
+    assert "model" in body
+    assert "instructions" in body
+    assert "updated_at" in body
+    assert "updated_by_admin_id" in body
+
+
+@pytest.mark.asyncio
+async def test_get_by_key_404_when_unknown(
+    client: AsyncClient,
+    session: AsyncSession,
+    valid_admin_jwt: str,
+) -> None:
+    """Phase 7.2 item 18: unknown key returns 404 (mirrors PATCH /{key} 404 shape)."""
+    await _seed_four_agents(session)
+    resp = await client.get(
+        "/api/admin/agents/unknown", headers=_bearer(valid_admin_jwt)
+    )
+    assert resp.status_code == 404
+    body = resp.json()
+    assert "unknown" in body["detail"]
+
+
+@pytest.mark.asyncio
+async def test_get_by_key_401_when_unauth(
+    client: AsyncClient,
+    session: AsyncSession,
+) -> None:
+    """Phase 7.2 item 18: missing JWT returns 401 (auth inherited from authenticated_router)."""
+    await _seed_four_agents(session)
+    resp = await client.get("/api/admin/agents/triage")
+    assert resp.status_code == 401
