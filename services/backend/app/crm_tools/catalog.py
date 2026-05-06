@@ -1,4 +1,4 @@
-"""Catalog specialist tools (D-13; AI-03). Read-only.
+"""Catalog specialist tools (D-13; AI-03; Phase 7.3 spec change). Read-only.
 
 Pitfall #5 + AI-04: tool input strictness is enforced by
 ``function_tool(strict_mode=True)`` (the SDK default), which calls
@@ -8,6 +8,14 @@ unit-level guard for the "no Dict[str, Any], no bare list, no Optional[Union]"
 contract. (WR-03: a previous Pydantic input-model class layer was dead code;
 the ``function_tool`` decorator derives the schema from the function
 signature, not from auxiliary classes.)
+
+Phase 7.3:
+- ``search_products`` drops the ``q`` parameter (D-08); the agent does its
+  own free-text reasoning over the catalog.
+- ``min_price_cents``/``max_price_cents`` renamed to ``min_price``/``max_price``
+  (D-11 — the seed is integer UAH, not cents).
+- The CRM enforces a 1000-item cap (D-09) and returns a truncation envelope
+  (D-10) which this tool passes through.
 """
 from __future__ import annotations
 
@@ -35,19 +43,21 @@ def _failure(
 @function_tool(failure_error_function=_failure)
 async def search_products(
     ctx: RunContextWrapper[AgentContext[AgentKitContext]],
-    q: str | None = None,
     in_stock: bool | None = None,
-    min_price_cents: int | None = None,
-    max_price_cents: int | None = None,
+    min_price: int | None = None,
+    max_price: int | None = None,
     limit: int = 20,
     offset: int = 0,
 ) -> dict[str, Any]:
-    """Search the product catalog by free-text query, stock status, and price range."""
+    """Fetch products from the catalog. Use structured filters; if you need
+    free-text reasoning, fetch the catalog and reason over names/descriptions
+    yourself (do NOT pass a search query — that parameter no longer exists).
+
+    Returns a truncation envelope ``{items, total, truncated, hint}``."""
     return await ctx.context.request_context.crm.search_products(
-        q=q,
         in_stock=in_stock,
-        min_price_cents=min_price_cents,
-        max_price_cents=max_price_cents,
+        min_price=min_price,
+        max_price=max_price,
         limit=limit,
         offset=offset,
     )

@@ -8,6 +8,11 @@ Convention:
 - Drop ``from_attributes=True`` — backend validates from JSON, not ORM rows.
 - ``model_config = ConfigDict(extra="forbid")`` — forward-compat strictness.
 - Enum string values match CRM enums verbatim (cross-service contract).
+
+Phase 7.3:
+- ``ReturnResponse`` gains ``customer_id: uuid.UUID`` mirroring CRM's
+  ``ReturnRead.customer_id`` (D-20 response-layer denorm from parent order).
+- ``ProductsTruncatedPage`` mirrors CRM's new envelope (D-10).
 """
 from __future__ import annotations
 
@@ -81,11 +86,30 @@ class ProductResponse(BaseModel):
 
 
 class ProductsPage(BaseModel):
+    """Legacy Phase 5 envelope. Phase 7.3 uses ``ProductsTruncatedPage``;
+    this class is retained for any external callers / future reuse but the
+    LLM-facing search_products path no longer depends on it."""
     model_config = ConfigDict(extra="forbid")
     items: list[ProductResponse]
     total: int
     limit: int
     offset: int
+
+
+class ProductsTruncatedPage(BaseModel):
+    """Phase 7.3 D-10 — backend mirror of CRM ``ProductsTruncatedPage``.
+
+    Always returned by ``GET /api/products`` after Phase 7.3. Fields:
+    - ``items`` — first ``limit`` rows (alphabetical by name).
+    - ``total`` — total matching rows in the catalog (post-filter).
+    - ``truncated`` — True iff ``total > 1000`` (D-09 cap).
+    - ``hint`` — guidance string for the agent when truncated; ``""`` otherwise.
+    """
+    model_config = ConfigDict(extra="forbid")
+    items: list[ProductResponse]
+    total: int
+    truncated: bool
+    hint: str
 
 
 class ProductAvailabilityResponse(BaseModel):
@@ -108,6 +132,7 @@ class ReturnResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
     id: uuid.UUID
     order_id: uuid.UUID
+    customer_id: uuid.UUID    # Phase 7.3 D-20 — mirrors CRM-side ReturnRead.customer_id
     reason: str
     status: ReturnStatus
     opened_at: datetime

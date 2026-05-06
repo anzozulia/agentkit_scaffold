@@ -1,29 +1,38 @@
 """/api/products router — CRM-03 catalog endpoints.
 
-Per D-03: filter set is q (free-text ILIKE on name+composition+kbju), in_stock,
-min_price_cents, max_price_cents, limit, offset. Returns Page[ProductRead].
-Detail endpoint returns 404 when slug not found.
+Phase 7.3 contract changes (D-08 / D-09 / D-10 / D-11):
+- ``?q=`` is REJECTED with 400 (the agents do their own filtering).
+- ``min_price`` / ``max_price`` parameters (renamed from ``*_cents`` —
+  the seed is integer UAH, not cents).
+- ``limit`` upper bound = 1000 (D-09 catalog cap).
+- Response shape = ``ProductsTruncatedPage`` with ``{items, total, truncated, hint}``.
 
 Phase 5 BL-02: GET /api/products/{slug}/availability returns a slim
 {slug, in_stock} payload so the Catalog specialist's check_availability tool
 resolves to a stable response (the same Product row, smaller surface).
 
-Pitfall S6 (money): all prices are int cents, never float.
+Pitfall S6 (money): Product.price_cents is integer (DB column name retained
+for v1; rename deferred — see CONTEXT.md <deferred>). The seed populates the
+column with integer UAH amounts; the parameter rename surfaces the unit at the
+boundary without touching the schema.
 """
 from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, select
 
 from app.db import SessionDep
 from app.models.product import Product
-from app.schemas.pagination import Page
-from app.schemas.products import ProductRead
+from app.schemas.products import ProductRead, ProductsTruncatedPage
 
 router = APIRouter(prefix="/products", tags=["products"])
+
+
+# D-09 cap — locked at 1000 per phase 7.3.
+_CATALOG_CAP: int = 1000
 
 
 class ProductAvailability(BaseModel):
@@ -33,41 +42,59 @@ class ProductAvailability(BaseModel):
     in_stock: bool
 
 
-@router.get("", response_model=Page[ProductRead])
+@router.get("", response_model=ProductsTruncatedPage)
 async def list_products(
+    request: Request,
     session: SessionDep,
-    q: Annotated[str | None, Query(max_length=200)] = None,
     in_stock: Annotated[bool | None, Query()] = None,
-    min_price_cents: Annotated[int | None, Query(ge=0)] = None,
-    max_price_cents: Annotated[int | None, Query(ge=0)] = None,
-    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+    min_price: Annotated[int | None, Query(ge=0)] = None,
+    max_price: Annotated[int | None, Query(ge=0)] = None,
+    limit: Annotated[int, Query(ge=1, le=_CATALOG_CAP)] = 20,
     offset: Annotated[int, Query(ge=0)] = 0,
-) -> Page[ProductRead]:
-    """List products with D-03 filters and offset/limit pagination."""
+) -> ProductsTruncatedPage:
+    """List products. Phase 7.3:
+
+    - D-08: ``?q=`` is REJECTED with 400 (the agents do their own free-text
+      reasoning over the catalog).
+    - D-11 parameter rename: min_price / max_price (the seed is integer UAH,
+      not cents; the underlying ``Product.price_cents`` DB column name is
+      misleading and stays out of scope to rename in v1).
+    - D-09 cap: limit upper-bounded at 1000.
+    - D-10 envelope: response shape always {items, total, truncated, hint}.
+    """
+    if "q" in request.query_params:
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                "parameter q is no longer supported; "
+                "pass structured filters instead (in_stock, min_price, max_price)"
+            ),
+        )
+
     stmt = select(Product)
-    if q:
-        like = f"%{q}%"
-        stmt = stmt.where(or_(
-            Product.name.ilike(like),
-            Product.composition.ilike(like),
-            Product.kbju.ilike(like),
-        ))
     if in_stock is not None:
         stmt = stmt.where(Product.in_stock == in_stock)
-    if min_price_cents is not None:
-        stmt = stmt.where(Product.price_cents >= min_price_cents)
-    if max_price_cents is not None:
-        stmt = stmt.where(Product.price_cents <= max_price_cents)
+    if min_price is not None:
+        stmt = stmt.where(Product.price_cents >= min_price)
+    if max_price is not None:
+        stmt = stmt.where(Product.price_cents <= max_price)
 
     total_stmt = select(func.count()).select_from(stmt.subquery())
     total = (await session.execute(total_stmt)).scalar_one()
     items_stmt = stmt.order_by(Product.name).offset(offset).limit(limit)
     items = (await session.execute(items_stmt)).scalars().all()
-    return Page[ProductRead](
+
+    truncated = total > _CATALOG_CAP
+    hint = (
+        f"Catalog has {total} products; showing first {_CATALOG_CAP}. "
+        f"Pass filters to narrow."
+        if truncated else ""
+    )
+    return ProductsTruncatedPage(
         items=[ProductRead.model_validate(p) for p in items],
         total=total,
-        limit=limit,
-        offset=offset,
+        truncated=truncated,
+        hint=hint,
     )
 
 

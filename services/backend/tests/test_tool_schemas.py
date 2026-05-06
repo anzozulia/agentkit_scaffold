@@ -9,6 +9,13 @@ Banned constructs (per CLAUDE.md "Tool input models use concrete typed fields"):
   - bare "type": "array" without "items" (bare list)
   - "anyOf"/"oneOf" with 3+ branches (Optional[Union[A,B,C]])
 
+Phase 7.3 additions:
+  - test_no_tool_input_schema_contains_identity_or_renamed_field — guards
+    against the LLM passing customer_id / customer_name / user_id / user_name
+    / q / *_price_cents through any tool schema (ROADMAP-3 + ROADMAP-8 invariant).
+  - test_list_my_orders_has_zero_input_properties — pins the rename + zero-arg
+    semantics (ROADMAP-7.3-3).
+
 Populated in plan 05-07 (Wave 3). Depends on plan 05-04 (Wave 2) for the
 function_tool definitions in app.crm_tools.{order,catalog,returns}.
 """
@@ -51,7 +58,8 @@ ALL_TOOLS = [
     *_collect_function_tools(app.crm_tools.catalog),
     *_collect_function_tools(app.crm_tools.returns),
 ]
-# Sanity — plan 05-04 ships exactly 9 tools (3 per module).
+# Sanity — plan 05-04 ships exactly 9 tools (3 per module). Phase 7.3 keeps
+# the count at 9 (rename, not add/remove).
 assert len(ALL_TOOLS) == 9, (
     f"Expected 9 function_tools (3 per crm_tools module); got {len(ALL_TOOLS)}: "
     f"{[t.name for t in ALL_TOOLS]}"
@@ -111,3 +119,44 @@ def test_tool_schema_no_3plus_anyof(tool: Any) -> None:
                     f"{tool.name} has {key} with {len(branches)} branches at "
                     f"{path} — banned per CLAUDE.md 'no Optional[Union[A,B,C]]'.",
                 )
+
+
+# ---- Phase 7.3 invariants -------------------------------------------------
+
+def test_no_tool_input_schema_contains_identity_or_renamed_field() -> None:
+    """Phase 7.3 ROADMAP-3 + ROADMAP-8: forbidden property names in tool schemas.
+
+    The LLM cannot pass identity fields (Spoofing prevention) nor the dropped
+    ``q`` parameter, nor the legacy ``*_price_cents`` parameter names.
+    """
+    forbidden = {
+        "customer_id", "customer_name", "user_id", "user_name",
+        "q", "min_price_cents", "max_price_cents",
+    }
+    for tool in ALL_TOOLS:
+        props = (tool.params_json_schema or {}).get("properties", {}) or {}
+        leak = forbidden & set(props.keys())
+        assert not leak, (
+            f"Tool {tool.name!r} input schema leaked forbidden property "
+            f"name(s): {leak}; full props: {sorted(props.keys())}"
+        )
+
+
+def test_list_my_orders_has_zero_input_properties() -> None:
+    """Phase 7.3 ROADMAP-7.3-3: list_my_orders is the renamed
+    list_orders_for_customer with NO arguments (identity bound implicitly via ctx).
+    """
+    matches = [t for t in ALL_TOOLS if t.name == "list_my_orders"]
+    assert len(matches) == 1, (
+        f"list_my_orders missing; got names: {[t.name for t in ALL_TOOLS]}"
+    )
+    props = (matches[0].params_json_schema or {}).get("properties", {}) or {}
+    assert props == {}, (
+        f"list_my_orders should have zero input fields; got {sorted(props)}"
+    )
+
+    # And the old name is gone.
+    old = [t for t in ALL_TOOLS if t.name == "list_orders_for_customer"]
+    assert old == [], (
+        "list_orders_for_customer should be renamed to list_my_orders"
+    )

@@ -1,4 +1,4 @@
-"""Order Lookup specialist tools (D-13; AI-03).
+"""Order Lookup specialist tools (D-13; AI-03; Phase 7.3 identity binding).
 
 Read-only tool surface — Pitfall #10 mutator separation. NO ``cancel_order``,
 NO ``create_return`` here; those live in ``returns.py`` (Returns specialist
@@ -13,6 +13,13 @@ PersistRunHooks (plan 05-05) captures the same in ``tool_calls.error``
 surface to PersistRunHooks via ``on_tool_end``'s ``result`` parameter
 (RESEARCH §"Hook fired on tool error / cancellation"). Without this hook,
 the SDK silently produces empty-string results on tool exceptions.
+
+Phase 7.3 changes:
+- ``list_orders_for_customer(customer_name: str)`` → ``list_my_orders()``
+  (no params; reads ``ctx.context.request_context.customer_id``).
+- ``get_order_status`` and ``get_order_tracking`` signatures unchanged;
+  bodies now pass ``expected_customer_id=ctx.context.request_context.customer_id``
+  to the CrmClient method, which returns the 404-shape on owner mismatch.
 """
 from __future__ import annotations
 
@@ -61,18 +68,26 @@ async def get_order_status(
     order_id: uuid.UUID,
 ) -> dict[str, Any]:
     """Look up an order by ID. Returns order details (status, items, totals,
-    customer snapshot) or an error dict on 4xx/5xx."""
-    return await ctx.context.request_context.crm.get_order(order_id)
+    customer snapshot) or an error dict on 4xx/5xx.
+
+    Phase 7.3: identity is bound implicitly via ctx; the CrmClient asserts
+    the order belongs to the bound customer and returns the canonical 404-shape
+    if not (no existence leak).
+    """
+    return await ctx.context.request_context.crm.get_order(
+        order_id,
+        expected_customer_id=ctx.context.request_context.customer_id,
+    )
 
 
 @function_tool(failure_error_function=_failure)
-async def list_orders_for_customer(
+async def list_my_orders(
     ctx: RunContextWrapper[AgentContext[AgentKitContext]],
-    customer_name: str,
 ) -> dict[str, Any]:
-    """List orders for a customer by name (case-insensitive ILIKE per Phase 2 D-02)."""
-    return await ctx.context.request_context.crm.list_orders_by_customer_name(
-        customer_name,
+    """List orders for the current user. Identity is bound implicitly via
+    ``ctx`` — Phase 7.3 LOCKED no-arg semantics."""
+    return await ctx.context.request_context.crm.list_my_orders(
+        customer_id=ctx.context.request_context.customer_id,
     )
 
 
@@ -81,5 +96,10 @@ async def get_order_tracking(
     ctx: RunContextWrapper[AgentContext[AgentKitContext]],
     order_id: uuid.UUID,
 ) -> dict[str, Any]:
-    """Look up shipment tracking metadata for an order."""
-    return await ctx.context.request_context.crm.get_order_tracking(order_id)
+    """Look up shipment tracking metadata for an order. Phase 7.3 ownership
+    check applies — orders not belonging to the bound customer return the
+    canonical 404-shape."""
+    return await ctx.context.request_context.crm.get_order_tracking(
+        order_id,
+        expected_customer_id=ctx.context.request_context.customer_id,
+    )

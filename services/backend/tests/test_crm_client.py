@@ -1,6 +1,11 @@
 """CrmClient tests — covers D-15 happy path + error path (httpx MockTransport).
 
-Populated in plan 05-02 (Wave 1).
+Populated in plan 05-02 (Wave 1). Phase 7.3:
+- ``get_order`` now requires ``expected_customer_id`` kwarg (Discretion #2).
+- ``list_orders_by_customer_name`` renamed to ``list_my_orders(customer_id=...)``;
+  CRM filter is ``GET /api/orders?customer_id=<uuid>``.
+- ``ProductsTruncatedPage`` mirror is exercised by search_products (BL-01
+  contract drift sentinel).
 """
 from __future__ import annotations
 
@@ -14,11 +19,15 @@ from app.crm.client import CrmClient
 
 @pytest.mark.asyncio
 async def test_get_order_returns_order_dict() -> None:
-    """D-15 happy: 200 OK -> typed Pydantic model, dumped to JSON-serialisable dict."""
+    """D-15 happy: 200 OK -> typed Pydantic model, dumped to JSON-serialisable dict.
+
+    Phase 7.3: pass ``expected_customer_id`` matching the response so the
+    ownership check passes."""
+    customer_id = uuid.uuid4()
     order_id = uuid.uuid4()
     fake_response = {
         "id": str(order_id),
-        "customer_id": str(uuid.uuid4()),
+        "customer_id": str(customer_id),
         "customer_name": "Alice",
         "customer_email": "alice@example.com",
         "status": "shipped",
@@ -36,7 +45,9 @@ async def test_get_order_returns_order_dict() -> None:
         transport=transport, base_url="http://crm:8000",
     ) as http:
         client = CrmClient(http)
-        result = await client.get_order(order_id)
+        result = await client.get_order(
+            order_id, expected_customer_id=customer_id,
+        )
     assert result["id"] == str(order_id)
     assert "error" not in result
 
@@ -51,8 +62,40 @@ async def test_get_order_404_returns_error_dict() -> None:
         transport=httpx.MockTransport(handler), base_url="http://crm:8000",
     ) as http:
         client = CrmClient(http)
-        result = await client.get_order(uuid.uuid4())
+        result = await client.get_order(
+            uuid.uuid4(), expected_customer_id=uuid.uuid4(),
+        )
     assert result == {"error": 404, "message": "Order not found"}
+
+
+@pytest.mark.asyncio
+async def test_get_order_owner_mismatch_returns_canonical_404() -> None:
+    """Phase 7.3 Discretion #2: cross-customer access returns the canonical
+    404-shape ``{"error": "order_not_found", "message": "Order not found"}``."""
+    bound_cid = uuid.UUID("11111111-1111-1111-1111-111111111111")
+    other_cid = uuid.UUID("22222222-2222-2222-2222-222222222222")
+    order_id = uuid.uuid4()
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={
+            "id": str(order_id),
+            "customer_id": str(other_cid),
+            "customer_name": "Bob",
+            "customer_email": "bob@example.com",
+            "status": "shipped",
+            "total_cents": 1000,
+            "placed_at": "2026-05-04T12:00:00Z",
+            "items": [],
+        })
+
+    async with httpx.AsyncClient(
+        transport=httpx.MockTransport(handler), base_url="http://crm:8000",
+    ) as http:
+        client = CrmClient(http)
+        result = await client.get_order(
+            order_id, expected_customer_id=bound_cid,
+        )
+    assert result == {"error": "order_not_found", "message": "Order not found"}
 
 
 # ---- BL-01 contract drift sentinel: CRM-shaped product round-trip ----
@@ -94,10 +137,12 @@ async def test_get_product_round_trips_crm_shaped_payload() -> None:
 
 
 @pytest.mark.asyncio
-async def test_list_orders_returns_page_envelope() -> None:
-    """BL-03: CRM /api/orders returns Page[OrderRead] envelope, not a bare list.
-    The client must extract .items and dump them as {orders, total}."""
+async def test_list_my_orders_filters_by_customer_id() -> None:
+    """Phase 7.3: list_my_orders calls GET /api/orders?customer_id=<uuid>
+    (the existing Phase 2 D-02 filter). Returns ``{orders, total}`` envelope."""
     customer_id = uuid.uuid4()
+    seen_params: dict[str, str] = {}
+
     crm_envelope = {
         "items": [
             {
@@ -118,16 +163,56 @@ async def test_list_orders_returns_page_envelope() -> None:
 
     def handler(request: httpx.Request) -> httpx.Response:
         assert request.url.path == "/api/orders"
-        assert request.url.params.get("customer_name") == "Alice"
+        for k, v in request.url.params.items():
+            seen_params[k] = v
         return httpx.Response(200, json=crm_envelope)
 
     async with httpx.AsyncClient(
         transport=httpx.MockTransport(handler), base_url="http://crm:8000",
     ) as http:
         client = CrmClient(http)
-        result = await client.list_orders_by_customer_name("Alice")
+        result = await client.list_my_orders(customer_id=customer_id)
+
+    assert seen_params.get("customer_id") == str(customer_id)
+    # Phase 7.3: the legacy customer_name filter must NOT be sent.
+    assert "customer_name" not in seen_params
     assert "error" not in result
     assert isinstance(result["orders"], list)
     assert len(result["orders"]) == 1
-    assert result["orders"][0]["customer_name"] == "Alice"
+    assert result["orders"][0]["customer_id"] == str(customer_id)
     assert result["total"] == 1
+
+
+@pytest.mark.asyncio
+async def test_search_products_returns_truncation_envelope() -> None:
+    """Phase 7.3 D-10: search_products parses the new {items, total, truncated, hint}
+    envelope returned by CRM /api/products. Verifies the legacy *_cents/q params
+    are NOT sent on the wire."""
+    crm_envelope = {
+        "items": [],
+        "total": 0,
+        "truncated": False,
+        "hint": "",
+    }
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.path == "/api/products"
+        # Phase 7.3: legacy *_cents and q parameter names must NOT be sent.
+        assert "min_price_cents" not in request.url.params
+        assert "max_price_cents" not in request.url.params
+        assert "q" not in request.url.params
+        # New names should be present.
+        assert request.url.params.get("min_price") == "100"
+        assert request.url.params.get("max_price") == "500"
+        return httpx.Response(200, json=crm_envelope)
+
+    async with httpx.AsyncClient(
+        transport=httpx.MockTransport(handler), base_url="http://crm:8000",
+    ) as http:
+        client = CrmClient(http)
+        result = await client.search_products(min_price=100, max_price=500)
+
+    assert "error" not in result
+    assert set(result.keys()) == {"items", "total", "truncated", "hint"}
+    assert result["truncated"] is False
+    assert result["hint"] == ""
