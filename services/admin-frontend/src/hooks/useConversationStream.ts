@@ -65,7 +65,13 @@ export function useConversationStream(
       if (!jwt) return;
 
       // Phase 6 D-46 subprotocol auth — `Bearer.<jwt>`.
-      const url = `${import.meta.env.VITE_BACKEND_URL.replace(/^http/, "ws")}/api/admin/ws/conversations/${conversationId}`;
+      // Phase 7.1-06 sets VITE_BACKEND_URL="" (same-origin via Vite proxy) so we must
+      // fall back to window.location.origin — `new WebSocket("/api/...")` is invalid
+      // (WebSocket requires absolute ws:// or wss:// URL); the browser silently fails
+      // to connect, AI turns publish to an empty subscriber set, and live updates
+      // never reach the FE. Surfaced during 07.2 manual UAT 2026-05-06.
+      const backendOrigin = import.meta.env.VITE_BACKEND_URL || window.location.origin;
+      const url = `${backendOrigin.replace(/^http/, "ws")}/api/admin/ws/conversations/${conversationId}`;
       const ws = new WebSocket(url, [`Bearer.${jwt}`]);
       wsRef.current = ws;
 
