@@ -46,7 +46,7 @@ export default function TurnDetailCard({ turn, onBack }: Props) {
         </button>
         <h2 className="text-base font-semibold leading-tight">Turn details</h2>
       </div>
-      <div className="flex-1 overflow-y-auto px-6 pt-4 pb-6 space-y-4">
+      <div className="flex-1 min-h-0 overflow-y-auto px-6 pt-4 pb-6 space-y-4">
         <dl className="space-y-2 text-sm">
           <Row label="Agent" value={turn.agent_name} />
           {turn.model && <Row label="Model" value={turn.model} />}
