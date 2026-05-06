@@ -13,6 +13,8 @@ Covers:
 - Heartbeat (D-38): ping frame after 30s idle (mocked via monkeypatch of asyncio.wait_for)
 - Cleanup: bus.unsubscribe called in finally block on disconnect
 - Session release (Pitfall #8 / D-47): session not held for WS lifetime
+- Phase 7.2 item 19 integration (this plan): drive one user message via real
+  Runner.run_streamed and assert admin WS receives turn_started + turn_completed.
 """
 from __future__ import annotations
 
@@ -24,8 +26,10 @@ from datetime import UTC, datetime
 import anyio
 import httpx
 import pytest
+from httpx import AsyncClient
 from httpx_ws import WebSocketDisconnect, WebSocketUpgradeError, aconnect_ws
 from httpx_ws.transport import ASGIWebSocketTransport
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.main import app
 from app.persistence.models.conversation import Conversation
@@ -35,6 +39,10 @@ from app.pubsub.events import (
     ToolCallStarted,
     TurnCompleted,
     TurnStarted,
+)
+from tests.test_persist_run_hooks_lifecycle import (
+    _drive_runner_lifecycle,
+    _setup_runner_lifecycle,
 )
 
 
@@ -420,4 +428,137 @@ async def test_all_five_event_types_pump_through(
                 "turn_started", "tool_call_started", "tool_call_completed",
                 "handoff", "turn_completed",
             }
+            await ws.close(code=1000)
+
+
+# ============================================================================
+# Phase 7.2 item 19 — integration: end-to-end WS turn events
+# ============================================================================
+#
+# Drives one user message via real Runner.run_streamed (through _FakeModel,
+# reusing the helpers from test_persist_run_hooks_lifecycle.py); asserts the
+# admin WS receives turn_started + turn_completed. Validates the full chain:
+# PersistRunHooks publish → ConversationBus fanout → WS handler push → admin
+# WS receive. If this passes, item 19's backend chain is fully closed
+# regardless of which layer was originally broken.
+#
+# Plan-spec drift guard (Phase 7.1 carry-over): real Runner.run_streamed via
+# _FakeModel (no mocked PersistRunHooks); on-the-wire JSON shape decoded from
+# the actual ws.py handler ({"seq": int, "server_ts": iso, "type": ..., "data": ...}).
+#
+# NOTE: This test bypasses the Vite proxy entirely — ASGITransport talks
+# directly to FastAPI. The Vite proxy fix (Task 2 / vite.config.ts ws: true)
+# is verified separately by the manual sweep gate (RESEARCH §Manual-Only
+# Verifications). Adding an automated test for the Vite proxy itself would
+# require spinning up the Vite dev server, which is out of scope for the
+# offline pytest suite.
+# ============================================================================
+
+
+@pytest.mark.asyncio
+async def test_admin_ws_receives_turn_events_after_user_message(
+    client: AsyncClient,
+    session: AsyncSession,
+    valid_admin_jwt: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Phase 7.2 item 19 integration test (CONTEXT specifics MANDATORY): drive
+    one user message via Runner.run_streamed and assert the admin WS receives
+    turn_started + turn_completed events.
+
+    Validates the full backend chain end-to-end:
+
+    1. PersistRunHooks.on_agent_start publishes TurnStarted to ConversationBus.
+    2. ConversationBus fans out to the admin WS subscriber.
+    3. WS handler's pump loop consumes from the queue and sends to the admin client.
+    4. Admin client receives a JSON envelope with type="turn_started".
+    5. Same chain for TurnCompleted on agent end.
+
+    Plan-spec drift guard (Phase 7.1 carry-over): real Runner.run_streamed via
+    _FakeModel; no mocked PersistRunHooks; events come from real
+    ``self._ctx.bus.publish(...)`` calls in hooks.py. The on-the-wire shape is
+    Phase 5 events.py' ``type: Literal["turn_started"]`` etc.
+
+    Why drive via the helper from test_persist_run_hooks_lifecycle.py instead
+    of synthesising bus events directly (as in test_all_five_event_types_pump_through):
+    that existing test confirms the WS handler correctly serialises events;
+    this test confirms the publish-publish-publish chain originating in the
+    HOOKS path also reaches the WS — i.e., catches Phase 7.2 item 19's actual
+    failure mode (publish chain never fires for the WS-subscribed conv_id).
+    """
+    # 1. Mint session via _setup_runner_lifecycle (returns conv_id under which
+    #    the lifecycle will run). NOTE: this is the ONLY way to get a
+    #    conversation that the chatkit lifecycle will publish to — the
+    #    user_session cookie binds the conv_id, and PersistRunHooks reads
+    #    self._ctx.user_session.conversation_id for every publish() call.
+    conv_id = await _setup_runner_lifecycle(client, monkeypatch)
+
+    # 2. Open admin WS to that exact conv_id. The WS handler subscribes to
+    #    app.state.bus BEFORE accept (Pitfall C — avoid event drops between
+    #    accept and the first queue.get). Our subscribe-via-WS happens BEFORE
+    #    the chatkit POST in step 4, so events are not dropped on the
+    #    no_subscriber path.
+    async with _ws_test_client() as ac:
+        async with aconnect_ws(
+            _ws_url(conv_id),
+            client=ac,
+            subprotocols=[f"Bearer.{valid_admin_jwt}"],
+        ) as ws:
+            # 3. Read snapshot frame first (Phase 6 D-37 contract: first frame
+            #    is the seq:0 snapshot). The conversation has no turns yet
+            #    (just minted by /api/chatkit/session) so the snapshot turns
+            #    array is empty.
+            snapshot = await ws.receive_json()
+            assert snapshot["seq"] == 0, (
+                f"expected seq:0 snapshot, got {snapshot}"
+            )
+            assert snapshot["type"] == "snapshot", (
+                f"expected type:'snapshot', got {snapshot['type']!r}"
+            )
+
+            # 4. Drive the chatkit POST → real Runner.run_streamed → publishes
+            #    TurnStarted + TurnCompleted to app.state.bus → fans out to
+            #    our WS subscriber.
+            await _drive_runner_lifecycle(client, session)
+
+            # 5. Read events until we see turn_started + turn_completed (or
+            #    timeout). Bounded loop (20 frames upper bound) protects
+            #    against an infinite-pump bug from causing the test to hang
+            #    indefinitely; 2-second per-frame timeout is generous enough
+            #    to absorb async-task scheduling delay without flaking.
+            seen_started = False
+            seen_completed = False
+            for _ in range(20):
+                try:
+                    event = await asyncio.wait_for(
+                        ws.receive_json(), timeout=2.0,
+                    )
+                except TimeoutError:
+                    break
+                event_type = event.get("type")
+                if event_type == "turn_started":
+                    seen_started = True
+                elif event_type == "turn_completed":
+                    seen_completed = True
+                if seen_started and seen_completed:
+                    break
+
+            # Assert via flags (not exact ordering): turn_started arrives via
+            # on_agent_start's publish; turn_completed via on_agent_end's. The
+            # _FakeModel doesn't invoke any tools and there's no handoff
+            # target, so other event types won't appear on this clean
+            # success path.
+            assert seen_started, (
+                "did not receive turn_started event over WS — publish chain "
+                "broken at hooks.py on_agent_start, OR ConversationBus fanout "
+                "did not reach the WS subscriber, OR WS handler dropped the "
+                "frame"
+            )
+            assert seen_completed, (
+                "did not receive turn_completed event over WS — publish chain "
+                "broken at hooks.py on_agent_end, OR ConversationBus fanout "
+                "did not reach the WS subscriber, OR WS handler dropped the "
+                "frame"
+            )
+
             await ws.close(code=1000)
