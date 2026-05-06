@@ -11,6 +11,25 @@ Phase 7.3 EXTENDS this model with two new fields (D-15 / D-16 LOCKED):
   lookup ``created`` field; drives the admin 'New customer' badge (D-18). Captured
   once at session-creation time, never updated.
 
+WR-03 — no FK on ``customer_id``: the dummy CRM lives in a SEPARATE Postgres
+schema/database with its own ``Base`` and its own Alembic chain (see CLAUDE.md
+"Dummy CRM lives in its own Postgres schema with its own Base and its own
+Alembic"). A cross-database FK is impossible at the Postgres level, so
+``customer_id`` here is a LOGICAL-ONLY reference — referential integrity is
+NOT enforced by the database. Two consequences for forks:
+
+1. If CRM data is ever wiped without a coordinated backend wipe, conversations
+   point to phantom customers and admin lookups (``GET /api/customers/{id}``)
+   surface 404. The Phase 7.3 migration's "wipe demo conversations" step is
+   the v1 mitigation; commercial fork engagements should pair every CRM-side
+   wipe with a backend-side ``DELETE FROM conversations`` (or a multi-step
+   nullable -> backfill -> NOT NULL migration that re-resolves customer_ids
+   against the live CRM).
+2. Phase 8 deferred (one of two paths): either (a) move the CRM into the same
+   Postgres schema and add a real FK, or (b) introduce a periodic
+   reconciliation job that NULLs orphaned ``customer_id`` rows and pair the
+   backend wipe with a CRM reseed flow.
+
 ADR 0001: the composite ``(org_id, customer_id)`` index is REQUIRED — single-tenant
 in v1 but the multi-tenant fork story depends on the index already being composite.
 """
@@ -33,7 +52,11 @@ class Conversation(Base):
         nullable=False, default=SINGLE_TENANT_ORG_ID, index=True,
     )
     user_name: Mapped[str] = mapped_column(String(255), nullable=False)
-    customer_id: Mapped[uuid.UUID] = mapped_column(nullable=False)  # Phase 7.3 D-15
+    # Phase 7.3 D-15. WR-03: NO ForeignKey here — customers live in the CRM's
+    # separate Postgres database, so this is a logical-only reference (no DB-
+    # enforced referential integrity). See module docstring for the v1
+    # mitigation + Phase 8 deferred reconciliation paths.
+    customer_id: Mapped[uuid.UUID] = mapped_column(nullable=False)
     is_new_customer: Mapped[bool] = mapped_column(nullable=False)   # Phase 7.3 D-16
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(UTC), nullable=False,
