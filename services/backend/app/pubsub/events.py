@@ -84,7 +84,20 @@ class Handoff(_BaseEvent):
     at: datetime
 
 
+class UserMessageAdded(_BaseEvent):
+    """Plan 07.2-14: published from PgChatKitStore.add_thread_item when a user
+    message lands in chatkit_items. Lets the admin Conversation Detail render
+    user bubbles live without a REST refetch. The `data` payload is the same
+    JSONB the Store writes (matches ConversationDetailResponse.chatkit_items[]
+    snapshot shape so admin merge can reuse the existing render path).
+    """
+    type: Literal["user_message_added"] = "user_message_added"
+    chatkit_item_id: str
+    created_at: datetime
+    data: dict
+
+
 ConversationEvent = Annotated[
-    TurnStarted | TurnCompleted | ToolCallStarted | ToolCallCompleted | Handoff,
+    TurnStarted | TurnCompleted | ToolCallStarted | ToolCallCompleted | Handoff | UserMessageAdded,
     Field(discriminator="type"),
 ]

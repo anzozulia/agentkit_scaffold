@@ -48,6 +48,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import uuid
+from datetime import UTC, datetime
 from typing import Any
 
 from chatkit.store import NotFoundError, Store
@@ -346,7 +347,17 @@ class PgChatKitStore(Store[AgentKitContext]):
     ) -> None:
         """SC5 LOAD-BEARING — ``chatkit.agents.stream_agent_response`` calls this
         exactly once per finalized ThreadItem. Plan 04-08's smoke test asserts
-        row count == 0 before send + row count >= 2 after."""
+        row count == 0 before send + row count >= 2 after.
+
+        Plan 07.2-14: when the item is a user_message, publish a UserMessageAdded
+        event to the ConversationBus so admin Conversation Detail can render the
+        user bubble live without a REST refetch. The lossy-by-design semantics
+        from Phase 5 D-21 still apply — if no admin WS is subscribed, the event
+        is silently dropped (next admin connect picks up the message via the
+        snapshot). Publish is best-effort: failures are logged and swallowed
+        so the chatkit response stream is never broken by an observability
+        side-effect.
+        """
         self._enforce_thread_owner(thread_id, context)
         data_blob: dict[str, Any] = item.model_dump(mode="json")
         stmt = pg_insert(ChatKitItem).values(
@@ -358,6 +369,20 @@ class PgChatKitStore(Store[AgentKitContext]):
         # No ON CONFLICT — ``add_thread_item`` is for NEW items; ``save_item``
         # handles UPDATE.
         await context.db_session.execute(stmt)
+        # 07.2-14: live-publish user messages so admin sees them without refresh.
+        if data_blob.get("type") == "user_message":
+            try:
+                from app.pubsub.events import UserMessageAdded
+                await context.bus.publish(
+                    UserMessageAdded(
+                        conversation_id=context.user_session.conversation_id,
+                        chatkit_item_id=item.id,
+                        created_at=getattr(item, "created_at", None) or datetime.now(UTC),
+                        data=data_blob,
+                    )
+                )
+            except Exception:
+                logger.exception("UserMessageAdded publish failed", extra={"thread_id": thread_id, "item_id": item.id})
 
     async def save_item(
         self,

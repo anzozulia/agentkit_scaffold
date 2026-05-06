@@ -245,6 +245,19 @@ export type WsFrame =
       data: { from_agent: string; to_agent: string; turn_id: string };
     }
   | {
+      // 07.2-14: user message added to chatkit_items, lets admin Conversation
+      // Detail render user bubbles live without a REST refetch.
+      seq: number;
+      server_ts: string;
+      type: "user_message_added";
+      data: {
+        conversation_id: string;
+        chatkit_item_id: string;
+        created_at: string;
+        data: Record<string, unknown>;
+      };
+    }
+  | {
       seq: number;
       server_ts: string;
       type: "ping";

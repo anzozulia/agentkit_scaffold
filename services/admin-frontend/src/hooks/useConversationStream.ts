@@ -276,5 +276,26 @@ export function mergeFrame(
       // agent_name pill (D-14).
       return cached;
     }
+    case "user_message_added": {
+      // 07.2-14: append user message to chatkit_items so the bubble appears
+      // live in admin Conversation Detail without a REST refetch.
+      // Idempotent on duplicate id (multiple subscriber connections / replay).
+      const exists = cached.chatkit_items.some(
+        (it) => it.id === frame.data.chatkit_item_id,
+      );
+      if (exists) return cached;
+      return {
+        ...cached,
+        chatkit_items: [
+          ...cached.chatkit_items,
+          {
+            id: frame.data.chatkit_item_id,
+            role: "user",
+            content: frame.data.data,
+            created_at: frame.data.created_at,
+          },
+        ],
+      };
+    }
   }
 }
