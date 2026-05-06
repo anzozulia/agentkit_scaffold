@@ -51,10 +51,19 @@ def _failure(
 
     BL-04: build the payload via ``json.dumps`` so a quote/newline/control char
     in ``str(exc)`` (extremely common in pydantic.ValidationError messages)
-    cannot corrupt the JSON, which would otherwise be parsed as ``{"raw": ...}``
-    by PersistRunHooks.on_tool_end and silently classified as success.
-    Also caps the message at 500 chars to mitigate prompt-injection-via-
-    exception-message and to keep the tool-result payload bounded.
+    cannot corrupt the JSON output. JSON-escaping is a structural integrity
+    control, NOT a security boundary.
+
+    WR-06: the 500-char cap is a LOG-NOISE / payload-size bound. It does NOT
+    prevent prompt-injection — exception text from CRM is still
+    attacker-influenceable and an injection payload easily fits in 500 chars.
+    The actual mitigation for injection is downstream: PersistRunHooks
+    normalises tool errors into a captured-error row that the agent's
+    instructions never re-include in subsequent prompts, and CRM error text
+    is never echoed back to the user surface verbatim. The cap is here to
+    keep tool-result payloads bounded so a runaway 1MB pydantic.ValidationError
+    (e.g. on a deeply-nested ResponseValidationError) does not blow log + DB
+    storage budgets.
     """
     return json.dumps({
         "error": "tool_error",

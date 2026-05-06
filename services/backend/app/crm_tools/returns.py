@@ -36,7 +36,10 @@ def _failure(
     exc: Exception,
 ) -> str:
     """BL-04: ``json.dumps`` so a quote/newline in ``str(exc)`` cannot corrupt
-    the JSON output. See app/crm_tools/order.py::_failure for the full rationale."""
+    the JSON output (structural integrity). WR-06: the 500-char cap is a
+    log-noise / payload-size bound, NOT prompt-injection mitigation —
+    exception text from CRM is still attacker-influenceable. See
+    app/crm_tools/order.py::_failure for the full rationale."""
     return json.dumps({
         "error": "tool_error",
         "message": f"{type(exc).__name__}: {exc!s}"[:500],
