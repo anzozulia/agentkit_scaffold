@@ -11,6 +11,7 @@
 // XSS note (T-07-11-03): user_name comes from backend; React auto-
 // escapes via text content. agents_involved badges are also text-only.
 
+import { formatDateTime } from "../../lib/format";
 import type { ConversationSummary } from "../../types/api";
 
 type Props = { conversation: ConversationSummary };
@@ -27,11 +28,11 @@ export default function ConversationInfoCard({ conversation }: Props) {
           label="Status"
           value={conversation.status === "active" ? "Active" : "Ended"}
         />
-        <Row label="Started at" value={conversation.created_at} />
+        <Row label="Started at" value={formatDateTime(conversation.created_at)} />
         {conversation.ended_at && (
-          <Row label="Ended at" value={conversation.ended_at} />
+          <Row label="Ended at" value={formatDateTime(conversation.ended_at)} />
         )}
-        <Row label="Last activity" value={conversation.last_activity_at} />
+        <Row label="Last activity" value={formatDateTime(conversation.last_activity_at)} />
         <Row label="Total messages" value={String(conversation.total_turns)} />
         <Row
           label="Total tool calls"
