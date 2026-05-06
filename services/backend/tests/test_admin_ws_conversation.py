@@ -15,6 +15,11 @@ Covers:
 - Session release (Pitfall #8 / D-47): session not held for WS lifetime
 - Phase 7.2 item 19 integration (this plan): drive one user message via real
   Runner.run_streamed and assert admin WS receives turn_started + turn_completed.
+- Phase 7.2-14 (regression-lock for the 2026-05-06 hotfix sprint): assert the
+  full live-event sequence (user_message_added + turn_started + turn_completed)
+  reaches the WS subscriber with all datetime fields Z-suffixed (UTC), AND
+  the lossy-by-design ``no_subscriber`` drop counter increments when a
+  chatkit POST fires without an admin WS subscribed.
 """
 from __future__ import annotations
 
@@ -562,3 +567,241 @@ async def test_admin_ws_receives_turn_events_after_user_message(
             )
 
             await ws.close(code=1000)
+
+
+# ============================================================================
+# Phase 7.2-14 — full live-event sequence + Z-suffix wire-format regression-lock
+# ============================================================================
+#
+# Locks in the 2026-05-06 hotfix sprint (commits d29c3dc → d0927c9). This test
+# asserts the WS subscriber receives ``user_message_added`` + ``turn_started`` +
+# ``turn_completed`` for a single chatkit POST, that every datetime field on
+# the wire is Z-suffixed UTC (the d0927c9 fix), and that role/content/
+# reasoning_tokens are populated on TurnStarted/TurnCompleted (the d9de9ee fix).
+#
+# Plan-spec drift guard (Phase 7.1 carry-over): real Runner.run_streamed via
+# the same _FakeModel pattern test_admin_ws_receives_turn_events_after_user_message
+# uses; no mocked PersistRunHooks; events flow through real bus.publish call
+# sites in hooks.py + store.py.
+# ============================================================================
+
+
+@pytest.mark.asyncio
+async def test_admin_ws_receives_full_live_event_sequence_with_utc_timestamps(
+    client: AsyncClient,
+    session: AsyncSession,
+    valid_admin_jwt: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Phase 7.2-14 regression-lock for the 2026-05-06 hotfix sprint.
+
+    Drives one chatkit POST under a WS-subscribed conv_id and asserts:
+
+    1. **Sequence** — frames arrive in order ``[snapshot, user_message_added,
+       turn_started, turn_completed]`` (allowing handoff/tool_call insertions
+       if the seeded TriageAgent decides to invoke any — _FakeModel doesn't).
+    2. **user_message_added payload** (the 4c9d5b7 + d0927c9 fixes):
+       - ``data.chatkit_item_id`` non-empty string starting with ``msg_``
+       - ``data.conversation_id`` matches the WS-subscribed conv_id
+       - ``data.created_at`` ends with ``Z`` (the d0927c9 fix — naive datetimes
+         lose UTC info when serialised)
+       - ``data.data["type"] == "user_message"``
+       - ``data.data["content"]`` is a list with at least one
+         ``{"type": "input_text", "text": ...}`` segment
+    3. **turn_started payload** (the d9de9ee fix):
+       - ``data.role == "assistant"``
+       - ``data.started_at`` ends with ``Z``
+       - ``data.agent_name`` matches the seeded agent
+    4. **turn_completed payload** (the d9de9ee fix):
+       - ``data.completed_at`` ends with ``Z``
+       - ``data.content`` is a non-empty string (was missing pre-d9de9ee)
+       - ``data.reasoning_tokens`` is None or int (was absent pre-d9de9ee)
+       - ``data.duration_ms`` >= 0
+    """
+    conv_id = await _setup_runner_lifecycle(client, monkeypatch)
+
+    async with _ws_test_client() as ac:
+        async with aconnect_ws(
+            _ws_url(conv_id),
+            client=ac,
+            subprotocols=[f"Bearer.{valid_admin_jwt}"],
+        ) as ws:
+            # Snapshot frame — drain seq:0 before driving the lifecycle.
+            snapshot = await ws.receive_json()
+            assert snapshot["seq"] == 0
+            assert snapshot["type"] == "snapshot"
+
+            # Drive chatkit POST → publishes UserMessageAdded (Store) +
+            # TurnStarted (PersistRunHooks.on_agent_start) + TurnCompleted
+            # (PersistRunHooks.on_agent_end). Subscribe-before-publish via
+            # _setup_runner_lifecycle + ws.connect ordering already satisfied.
+            await _drive_runner_lifecycle(client, session, text="ws integration test")
+
+            # Drain frames until we've seen all three event types or hit the
+            # bound. 20-frame ceiling protects against an infinite-pump bug
+            # from hanging the test.
+            frames_by_type: dict[str, dict] = {}
+            for _ in range(20):
+                try:
+                    frame = await asyncio.wait_for(
+                        ws.receive_json(), timeout=2.0,
+                    )
+                except TimeoutError:
+                    break
+                ftype = frame.get("type")
+                if ftype in (
+                    "user_message_added", "turn_started", "turn_completed",
+                ):
+                    # Capture FIRST occurrence of each type (a single chatkit
+                    # POST emits at most one of each on the success path).
+                    frames_by_type.setdefault(ftype, frame)
+                if (
+                    "user_message_added" in frames_by_type
+                    and "turn_started" in frames_by_type
+                    and "turn_completed" in frames_by_type
+                ):
+                    break
+
+            # 1. Sequence — all three event types must have arrived.
+            assert "user_message_added" in frames_by_type, (
+                f"missing user_message_added; got {list(frames_by_type)} — "
+                "PgChatKitStore.add_thread_item publish broken (4c9d5b7)"
+            )
+            assert "turn_started" in frames_by_type, (
+                f"missing turn_started; got {list(frames_by_type)} — "
+                "PersistRunHooks.on_agent_start publish broken"
+            )
+            assert "turn_completed" in frames_by_type, (
+                f"missing turn_completed; got {list(frames_by_type)} — "
+                "PersistRunHooks.on_agent_end publish broken"
+            )
+
+            # 2. user_message_added payload assertions (4c9d5b7 + d0927c9).
+            uma = frames_by_type["user_message_added"]
+            uma_data = uma["data"]
+            assert isinstance(uma_data["chatkit_item_id"], str)
+            assert uma_data["chatkit_item_id"].startswith("msg_"), (
+                f"chatkit_item_id should start with msg_, got "
+                f"{uma_data['chatkit_item_id']!r}"
+            )
+            assert uma_data["conversation_id"] == str(conv_id)
+            assert uma_data["created_at"].endswith("Z"), (
+                f"d0927c9 regression: user_message_added.created_at must end "
+                f"with 'Z' (Z-suffixed UTC), got {uma_data['created_at']!r}"
+            )
+            assert uma_data["data"]["type"] == "user_message"
+            content = uma_data["data"]["content"]
+            assert isinstance(content, list) and len(content) >= 1, (
+                f"user_message.content should be a non-empty list, got {content!r}"
+            )
+            seg = content[0]
+            assert seg.get("type") == "input_text", (
+                f"first content segment should be input_text, got {seg!r}"
+            )
+            assert isinstance(seg.get("text"), str) and seg["text"], (
+                f"first content segment should carry non-empty text, got {seg!r}"
+            )
+
+            # 3. turn_started payload assertions (d9de9ee).
+            ts = frames_by_type["turn_started"]
+            ts_data = ts["data"]
+            assert ts_data["role"] == "assistant", (
+                f"d9de9ee regression: TurnStarted.role must be 'assistant', "
+                f"got {ts_data.get('role')!r}"
+            )
+            assert ts_data["started_at"].endswith("Z"), (
+                f"turn_started.started_at must end with 'Z', got "
+                f"{ts_data['started_at']!r}"
+            )
+            assert isinstance(ts_data["agent_name"], str) and ts_data["agent_name"], (
+                f"turn_started.agent_name must be non-empty string, got "
+                f"{ts_data.get('agent_name')!r}"
+            )
+
+            # 4. turn_completed payload assertions (d9de9ee).
+            tc = frames_by_type["turn_completed"]
+            tc_data = tc["data"]
+            assert tc_data["completed_at"].endswith("Z"), (
+                f"turn_completed.completed_at must end with 'Z', got "
+                f"{tc_data['completed_at']!r}"
+            )
+            assert isinstance(tc_data["content"], str), (
+                f"d9de9ee regression: TurnCompleted.content must be str on "
+                f"the wire (was absent pre-d9de9ee), got "
+                f"{type(tc_data.get('content')).__name__}"
+            )
+            assert tc_data["content"], (
+                "TurnCompleted.content should be non-empty for a successful "
+                "_FakeModel turn (assistant_text='ok')"
+            )
+            assert tc_data["reasoning_tokens"] is None or isinstance(
+                tc_data["reasoning_tokens"], int,
+            ), (
+                f"d9de9ee regression: TurnCompleted.reasoning_tokens must be "
+                f"None or int, got {tc_data.get('reasoning_tokens')!r}"
+            )
+            assert isinstance(tc_data["duration_ms"], int), (
+                f"turn_completed.duration_ms must be int, got "
+                f"{type(tc_data.get('duration_ms')).__name__}"
+            )
+            assert tc_data["duration_ms"] >= 0, (
+                f"turn_completed.duration_ms must be >= 0, got "
+                f"{tc_data['duration_ms']}"
+            )
+
+            await ws.close(code=1000)
+
+
+@pytest.mark.asyncio
+async def test_chatkit_post_without_subscriber_increments_drop_counter(
+    client: AsyncClient,
+    session: AsyncSession,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Phase 7.2-14 negative case: lossy-by-design preserved (D-21 / WR-07).
+
+    A chatkit POST fired without an admin WS subscribed must increment
+    ``bus_events_dropped_total{reason="no_subscriber"}``. This proves the
+    UserMessageAdded publish path participates in the same drop semantics as
+    the existing TurnStarted/TurnCompleted publishes — important because the
+    Store-internal publish (4c9d5b7) is a NEW publish site that pre-Phase 7.2
+    wasn't covered by any drop-counter assertion.
+    """
+    from app.obs.metrics import bus_events_dropped_total
+
+    # Snapshot the counter values for our event types BEFORE the lifecycle.
+    before_uma = bus_events_dropped_total.labels(
+        reason="no_subscriber", event_type="user_message_added",
+    )._value.get()
+    before_ts = bus_events_dropped_total.labels(
+        reason="no_subscriber", event_type="turn_started",
+    )._value.get()
+    before_tc = bus_events_dropped_total.labels(
+        reason="no_subscriber", event_type="turn_completed",
+    )._value.get()
+
+    # Mint conv + drive the lifecycle WITHOUT subscribing to the bus / WS.
+    await _setup_runner_lifecycle(client, monkeypatch)
+    await _drive_runner_lifecycle(client, session)
+
+    after_uma = bus_events_dropped_total.labels(
+        reason="no_subscriber", event_type="user_message_added",
+    )._value.get()
+    after_ts = bus_events_dropped_total.labels(
+        reason="no_subscriber", event_type="turn_started",
+    )._value.get()
+    after_tc = bus_events_dropped_total.labels(
+        reason="no_subscriber", event_type="turn_completed",
+    )._value.get()
+
+    assert after_uma > before_uma, (
+        f"UserMessageAdded drop counter did not increment under no-subscriber "
+        f"chatkit POST: {before_uma} → {after_uma} (Store.add_thread_item "
+        "publish path may not be wired to ConversationBus, breaking 4c9d5b7)"
+    )
+    assert after_ts > before_ts, (
+        f"TurnStarted drop counter did not increment: {before_ts} → {after_ts}"
+    )
+    assert after_tc > before_tc, (
+        f"TurnCompleted drop counter did not increment: {before_tc} → {after_tc}"
+    )

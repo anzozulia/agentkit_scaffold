@@ -433,3 +433,99 @@ describe("mergeFrame (pure)", () => {
     expect(result).toBe(cache);
   });
 });
+
+// ============================================================================
+// Phase 7.2-14 — mergeFrame: user_message_added regression-lock
+// ============================================================================
+//
+// Locks in commit 4c9d5b7 (Store-internal UserMessageAdded publish + FE merge)
+// and d0927c9 (Z-suffixed UTC on the wire). Uses a real ChatKit user_message
+// segment-array fixture pulled from the 2026-05-06 UAT DB row format
+// (Phase 7.1 plan-spec-drift guard — no hand-sketched flat shapes).
+// ============================================================================
+
+describe("mergeFrame: user_message_added", () => {
+  // Real ChatKit user_message data blob shape — matches the JSONB stored in
+  // chatkit_items.data after a /api/chatkit POST during 2026-05-06 UAT.
+  // Z-suffixed created_at is the post-d0927c9 wire contract.
+  const REAL_USER_MESSAGE_DATA = {
+    id: "msg_abc123",
+    type: "user_message",
+    content: [{ type: "input_text", text: "Hi from test" }],
+    thread_id: "f5239241-79f9-42e8-891d-e4b3ab0c2590",
+    created_at: "2026-05-06T08:04:37.091156Z",
+    attachments: [],
+    quoted_text: "",
+    inference_options: { model: null, tool_choice: null },
+  };
+
+  function makeUserMessageFrame(
+    over: {
+      chatkit_item_id?: string;
+      created_at?: string;
+      data?: Record<string, unknown>;
+      seq?: number;
+    } = {},
+  ) {
+    return {
+      seq: over.seq ?? 1,
+      server_ts: "2026-05-06T08:04:37.200Z",
+      type: "user_message_added" as const,
+      data: {
+        chatkit_item_id: over.chatkit_item_id ?? "msg_abc123",
+        conversation_id: "c-1",
+        created_at: over.created_at ?? "2026-05-06T08:04:37.091156Z",
+        data: over.data ?? REAL_USER_MESSAGE_DATA,
+      },
+    };
+  }
+
+  it("appends a user_message_added to chatkit_items", () => {
+    const cache = makeDetail(); // chatkit_items: []
+    const result = mergeFrame(cache, makeUserMessageFrame());
+    expect(result.chatkit_items).toHaveLength(1);
+    expect(result.chatkit_items[0].id).toBe("msg_abc123");
+    expect(result.chatkit_items[0].role).toBe("user");
+    expect(result.chatkit_items[0].content).toEqual(REAL_USER_MESSAGE_DATA);
+  });
+
+  it("is idempotent on duplicate chatkit_item_id", () => {
+    const cache = makeDetail();
+    const frame = makeUserMessageFrame();
+    const once = mergeFrame(cache, frame);
+    const twice = mergeFrame(once, frame);
+    expect(twice.chatkit_items).toHaveLength(1);
+    // Idempotency contract: same id → same reference (no churn).
+    expect(twice).toBe(once);
+  });
+
+  it("preserves existing chatkit_items and appends in order", () => {
+    const prior = {
+      id: "msg_prior",
+      role: "user",
+      content: { type: "user_message", content: [] },
+      created_at: "2026-05-06T08:00:00.000000Z",
+    };
+    const cache = makeDetail({ chatkit_items: [prior] });
+    const result = mergeFrame(cache, makeUserMessageFrame());
+    // Insertion order preserved (sort happens in Detail.tsx's buildMessages,
+    // NOT in mergeFrame).
+    expect(result.chatkit_items).toHaveLength(2);
+    expect(result.chatkit_items[0].id).toBe("msg_prior");
+    expect(result.chatkit_items[1].id).toBe("msg_abc123");
+  });
+
+  it("Z-suffixed created_at survives the round-trip", () => {
+    const cache = makeDetail();
+    const inputCreatedAt = "2026-05-06T08:04:37.091156Z";
+    const result = mergeFrame(
+      cache,
+      makeUserMessageFrame({ created_at: inputCreatedAt }),
+    );
+    // No parsing / reformatting — the FE merge must pass the wire string
+    // through verbatim so the Detail.tsx sort uses exactly the same value
+    // as the REST snapshot (the d0927c9 contract).
+    expect(result.chatkit_items[0].created_at).toBe(inputCreatedAt);
+    expect(result.chatkit_items[0].created_at.endsWith("Z")).toBe(true);
+  });
+});

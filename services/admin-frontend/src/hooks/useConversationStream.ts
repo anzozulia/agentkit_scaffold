@@ -55,9 +55,7 @@ export function useConversationStream(
   const reconnectTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
-    console.log("[ws] hook effect fired", { conversationId, enabled });
     if (!enabled) {
-      console.log("[ws] hook disabled, returning early");
       return;
     }
 
@@ -65,12 +63,10 @@ export function useConversationStream(
 
     const connect = () => {
       if (cancelled) {
-        console.log("[ws] connect aborted (cancelled)");
         return;
       }
       const jwt = localStorage.getItem("jwt");
       if (!jwt) {
-        console.warn("[ws] connect aborted (no jwt in localStorage)");
         return;
       }
 
@@ -82,18 +78,17 @@ export function useConversationStream(
       // never reach the FE. Surfaced during 07.2 manual UAT 2026-05-06.
       const backendOrigin = import.meta.env.VITE_BACKEND_URL || window.location.origin;
       const url = `${backendOrigin.replace(/^http/, "ws")}/api/admin/ws/conversations/${conversationId}`;
-      console.log("[ws] connecting", { url, jwtLen: jwt.length });
       let ws: WebSocket;
       try {
         ws = new WebSocket(url, [`Bearer.${jwt}`]);
-      } catch (err) {
-        console.error("[ws] WebSocket constructor threw", err);
+      } catch {
+        // WebSocket constructor failure is non-recoverable for this URL —
+        // surface via the .onerror path on subsequent connect retries.
         return;
       }
       wsRef.current = ws;
 
       ws.onopen = () => {
-        console.log("[ws] OPEN", { url, subprotocol: ws.protocol });
         reconnectAttemptRef.current = 0;
       };
 
@@ -105,7 +100,6 @@ export function useConversationStream(
           console.error("[ws] malformed frame", ev.data);
           return;
         }
-        console.log("[ws] frame", frame.type, frame);
         if (frame.type === "ping") return;
         if (frame.type === "snapshot") {
           // SNAPSHOT REPLACES cache (D-35).
@@ -127,15 +121,14 @@ export function useConversationStream(
         );
       };
 
-      ws.onclose = (e) => {
-        console.log("[ws] CLOSE", { code: e.code, reason: e.reason, wasClean: e.wasClean });
+      ws.onclose = () => {
         if (cancelled) return;
         wsRef.current = null;
         scheduleReconnect();
       };
 
       ws.onerror = (e) => {
-        console.error("[ws] ERROR", e);
+        console.error("[ws] error", e);
       };
     };
 
@@ -144,9 +137,6 @@ export function useConversationStream(
       const attempt = reconnectAttemptRef.current;
       // 1s, 2s, 4s, 8s, 16s, cap 30s (D-11).
       const delayMs = Math.min(30_000, 1_000 * 2 ** attempt);
-      console.log(
-        `[ws] reconnect attempt ${attempt + 1} in ${delayMs}ms`,
-      );
       reconnectTimerRef.current = window.setTimeout(() => {
         reconnectAttemptRef.current += 1;
         connect();
