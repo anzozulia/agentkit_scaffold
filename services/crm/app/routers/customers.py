@@ -118,7 +118,25 @@ async def lookup_or_create_customer(
         retry_email = f"{slugify(retry_cleaned)}-{suffix}@demo.local"
         customer = Customer(name=body.name, email=retry_email)
         session.add(customer)
-        await session.flush()  # if THIS one collides too, propagate
+        try:
+            await session.flush()
+        except IntegrityError as exc:
+            # WR-08: second-collision path. The 6-hex-char suffix gives ~16M
+            # possible retry emails per name, so a back-to-back collision is
+            # astronomically unlikely in practice — but propagating the raw
+            # IntegrityError lands as a FastAPI 500 on the CRM, which the
+            # backend-side /api/chatkit/session handler sees as
+            # httpx.HTTPStatusError and (after BL-01) maps to 503 anyway.
+            # Surface 503 directly here so the contract is documented at
+            # the point of failure and the CRM-side error rows in logs
+            # carry the right severity (transient unavailable, not server
+            # bug). Also issue a rollback so SessionDep's outer
+            # cleanup does not see a half-committed transaction.
+            await session.rollback()
+            raise HTTPException(
+                status_code=503,
+                detail="Identity service unavailable; retry",
+            ) from exc
 
     return CustomerLookupResponse(
         customer=CustomerRead.model_validate(customer),
