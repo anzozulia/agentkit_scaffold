@@ -93,28 +93,7 @@ describe("useFiltersUrl", () => {
     expect(search).not.toContain("agent=");
   });
 
-  it("has_tool_calls boolean roundtrip", () => {
-    const { getHook } = setup("/conversations?has_tool_calls=true");
-    // Initial parse: has_tool_calls === true
-    let filters = JSON.parse(
-      screen.getByTestId("filters").textContent ?? "{}",
-    );
-    expect(filters.has_tool_calls).toBe(true);
-
-    // Set to false → URL still carries has_tool_calls=false
-    act(() => {
-      getHook().setFilter("has_tool_calls", false);
-    });
-    let search = screen.getByTestId("search").textContent ?? "";
-    expect(search).toContain("has_tool_calls=false");
-    filters = JSON.parse(screen.getByTestId("filters").textContent ?? "{}");
-    expect(filters.has_tool_calls).toBe(false);
-
-    // Clear → has_tool_calls absent from URL
-    act(() => {
-      getHook().clearFilter("has_tool_calls");
-    });
-    search = screen.getByTestId("search").textContent ?? "";
-    expect(search).not.toContain("has_tool_calls=");
-  });
+  // Phase 7.2 item 12: the boolean tool-call URL key is no longer
+  // surfaced or parsed by the FE. The corresponding roundtrip test was
+  // deleted with the field. Backend continues to accept the param.
 });

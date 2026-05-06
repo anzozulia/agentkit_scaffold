@@ -3,8 +3,10 @@
 // Production CONV-01..04 deliverable (Phase 7 D-29 / D-30 / D-41 / 07-10):
 //   CONV-01: paginated table with started_at, user_name, last_activity,
 //            total_messages, total_tool_calls, status (D-29).
-//   CONV-02: 5 filters above the table (FilterBar) — date range, status,
-//            agent, has_tool_calls, user_name search.
+//   CONV-02: filters above the table (FilterBar) — date range, status,
+//            agent, user_name search. (Phase 7.2 item 12 removed the
+//            tool-call boolean toggle from this row; the backend repo
+//            continues to support that query param.)
 //   CONV-03: removable chips below the filter row + URL-encoded state
 //            (refresh + share preserves view).
 //   CONV-04: click row → navigate to /conversations/:id detail page.
@@ -91,8 +93,6 @@ export default function ConversationsListPage() {
     chips.push({ key: "status", label: `Status: ${filters.status}` });
   if (filters.agent)
     chips.push({ key: "agent", label: `Agent: ${filters.agent}` });
-  if (filters.has_tool_calls === true)
-    chips.push({ key: "has_tool_calls", label: "Has tool calls" });
   if (filters.user_name)
     chips.push({ key: "user_name", label: `User: ${filters.user_name}` });
 

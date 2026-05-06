@@ -7,8 +7,13 @@
 // produces the matching outgoing query string for `apiFetch`.
 //
 // Wire mapping (Phase 6 D-27): direct passthrough — `?from&to&status&
-// has_tool_calls&agent&user_name&page&page_size`. Any change to a non-
-// pagination filter resets `page` to 1 (D-30 — keeps the offset valid).
+// agent&user_name&page&page_size`. Any change to a non-pagination filter
+// resets `page` to 1 (D-30 — keeps the offset valid).
+//
+// Phase 7.2 item 12: the FE no longer surfaces the boolean tool-call
+// filter chip; that URL key is no longer parsed/written here. The backend
+// repo (services/backend/app/persistence/repos/conversation.py) continues
+// to support the corresponding query param (no contract change).
 //
 // Defense in depth: `status` is parsed via a tag cast and the backend
 // allowlists {active, ended} server-side; an invalid value here would
@@ -21,7 +26,6 @@ export type Filters = {
   to: string | null;
   status: "active" | "ended" | null;
   agent: string | null;
-  has_tool_calls: boolean | null;
   user_name: string | null;
   page: number;
   page_size: number;
@@ -38,12 +42,6 @@ export function useFiltersUrl(): {
     to: params.get("to"),
     status: (params.get("status") as Filters["status"]) ?? null,
     agent: params.get("agent"),
-    has_tool_calls:
-      params.get("has_tool_calls") === "true"
-        ? true
-        : params.get("has_tool_calls") === "false"
-          ? false
-          : null,
     user_name: params.get("user_name"),
     page: Number(params.get("page") ?? 1),
     page_size: Number(params.get("page_size") ?? 50),
@@ -77,8 +75,6 @@ export function buildConversationsQueryString(f: Filters): string {
   if (f.to) p.set("to", f.to);
   if (f.status) p.set("status", f.status);
   if (f.agent) p.set("agent", f.agent);
-  if (f.has_tool_calls !== null)
-    p.set("has_tool_calls", String(f.has_tool_calls));
   if (f.user_name) p.set("user_name", f.user_name);
   p.set("page", String(f.page));
   p.set("page_size", String(f.page_size));
