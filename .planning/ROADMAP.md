@@ -313,11 +313,11 @@ This phase is NOT about introducing new features — it is about removing fricti
 
 **Plans:** 13 plans across 7 waves
 - [ ] 07.2-01-PLAN.md — /gsd-debug for item 22 ValueError on conversation 3ce7d3c3 (Wave 0; produces BUG-BRIEF.md)
-- [ ] 07.2-02-PLAN.md — Wave-0 foundation: install framer-motion, create lib/format.ts + tests, create docs/dark-mode-walkthrough.md skeleton (items 14, 15, 9, 6 prerequisites)
-- [ ] 07.2-03-PLAN.md — Wave-0 test scaffolds: AppHeader/AppSidebar/ToolUsageChart/Home/DateRangePicker test stubs (items 3, 4, 5, 7, 8, 10, 11, 17 prerequisites)
-- [ ] 07.2-04-PLAN.md — Item 18: GET /api/admin/agents/{key} handler + 3 tests (Wave 1)
-- [ ] 07.2-05-PLAN.md — Items 20, 21: idle-threshold lazy ended_at write + duration KPI verification (Wave 1; D-01 + D-02)
-- [ ] 07.2-06-PLAN.md — Item 19: Vite proxy ws:true fix + layered diagnostic + integration test (Wave 1)
+- [x] 07.2-02-PLAN.md — Wave-0 foundation: install framer-motion, create lib/format.ts + tests, create docs/dark-mode-walkthrough.md skeleton (items 14, 15, 9, 6 prerequisites)
+- [x] 07.2-03-PLAN.md — Wave-0 test scaffolds: AppHeader/AppSidebar/ToolUsageChart/Home/DateRangePicker test stubs (items 3, 4, 5, 7, 8, 10, 11, 17 prerequisites)
+- [x] 07.2-04-PLAN.md — Item 18: GET /api/admin/agents/{key} handler + 3 tests (Wave 1)
+- [x] 07.2-05-PLAN.md — Items 20, 21: idle-threshold lazy ended_at write + duration KPI verification (Wave 1; D-01 + D-02)
+- [x] 07.2-06-PLAN.md — Item 19: Vite proxy ws:true fix + layered diagnostic + integration test (Wave 1)
 - [ ] 07.2-07-PLAN.md — Items 1, 2, 3, 4, 5: admin chrome polish — padding, h1 removal, header email decode, logout move, sidebar border (Wave 2)
 - [ ] 07.2-08-PLAN.md — Items 7, 8: ToolUsageChart YAxis truncation + KPI grid 3+3 (Wave 2)
 - [ ] 07.2-09-PLAN.md — Items 10, 11, 12, 13: feature removals — sparklines, custom range, has-tool-calls chip, Detail header bar (Wave 2)
