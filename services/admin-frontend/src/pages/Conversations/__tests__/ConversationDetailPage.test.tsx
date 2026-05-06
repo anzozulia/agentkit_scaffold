@@ -158,11 +158,11 @@ describe("ConversationDetailPage", () => {
       expect(screen.getByText("Turn details")).toBeInTheDocument();
     });
     expect(
-      screen.getByRole("button", { name: "Back to conversation overview" }),
+      screen.getByRole("button", { name: /close turn details/i }),
     ).toBeInTheDocument();
   });
 
-  it("back arrow returns to ConversationInfoCard overview", async () => {
+  it("close cross returns to ConversationInfoCard overview", async () => {
     const user = userEvent.setup();
     renderPage();
     await waitFor(() => {
@@ -173,7 +173,7 @@ describe("ConversationDetailPage", () => {
       expect(screen.getByText("Turn details")).toBeInTheDocument();
     });
     await user.click(
-      screen.getByRole("button", { name: "Back to conversation overview" }),
+      screen.getByRole("button", { name: /close turn details/i }),
     );
     await waitFor(() => {
       expect(
@@ -341,5 +341,78 @@ describe("ConversationDetailPage", () => {
     });
     // D-18 — pill present when is_new_customer === true.
     expect(screen.getByText("New customer")).toBeInTheDocument();
+  });
+
+  // ========================================================================
+  // Quick task 260506-wub — TurnDetailCard chrome redesign:
+  //   (a) close cross + "Close turn details" aria-label (already covered above)
+  //   (b) Started at / Completed at via formatDateTime
+  //   (c) flex-column structure (sticky header + scrollable body)
+  // ========================================================================
+
+  it("TurnDetailCard 'Started at' row renders the formatted date", async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await waitFor(() => {
+      expect(screen.getByText("How can I help?")).toBeInTheDocument();
+    });
+    await user.click(screen.getByText("How can I help?"));
+    await waitFor(() => {
+      expect(screen.getByText("Turn details")).toBeInTheDocument();
+    });
+    // Locate the "Started at" row's <dd> sibling and assert formatDateTime shape.
+    const startedLabel = screen.getByText("Started at");
+    const row = startedLabel.parentElement;
+    const valueCell = row?.querySelector("dd");
+    expect(valueCell).not.toBeNull();
+    // formatDateTime → "HH:mm dd.MM.yyyy" (TZ-safe regex; no hardcoded TZ-specific string).
+    expect(valueCell?.textContent ?? "").toMatch(
+      /^\d{2}:\d{2} \d{2}\.\d{2}\.\d{4}$/,
+    );
+  });
+
+  it("TurnDetailCard 'Completed at' row renders the formatted date when present", async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await waitFor(() => {
+      expect(screen.getByText("How can I help?")).toBeInTheDocument();
+    });
+    await user.click(screen.getByText("How can I help?"));
+    await waitFor(() => {
+      expect(screen.getByText("Turn details")).toBeInTheDocument();
+    });
+    const completedLabel = screen.getByText("Completed at");
+    const row = completedLabel.parentElement;
+    const valueCell = row?.querySelector("dd");
+    expect(valueCell).not.toBeNull();
+    expect(valueCell?.textContent ?? "").toMatch(
+      /^\d{2}:\d{2} \d{2}\.\d{2}\.\d{4}$/,
+    );
+  });
+
+  it("TurnDetailCard header is structurally sticky/pinned (flex-column layout)", async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await waitFor(() => {
+      expect(screen.getByText("How can I help?")).toBeInTheDocument();
+    });
+    await user.click(screen.getByText("How can I help?"));
+    await waitFor(() => {
+      expect(screen.getByText("Turn details")).toBeInTheDocument();
+    });
+    // The close button's nearest ancestor with `flex-shrink-0` is the
+    // pinned header chrome; its NEXT sibling element must be the
+    // `flex-1 overflow-y-auto` body. This is a structural assertion —
+    // verifies the architectural fix without coupling to specific
+    // Tailwind class values beyond the three load-bearing tokens.
+    const closeBtn = screen.getByRole("button", {
+      name: /close turn details/i,
+    });
+    const header = closeBtn.closest("[class*='flex-shrink-0']");
+    expect(header).not.toBeNull();
+    const body = header?.nextElementSibling as HTMLElement | null;
+    expect(body).not.toBeNull();
+    expect(body?.className ?? "").toMatch(/overflow-y-auto/);
+    expect(body?.className ?? "").toMatch(/flex-1/);
   });
 });
