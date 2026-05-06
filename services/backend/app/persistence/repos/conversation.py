@@ -21,10 +21,10 @@ on every query. Three public methods:
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from typing import Literal
 
-from sqlalchemy import and_, exists, func, select
+from sqlalchemy import and_, exists, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.admin.schemas import (
@@ -48,11 +48,44 @@ def _derive_status(ended_at: datetime | None) -> Literal["active", "ended"]:
     return "ended" if ended_at is not None else "active"
 
 
+# Phase 7.2 D-01 LOCKED: idle threshold = 60 minutes. Symmetric with Phase 4
+# D-19 LOCKED user-session sliding-1h cookie: a conversation whose user-side
+# cookie has expired is no longer reachable by the user; admin labelling it
+# 'active' would be a UX lie.
+IDLE_THRESHOLD = timedelta(minutes=60)
+
+
 class ConversationRepo:
     """Admin conversation read repo (D-49)."""
 
     def __init__(self, db: AsyncSession) -> None:
         self._db = db
+
+    async def _persist_idle_status_if_needed(self, conv: Conversation) -> None:
+        """D-01/D-02 (Phase 7.2 item 21): lazy ended_at write on REST/WS read paths.
+
+        Idempotent under WHERE ended_at IS NULL guard (D-02; belt-and-suspenders
+        for any future multi-worker fork — single-worker uvicorn per CLAUDE.md
+        C-01 makes the race impossible today). Mutates conv in-place so the
+        caller's _derive_status sees the new ended_at without a refetch.
+
+        Stats overview (StatsRepo) does NOT call this helper (per CONTEXT D-02
+        — aggregate path is read-only; per-conversation REST/WS paths own the write).
+        """
+        if conv.ended_at is None and (
+            datetime.now(UTC) - conv.last_activity_at > IDLE_THRESHOLD
+        ):
+            await self._db.execute(
+                update(Conversation)
+                .where(
+                    Conversation.id == conv.id,
+                    Conversation.org_id == SINGLE_TENANT_ORG_ID,  # ADR 0001
+                    Conversation.ended_at.is_(None),  # D-02 idempotent guard
+                )
+                .values(ended_at=conv.last_activity_at)  # D-02: NOT now()
+            )
+            await self._db.flush()
+            conv.ended_at = conv.last_activity_at  # in-memory mirror
 
     async def get_by_id(self, conv_id: uuid.UUID) -> Conversation | None:
         """Lightweight existence check (ADR 0001 / Plan 06-06 B2 mitigation).
@@ -202,20 +235,29 @@ class ConversationRepo:
         )
         rows = (await self._db.execute(list_stmt)).all()
 
-        items = [
-            ConversationListItem(
-                id=conv.id,
-                user_name=conv.user_name,
-                created_at=conv.created_at,
-                last_activity_at=conv.last_activity_at,
-                ended_at=conv.ended_at,
-                status=_derive_status(conv.ended_at),
-                total_turns=int(turns_n or 0),
-                total_tool_calls=int(tools_n or 0),
-                agents=list(agents_arr or []),
+        # D-01/D-02 (Phase 7.2 item 21): list-comprehension converted to
+        # explicit for-loop so the lazy ended_at write helper can be awaited
+        # before each _derive_status call. Mirrors the get_full_detail
+        # cascade. Per RESEARCH Pitfall 8: making _derive_status itself
+        # async would risk missing-await sites bubbling coroutine objects
+        # into Pydantic; the wrapper-helper preserves the synchronous
+        # _derive_status signature.
+        items: list[ConversationListItem] = []
+        for conv, turns_n, tools_n, agents_arr in rows:
+            await self._persist_idle_status_if_needed(conv)
+            items.append(
+                ConversationListItem(
+                    id=conv.id,
+                    user_name=conv.user_name,
+                    created_at=conv.created_at,
+                    last_activity_at=conv.last_activity_at,
+                    ended_at=conv.ended_at,  # may have been mutated by helper
+                    status=_derive_status(conv.ended_at),
+                    total_turns=int(turns_n or 0),
+                    total_tool_calls=int(tools_n or 0),
+                    agents=list(agents_arr or []),
+                )
             )
-            for conv, turns_n, tools_n, agents_arr in rows
-        ]
         return items, int(total)
 
     async def get_full_detail(
@@ -242,6 +284,13 @@ class ConversationRepo:
         ).scalar_one_or_none()
         if conv is None:
             return None
+
+        # D-01/D-02 (Phase 7.2 item 21): cascade the lazy ended_at write so the
+        # detail path (and the WS snapshot frame, which reuses get_full_detail)
+        # transitions idle conversations to status='ended' before building the
+        # ConversationSummary below. Mutation is in-place; _derive_status
+        # observes the new ended_at without a refetch.
+        await self._persist_idle_status_if_needed(conv)
 
         # Aggregate counters for the ConversationSummary.
         # BL-02: Turn / ToolCall org_id filters are required by ADR 0001

@@ -247,7 +247,7 @@ async def test_idle_conversation_transitions_to_ended_via_detail_path(
     body = resp.json()
     assert body["conversation"]["status"] == "ended"
 
-    await session.expire_all()
+    session.expire_all()
     refreshed = await session.get(Conversation, conv_id)
     assert refreshed is not None
     assert refreshed.ended_at is not None

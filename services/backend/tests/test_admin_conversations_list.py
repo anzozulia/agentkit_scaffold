@@ -304,7 +304,7 @@ async def test_idle_conversation_transitions_to_ended_with_ended_at_equals_last_
     assert item["status"] == "ended"
 
     # Verify the lazy write persisted to DB.
-    await session.expire_all()
+    session.expire_all()
     refreshed = await session.get(Conversation, conv_id)
     assert refreshed is not None
     assert refreshed.ended_at is not None
@@ -341,7 +341,7 @@ async def test_active_conversation_under_threshold_stays_active(
     assert item is not None
     assert item["status"] == "active"
 
-    await session.expire_all()
+    session.expire_all()
     refreshed = await session.get(Conversation, conv_id)
     assert refreshed is not None
     assert refreshed.ended_at is None  # no lazy write fired
@@ -373,7 +373,7 @@ async def test_idempotent_lazy_write_does_not_overwrite_existing_ended_at(
     )
     assert resp.status_code == 200
 
-    await session.expire_all()
+    session.expire_all()
     refreshed = await session.get(Conversation, conv_id)
     assert refreshed is not None
     assert refreshed.ended_at is not None

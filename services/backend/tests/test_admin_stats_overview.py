@@ -646,7 +646,7 @@ async def test_stats_overview_does_not_trigger_lazy_ended_at_write(
     )
     assert resp.status_code == 200
 
-    await session.expire_all()
+    session.expire_all()
     refreshed = await session.get(Conversation, conv_id)
     assert refreshed is not None
     assert refreshed.ended_at is None  # NO lazy write — stats path is read-only
