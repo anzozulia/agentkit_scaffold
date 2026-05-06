@@ -28,6 +28,12 @@ class TurnStarted(_BaseEvent):
     agent_name: str
     model: str | None
     started_at: datetime
+    # 07.2 manual UAT 2026-05-06: FE WsFrame type declares `role` but events
+    # didn't carry it; admin Detail's `buildMessages()` filters AI bubbles by
+    # `t.role === "assistant"`, so live turns rendered with role=undefined
+    # were silently dropped. Always "assistant" — PersistRunHooks fires only
+    # for AI turns; user messages flow through PgChatKitStore separately.
+    role: Literal["assistant"] = "assistant"
 
 
 class TurnCompleted(_BaseEvent):
@@ -45,6 +51,11 @@ class TurnCompleted(_BaseEvent):
     input_tokens: int | None = None
     output_tokens: int | None = None
     total_tokens: int | None = None
+    # 07.2 manual UAT 2026-05-06: FE merge expects `content` and
+    # `reasoning_tokens` on the wire (admin Detail builds AI bubble text from
+    # `t.content`). DB Turn row carries them; events now match.
+    reasoning_tokens: int | None = None
+    content: str = ""
     error: str | None = None
 
 

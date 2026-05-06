@@ -227,6 +227,8 @@ class PersistRunHooks(RunHooks[AgentContext[AgentKitContext]]):
                 agent_name=agent.name,
                 model=model_str,
                 started_at=self._open.started_at,
+                # role default "assistant" matches the DB Turn row; FE
+                # buildMessages filter requires this to render the bubble.
             )
         )
 
@@ -332,6 +334,8 @@ class PersistRunHooks(RunHooks[AgentContext[AgentKitContext]]):
                 input_tokens=input_tokens,
                 output_tokens=output_tokens,
                 total_tokens=total_tokens,
+                reasoning_tokens=reasoning_tokens,
+                content=str(output),  # admin live bubble text source (07.2 UAT 2026-05-06)
                 error=None,
             )
         )
