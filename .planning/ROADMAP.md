@@ -364,7 +364,7 @@ These two changes are bundled because they share the same surface: `function_too
 **Plans:** 5 plans (Wave 1: 07.3-01 → Wave 2: 07.3-02 → Wave 3: 07.3-03 → Wave 4: 07.3-04 || 07.3-05).
 
 Plans:
-- [ ] 07.3-01-PLAN.md — CRM `POST /api/customers/lookup` + python-slugify dep + email-collision retry + apostrophe pre-strip + Wave 0 tests scaffold
+- [x] 07.3-01-PLAN.md — CRM `POST /api/customers/lookup` + python-slugify dep + email-collision retry + apostrophe pre-strip + Wave 0 tests scaffold
 - [ ] 07.3-02-PLAN.md — Backend session lookup wiring + alembic migration (data wipe + customer_id NOT NULL + is_new_customer NOT NULL + composite index) + AgentKitContext extension + 503-on-CRM-unreach
 - [ ] 07.3-03-PLAN.md — function_tool signature sweep (list_my_orders rename, drop identity args) + per-tool ownership scoping (CrmClient response.customer_id check) + search_products spec change (drop q, rename *_price, 1000-cap envelope) + ReturnResponse.customer_id denorm (D-20)
 - [ ] 07.3-04-PLAN.md — IDENTITY_BINDING_DIRECTIVE constant (D-12 verbatim) + 4 seed.py builder rewrites + D-13 catalog rewrite + forbidden-substring regression test (D-14 12-phrase locked list) + Alice E2E integration test
