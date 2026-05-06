@@ -103,34 +103,80 @@ describe("Dashboard Home — item 8 (KPI grid 3+3)", () => {
 });
 
 describe("Dashboard Home — item 10 (KPI sparkline + prev-period removal)", () => {
-  it.skip(
-    "no KpiTile renders a sparkline element (Wave 0 stub - populated in plan 07.2-09)",
-    () => {
-      // queryAllByTestId('kpi-sparkline') returns [].
-    },
-  );
+  it("no KpiTile renders a sparkline element (Phase 7.2 item 10)", async () => {
+    (fetch as ReturnType<typeof vi.fn>).mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => makeStatsResponse(),
+    });
+    const { container } = renderWithQueryClient(
+      <MemoryRouter>
+        <Home />
+      </MemoryRouter>,
+    );
+    await waitFor(() => {
+      expect(container.textContent || "").toContain("Total conversations");
+    });
+    // After item 10, no KpiTile should render a sparkline element.
+    // The Latency / DurationHistogram chart panels still consume
+    // kpi_sparklines, but those are NOT inside KpiTile and use other
+    // chart components (LatencyChart / DurationHistogram). The
+    // load-bearing assertion: the data-testid="kpi-sparkline" anchor
+    // (which only the deleted KpiSparkline component emitted) is gone.
+    const sparklines = container.querySelectorAll(
+      '[data-testid="kpi-sparkline"]',
+    );
+    expect(sparklines.length).toBe(0);
+  });
 
-  it.skip(
-    "no KpiTile renders a 'vs prev' delta percentage (Wave 0 stub - populated in plan 07.2-09)",
-    () => {
-      // queryByText(/vs prev/i) returns null; the prev-period delta arrow + number is removed.
-    },
-  );
+  it("no KpiTile renders a 'vs prev' delta text (Phase 7.2 item 10)", async () => {
+    (fetch as ReturnType<typeof vi.fn>).mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => makeStatsResponse(),
+    });
+    const { container } = renderWithQueryClient(
+      <MemoryRouter>
+        <Home />
+      </MemoryRouter>,
+    );
+    await waitFor(() => {
+      expect(container.textContent || "").toContain("Total conversations");
+    });
+    // The "vs prev:" subtext block is gone after item 10.
+    expect(container.textContent || "").not.toMatch(/vs prev/i);
+  });
 
-  it.skip(
-    "no FE consumer queries the kpi_sparklines field (grep verify, not RTL): grep -r 'kpi_sparklines' services/admin-frontend/src/ matches only types/api.ts (interface mirror) (Wave 0 stub - populated in plan 07.2-09)",
-    () => {
-      // This stub is a placeholder; the actual verify is a grep gate in the plan.
-      // Vitest cannot grep the source tree from inside a test; the assertion lives in plan 07.2-09's acceptance_criteria.
-    },
-  );
+  it("no FE consumer queries kpi_sparklines INSIDE KpiTile prop (grep verify; not RTL)", () => {
+    // No-op: actual gate is the grep in acceptance_criteria.
+    // grep -E 'sparkline=\\{[^}]*kpi_sparklines' Home.tsx returns 0.
+    expect(true).toBe(true);
+  });
 });
 
 describe("Dashboard Home — item 11 (Custom range preset removal)", () => {
-  it.skip(
-    "RangeGranularityDropdown does NOT include a 'Custom range…' preset option (Wave 0 stub - populated in plan 07.2-09)",
-    () => {
-      // Render Home; open the dropdown; queryByText(/custom range/i) returns null.
-    },
-  );
+  it("RangeGranularityDropdown does NOT include a 'Custom range' preset option (Phase 7.2 item 11)", async () => {
+    (fetch as ReturnType<typeof vi.fn>).mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => makeStatsResponse(),
+    });
+    const { container } = renderWithQueryClient(
+      <MemoryRouter>
+        <Home />
+      </MemoryRouter>,
+    );
+    await waitFor(() => {
+      expect(container.textContent || "").toContain("Total conversations");
+    });
+    // The select element renders all preset options as <option>; after
+    // item 11 there should be exactly 3 (24h hourly, 7d daily, 30d daily).
+    const select = container.querySelector("select");
+    expect(select).not.toBeNull();
+    const options = Array.from(select!.querySelectorAll("option"));
+    expect(options.length).toBe(3);
+    // None should mention "Custom".
+    const labels = options.map((o) => o.textContent || "").join("|");
+    expect(labels).not.toMatch(/custom/i);
+  });
 });

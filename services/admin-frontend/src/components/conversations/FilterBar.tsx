@@ -1,12 +1,12 @@
 // services/admin-frontend/src/components/conversations/FilterBar.tsx
 //
-// Five-filter row above the Conversations table (Phase 7 D-30 / 07-10
-// Task 2). Inputs:
+// Filter row above the Conversations table (Phase 7 D-30 / 07-10 Task 2).
+// Phase 7.2 item 12: the boolean tool-call toggle is removed from this row.
+// Inputs:
 //   1. DateRangePicker (from/to)        — react-day-picker v9 popover
 //   2. Status select                    — {active, ended, any}
 //   3. Agent select                     — {Triage, Order, Catalog, Returns}
-//   4. has_tool_calls checkbox          — boolean toggle
-//   5. User name search input           — debounced 300ms before URL push
+//   4. User name search input           — debounced 300ms before URL push
 //
 // All inputs read/write through useFiltersUrl so the URL is the single
 // source of truth (refresh + share preserve view per CONV-03 / D-30).
@@ -83,17 +83,6 @@ export default function FilterBar() {
           </option>
         ))}
       </select>
-      <label className="inline-flex items-center gap-2 text-sm">
-        <input
-          type="checkbox"
-          checked={filters.has_tool_calls === true}
-          onChange={(e) =>
-            setFilter("has_tool_calls", e.target.checked ? true : null)
-          }
-          className="h-4 w-4 rounded border-gray-300 dark:border-gray-700 text-brand-500 focus:ring-brand-500"
-        />
-        Has tool calls
-      </label>
       <input
         type="search"
         value={localUserName}

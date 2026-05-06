@@ -1,15 +1,13 @@
 // services/admin-frontend/src/components/dashboard/RangeGranularityDropdown.tsx
 //
 // Single dropdown for time-range + granularity selection (Phase 7 D-23).
-// Combines the two axes into 4 preset combos so the user never picks an
+// Combines the two axes into 3 preset combos so the user never picks an
 // invalid pairing (e.g., 24h-daily). Selection writes through to URL via
 // useDashboardRange in the parent page.
 //
-// "Custom range…" sets `range: "custom"` + clears from/to; the parent page
-// (07-09 Task 3) is responsible for rendering an inline date picker when
-// `range === "custom"`. v1 ships the 3 fixed presets + a Custom stub —
-// the date-picker UI is a v2 follow-up if demand emerges (per 07-09 plan
-// Note in §<action> step 6).
+// Phase 7.2 item 11: the user-facing arbitrary-date preset is removed.
+// The backend continues to accept arbitrary `from`/`to` query params (no
+// contract change); the FE simply no longer surfaces a UI to set them.
 
 import type { DashboardRange } from "../../hooks/useDashboardRange";
 
@@ -20,7 +18,6 @@ const PRESETS: {
   { label: "Last 24h — hourly", value: { range: "24h", granularity: "hour" } },
   { label: "Last 7d — daily", value: { range: "7d", granularity: "day" } },
   { label: "Last 30d — daily", value: { range: "30d", granularity: "day" } },
-  { label: "Custom range…", value: { range: "custom", granularity: "hour" } },
 ];
 
 type Props = {
@@ -29,12 +26,15 @@ type Props = {
 };
 
 export default function RangeGranularityDropdown({ value, onChange }: Props) {
+  // If the URL state somehow points outside the 3 presets (e.g. a bookmarked
+  // ?range=custom URL from before item 11), fall back to the first preset
+  // label so the <select value=...> still has a matching <option>.
   const currentLabel =
     PRESETS.find(
       (p) =>
         p.value.range === value.range &&
         p.value.granularity === value.granularity,
-    )?.label ?? "Custom range…";
+    )?.label ?? PRESETS[0].label;
 
   return (
     <label className="block">
