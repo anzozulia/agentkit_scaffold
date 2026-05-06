@@ -66,7 +66,7 @@ services:
     # of `npm install` (which can write to the lockfile and silently drift).
     # CR-02: vite.config.ts now drives port (5174); --host kept since the
     # admin config copy-paste still binds to 0.0.0.0 inside the container.
-    command: ["sh", "-c", "npm ci && npm run dev -- --host 0.0.0.0"]
+    command: ["sh", "-c", "npm ci --legacy-peer-deps && npm run dev -- --host 0.0.0.0"]
     # Override published port — Vite dev server speaks 5174 directly (not nginx 80).
     # !override replaces the base file's `ports: - "5174:80"` instead of concatenating
     # (see user-frontend block above). Compose v2.24+ semantics.

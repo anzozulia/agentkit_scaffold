@@ -10,7 +10,7 @@ RUN mkdir -p /app && chown node:node /app
 USER node
 WORKDIR /app
 COPY --chown=node:node package.json package-lock.json ./
-RUN --mount=type=cache,target=/home/node/.npm,uid=1000,gid=1000 npm ci
+RUN --mount=type=cache,target=/home/node/.npm,uid=1000,gid=1000 npm ci --legacy-peer-deps
 COPY --chown=node:node . .
 RUN npm run build
 
