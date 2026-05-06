@@ -373,10 +373,22 @@ class PgChatKitStore(Store[AgentKitContext]):
         if data_blob.get("type") == "user_message":
             try:
                 from app.pubsub.events import UserMessageAdded
+                # ChatKit's item.created_at is naive (no tzinfo). REST snapshot
+                # path produces Z-suffixed UTC, but a naive datetime serialised
+                # to JSON loses the implicit-UTC info → JS new Date() reads it
+                # as local time, off-by-N-hours, and sorts the user bubble to
+                # the wrong position (top instead of bottom). Force tz-aware
+                # UTC before publish so the wire format matches REST.
+                created_at_raw = getattr(item, "created_at", None) or datetime.now(UTC)
+                created_at_utc = (
+                    created_at_raw.replace(tzinfo=UTC)
+                    if created_at_raw.tzinfo is None
+                    else created_at_raw
+                )
                 ev = UserMessageAdded(
                     conversation_id=context.user_session.conversation_id,
                     chatkit_item_id=item.id,
-                    created_at=getattr(item, "created_at", None) or datetime.now(UTC),
+                    created_at=created_at_utc,
                     data=data_blob,
                 )
                 await context.bus.publish(ev)
