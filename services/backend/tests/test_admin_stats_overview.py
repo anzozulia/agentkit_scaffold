@@ -570,3 +570,83 @@ async def test_overview_kpi_sparklines_avg_duration_null_for_active_only_window(
         assert b["value"] is None, (
             f"expected None for buckets with no ended conversations; bucket={b}"
         )
+
+
+# ============================================================================
+# Phase 7.2 item 20 — duration KPI surfaces real numbers post-item-21 fix
+# Phase 7.2 item 21 D-02 — stats path does NOT trigger lazy write
+# ============================================================================
+
+
+@pytest.mark.asyncio
+async def test_avg_duration_ms_non_null_when_conversations_have_ended(
+    client: AsyncClient,
+    session: AsyncSession,
+    valid_admin_jwt: str,
+) -> None:
+    """Phase 7.2 item 20: the avg_duration_ms KPI reflects real durations once
+    item 21's lazy write populates conversations.ended_at.
+
+    Seeds 3 conversations with explicit ended_at = created_at + 5/10/15min so
+    avg_duration_ms.current ≈ 600_000 ms (10min average). Tests the aggregate
+    surface — not the lazy-write trigger (covered by Tests 1-4).
+    """
+    now = datetime.now(UTC)
+    durations_min = [5, 10, 15]
+    for d in durations_min:
+        created = now - timedelta(hours=1)  # within current period
+        conv = Conversation(
+            user_name=f"User{d}min",
+            created_at=created,
+            last_activity_at=created + timedelta(minutes=d),
+            ended_at=created + timedelta(minutes=d),
+        )
+        session.add(conv)
+    await session.commit()
+
+    resp = await client.get(
+        "/api/admin/stats/overview?range=24h&granularity=hour",
+        headers=_bearer(valid_admin_jwt),
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    avg_ms = body["kpis"]["avg_duration_ms"]["current"]
+    assert avg_ms is not None
+    # 5+10+15 / 3 = 10 min = 600_000 ms; tolerance ±60s for any seeding slop.
+    assert 540_000 <= avg_ms <= 660_000
+
+
+@pytest.mark.asyncio
+async def test_stats_overview_does_not_trigger_lazy_ended_at_write(
+    client: AsyncClient,
+    session: AsyncSession,
+    valid_admin_jwt: str,
+) -> None:
+    """D-02 (Phase 7.2 item 21): the lazy write fires on per-conversation REST
+    paths only — NOT on the aggregate stats path. The stats path is read-only.
+
+    Seeds a conversation that WOULD be transitioned by the list/detail path
+    (last_activity > 60min idle, ended_at IS NULL). Calls /api/admin/stats/overview.
+    Expects ended_at to remain NULL afterwards (no lazy write fired).
+    """
+    last_activity = datetime.now(UTC) - timedelta(minutes=61)
+    conv = Conversation(
+        user_name="Eve",
+        last_activity_at=last_activity,
+        ended_at=None,
+    )
+    session.add(conv)
+    await session.commit()
+    await session.refresh(conv)
+    conv_id = conv.id
+
+    resp = await client.get(
+        "/api/admin/stats/overview?range=24h&granularity=hour",
+        headers=_bearer(valid_admin_jwt),
+    )
+    assert resp.status_code == 200
+
+    await session.expire_all()
+    refreshed = await session.get(Conversation, conv_id)
+    assert refreshed is not None
+    assert refreshed.ended_at is None  # NO lazy write — stats path is read-only
