@@ -187,7 +187,7 @@ export default function ConversationDetailPage() {
               animate={{ x: 0, opacity: 1 }}
               exit={{ opacity: 0 }}
               transition={{ duration: 0.2, ease: "easeOut" }}
-              className="h-full"
+              className="h-full min-h-0"
             >
               <ConversationInfoCard
                 conversation={query.data.conversation}
@@ -202,7 +202,7 @@ export default function ConversationDetailPage() {
               animate={{ x: 0, opacity: 1 }}
               exit={{ opacity: 0 }}
               transition={{ duration: 0.2, ease: "easeOut" }}
-              className="h-full"
+              className="h-full min-h-0"
             >
               <TurnDetailCard
                 turn={turn}
