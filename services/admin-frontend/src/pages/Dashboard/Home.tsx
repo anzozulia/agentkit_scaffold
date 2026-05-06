@@ -66,7 +66,7 @@ export default function DashboardPage() {
       </div>
 
       {/* KPI strip */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
         {query.isLoading && KPI_KEYS.map((k) => <SkeletonKpi key={k} />)}
         {query.error && !query.isLoading && (
           <div className="col-span-full">
