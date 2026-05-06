@@ -376,6 +376,41 @@ Plans:
   - **No identity fields in tool args, ever** — the planner MUST verify every CRM tool definition; one accidental `user_name: str` field in a Pydantic input model defeats the architectural change.
   - **Deterministic seed** — the lookup-or-create logic on customer name must be deterministic under the seed (same seed run twice → same customer ids), so demo replays are stable.
 
+### Phase 7.4: Full Agent Run-History Context Preservation (INSERTED)
+
+**Goal**: Today only user/assistant text messages survive between `Runner.run_streamed()` invocations. Every other RunItem the Runner produces — `function_call_item`, `function_call_output_item`, `reasoning_item`, `handoff_call_item`, `handoff_output_item`, `mcp_*` items, etc. — is dropped from the input list given to the next run. Result: the AI sees its own prior text output but has NO record of the tools it called, the results it received, or any internal reasoning that informed those text replies. Verified in OpenAI API console: tool usage is absent from cross-run history. After this phase, every input list passed to `Runner.run_streamed()` in a continuing conversation must include the FULL ordered sequence of RunItems from prior runs — not just text messages. The AI's perspective should be: "I called these tools last turn, got these results, said this — now the user has replied with X." Follow-up turns become context-rich (e.g. "and what about the second product?" works because the AI still has the `search_products` result from two turns ago in its context).
+
+**Depends on**: Phase 7.3 (identity binding + tool sweep — provides the identity-bound `function_tool` surface this phase preserves the call history of)
+**Requirements**: (no new REQ IDs — this is a spec evolution within the AI-core surface; success measured against the criteria below)
+
+**Success Criteria** (what must be TRUE):
+  1. **Every RunItem the Runner produces** (tool calls, tool outputs, reasoning, handoffs, etc.) is persisted to backend storage in original order alongside text messages. Phase 5's `PersistRunHooks` already captures `Turn` + `ToolCall`; this phase extends coverage to every RunItem subtype the Agents SDK can emit.
+  2. **The next run sees the full sequence.** When `Runner.run_streamed` is invoked for a continuing conversation, the input list it receives contains the full prior RunItem sequence in original order — not just user/assistant text. Verified against the OpenAI API console: subsequent runs show prior tool calls + outputs as part of the input.
+  3. **Multi-turn integration test exists.** Drives a conversation: turn 1 calls a tool (e.g. `search_products`), turn 2 asks a follow-up that requires referencing turn 1's tool result. Asserts that turn 2's request body to OpenAI contains turn 1's `function_call` + `function_call_output` items in the input array. Uses the layered LLM-mocking strategy from the in-flight Phase 8 plan.
+  4. **Admin observability remains complete.** Phase 5 PersistRunHooks already captures Turn + ToolCall rows. This phase verifies coverage is complete (every RunItem type lands in storage) and adds any missing item types to the admin schemas + repo projections.
+  5. **Migration is non-destructive for the v1 demo seed.** Existing single-tenant demo seed re-applies cleanly. Backward-compat path documented for forks (commercial forks may have prod data — multi-step nullable backfill if introducing new NOT NULL columns; same playbook as Phase 7.3's D-15).
+  6. **Phase 7.3 identity binding still holds.** Regression tests confirm `customer_id` propagation, `IDENTITY_BINDING_DIRECTIVE` prepended to every seeded agent, and the D-14 forbidden-substring tool-arg sweep still pass when the input list is now richer with tool-call history.
+
+**Plans:** TBD (run `/gsd-ai-integration-phase 07.4` first to produce AI-SPEC.md, then `/gsd-discuss-phase 07.4` → `/gsd-plan-phase 07.4`).
+
+Plans:
+- [ ] TBD
+
+**Guardrails**:
+  - **Don't wrap AgentsSDK primitives.** Allowed wrappers per CLAUDE.md: `Store` impl, `function_tool` defs, `RequestContext` dataclass, `AdminAuthService`. Stick to those — no `BaseAgent`, no `IRunHistoryService`. The fork story depends on this.
+  - **Backend Postgres is the source of truth for conversations.** ChatKit hosted state is transport. Any new run-item storage lives in Postgres, alongside `Turn` / `ToolCall`.
+  - **Don't break existing tests.** Pre-7.4 baseline: 313 backend + 192 admin FE all green. Post-7.4 must remain ≥ 313 / ≥ 192 (with new tests added on top).
+  - **Single-worker uvicorn assumption holds.** No concurrent-run race conditions in PersistRunHooks. Documented swap path: replace `ConversationBus` with Redis pub/sub through the same interface (Phase 6 D-46).
+  - **Reference implementation:** OpenAI's customer-service example demonstrates a couple of these RunItem subtypes — https://github.com/openai/openai-agents-python/blob/main/examples/customer_service/main.py
+
+**Likely wave structure** (final shape locked during /gsd-plan-phase):
+  - Wave 1: AgentsSDK research deliverable (every RunItem subtype catalogued + Responses API input shape mapping) — written to AI-SPEC.md via `/gsd-ai-integration-phase`
+  - Wave 2: Schema migration (new `run_items` table OR extension of existing `turns` / `tool_calls`) — Alembic revision, non-destructive backfill
+  - Wave 3: PersistRunHooks coverage extension + replay-from-storage helper (the function that builds the input list for `Runner.run_streamed`)
+  - Wave 4: Integration tests (multi-turn tool-context preservation per criterion 3, regression sweep per criterion 6)
+
+**UI hint**: No (backend-only context-plumbing change; admin observability already shows tool calls — Phase 7.4 just makes sure the AI sees them too).
+
 ### Phase 8: Observability Tooling, Containerisation & Demo Hardening
 **Goal**: A first-time viewer running `make demo` on a laptop sees a polished, populated, deviation-resistant demo within minutes. Prometheus and Grafana are provisioned with a dashboard mirroring the admin metric set; every service has a multi-stage Dockerfile; compose has separate dev (hot-reload) and demo profiles; the demo seed populates 50+ realistic conversations across the last 30 days; every loading state has a timeout and every error state has a recovery action; and the layered LLM-mocking strategy lets `make test` run the full suite without external network calls. The `FORK_CHECKLIST.md` is finalised and startup checks refuse to run with dev secrets in production.
 **Depends on**: Phase 7

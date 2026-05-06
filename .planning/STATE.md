@@ -2,16 +2,16 @@
 gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
-status: ready_to_plan
+status: planning
 stopped_at: Phase 7.3 context gathered
-last_updated: "2026-05-06T17:16:31.271Z"
-last_activity: 2026-05-06 -- Phase 07.3 execution started
+last_updated: "2026-05-06T21:52:53.434Z"
+last_activity: "2026-05-07 - Completed quick task 260507-0hl: Fix last_activity_at bump + InfoCard total messages source"
 progress:
-  total_phases: 11
+  total_phases: 12
   completed_phases: 10
   total_plans: 101
-  completed_plans: 96
-  percent: 91
+  completed_plans: 101
+  percent: 100
 ---
 
 # Project State
@@ -87,6 +87,10 @@ Progress: [██████████] 100%
 | Phase 06 review-fix | 12 commits | 12 findings | 8 files (4 BLOCKER + 8 WARNING resolved) |
 
 ## Accumulated Context
+
+### Roadmap Evolution
+
+- Phase 07.4 inserted after Phase 7.3: Full Agent Run-History Context Preservation — preserve every RunItem (tool calls, tool outputs, reasoning, handoffs) between Runner.run_streamed invocations (URGENT)
 
 ### Phase 1 — Foundation & Build Harness (executed 2026-05-02)
 
