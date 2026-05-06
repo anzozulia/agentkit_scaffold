@@ -32,7 +32,7 @@ describe("KpiTile", () => {
     expect(screen.getByText(/12[,.  ]?345/)).toBeInTheDocument();
   });
 
-  it("appends ' ms' for *_ms metrics", () => {
+  it("appends ' ms' for sub-second *_ms metrics", () => {
     render(
       <KpiTile
         metric="p50_turn_latency_ms"
@@ -40,6 +40,16 @@ describe("KpiTile", () => {
       />,
     );
     expect(screen.getByText(/250\s*ms/)).toBeInTheDocument();
+  });
+
+  it("renders 's' suffix for *_ms metrics >= 1000ms", () => {
+    render(
+      <KpiTile
+        metric="avg_duration_ms"
+        data={{ current: 1366, previous: null, delta_pct: null }}
+      />,
+    );
+    expect(screen.getByText("1.37 s")).toBeInTheDocument();
   });
 
   it("renders avg_messages_per_conversation with one decimal", () => {

@@ -13,6 +13,7 @@
 // vertically aligned (UI-SPEC §"Typography → Cross-FE constraints").
 
 import type { KpiMetric } from "../../types/api";
+import { formatDuration } from "../../lib/format";
 
 type MetricKey =
   | "total_conversations"
@@ -38,7 +39,7 @@ function formatValue(metric: MetricKey, v: number | null): string {
     metric === "p50_turn_latency_ms" ||
     metric === "p95_turn_latency_ms"
   ) {
-    return `${Math.round(v).toLocaleString()} ms`;
+    return formatDuration(Math.round(v));
   }
   if (metric === "avg_messages_per_conversation") {
     return v.toFixed(1);
