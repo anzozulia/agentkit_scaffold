@@ -11,6 +11,7 @@ dependencies = [
   "asyncpg>=0.31,<0.32",                # Postgres async driver (URL shape: postgresql+asyncpg://)
   "alembic>=1.18,<2",                   # DB migrations (Pitfall #9 mitigations live in alembic/env.py)
   "pydantic-settings>=2.5",             # .env config reading via BaseSettings
+  "python-slugify>=8.0.4,<9",           # D-03 + D-19: ASCII slug derivation for synthetic demo emails (alice → alice@demo.local)
   "email-validator>=2.0,<3",            # Plan 06 — required by pydantic.EmailStr in OrderCreate / CustomerRead
   "requests>=2.32,<3",                  # Sync HTTP for the one-shot parser at scripts/parse_maslotom.py
   # Phase 2 (CRM-07) — faker is RUNTIME (not dev): the demo profile ships seed data
