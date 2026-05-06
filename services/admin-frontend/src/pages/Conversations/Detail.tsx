@@ -21,6 +21,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useParams } from "react-router";
+import { AnimatePresence, motion } from "framer-motion";
 import ChatHistoryCard from "../../components/conversations/ChatHistoryCard";
 import ConversationInfoCard from "../../components/conversations/ConversationInfoCard";
 import TurnDetailCard from "../../components/conversations/TurnDetailCard";
@@ -170,14 +171,42 @@ export default function ConversationDetailPage() {
     <div className="p-3 flex flex-col gap-4 h-[calc(100vh-4rem)]">
       <div className="grid grid-cols-1 lg:grid-cols-[1fr_400px] gap-6 flex-1 min-h-0">
         <ChatHistoryCard messages={messages} />
-        {rightPane.type === "overview" || !turn ? (
-          <ConversationInfoCard conversation={query.data.conversation} />
-        ) : (
-          <TurnDetailCard
-            turn={turn}
-            onBack={() => setRightPane({ type: "overview" })}
-          />
-        )}
+        {/* Phase 7.2 item 9 (D-03 + D-04 LOCKED): right-pane swap animates
+            via framer-motion AnimatePresence + motion.div. The wait-mode
+            below sequences exit-then-enter so consecutive bubble clicks
+            don't stack overlapping animations (RESEARCH Pitfall 4). Each
+            motion.div has a unique key (overview literal vs per-turn id)
+            so AnimatePresence detects mount/unmount and the slide-in
+            fires. Locked timing per CONTEXT D-04: initial x=24/opacity=0,
+            animate x=0/opacity=1, exit opacity=0, duration 0.2s easeOut. */}
+        <AnimatePresence mode="wait">
+          {rightPane.type === "overview" || !turn ? (
+            <motion.div
+              key="overview"
+              initial={{ x: 24, opacity: 0 }}
+              animate={{ x: 0, opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.2, ease: "easeOut" }}
+              className="h-full"
+            >
+              <ConversationInfoCard conversation={query.data.conversation} />
+            </motion.div>
+          ) : (
+            <motion.div
+              key={`turn-${turn.id}`}
+              initial={{ x: 24, opacity: 0 }}
+              animate={{ x: 0, opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.2, ease: "easeOut" }}
+              className="h-full"
+            >
+              <TurnDetailCard
+                turn={turn}
+                onBack={() => setRightPane({ type: "overview" })}
+              />
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
     </div>
   );
