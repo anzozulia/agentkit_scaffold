@@ -53,10 +53,19 @@ async def test_get_order_returns_order_dict() -> None:
 
 
 @pytest.mark.asyncio
-async def test_get_order_404_returns_error_dict() -> None:
-    """D-15 error: HTTPStatusError -> {error, message} dict (no exception)."""
+async def test_get_order_404_returns_canonical_owner_mismatch_shape() -> None:
+    """D-15 error path + BL-03: a CRM 404 is normalised to the canonical
+    owner-mismatch 404-shape ``{"error": "order_not_found", "message": "Order
+    not found"}`` so genuinely-missing and cross-customer access are
+    byte-for-byte indistinguishable from the LLM's view.
+
+    Previously this asserted the upstream HTTP-status int + verbatim CRM
+    message (``{"error": 404, "message": "Order not found"}``); that surface
+    let the LLM distinguish "doesn't exist" from "belongs to another
+    customer" by message wording, defeating D-Discretion #2's locked "no
+    existence leak" contract."""
     def handler(request: httpx.Request) -> httpx.Response:
-        return httpx.Response(404, text="Order not found")
+        return httpx.Response(404, text="Order abc-123 not found")
 
     async with httpx.AsyncClient(
         transport=httpx.MockTransport(handler), base_url="http://crm:8000",
@@ -65,7 +74,7 @@ async def test_get_order_404_returns_error_dict() -> None:
         result = await client.get_order(
             uuid.uuid4(), expected_customer_id=uuid.uuid4(),
         )
-    assert result == {"error": 404, "message": "Order not found"}
+    assert result == {"error": "order_not_found", "message": "Order not found"}
 
 
 @pytest.mark.asyncio

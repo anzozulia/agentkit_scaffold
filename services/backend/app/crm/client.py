@@ -41,11 +41,37 @@ from app.crm.schemas import (
 )
 
 
-def _owner_mismatch_dict() -> dict[str, Any]:
-    """Phase 7.3 Discretion #2: return the canonical 404-shape so the LLM
+def _owner_mismatch_dict_order() -> dict[str, Any]:
+    """Phase 7.3 Discretion #2: return the canonical order 404-shape so the LLM
     cannot distinguish 'order doesn't exist' from 'order belongs to a
-    different customer' (existence-leak prevention)."""
+    different customer' (existence-leak prevention).
+
+    BL-03: a 404 response from CRM is also re-mapped to this shape in
+    ``get_order`` and ``cancel_order`` so genuine-missing and cross-customer
+    paths are byte-for-byte identical. ``get_order_tracking`` inherits the
+    normalisation transitively via its ``get_order`` ownership pre-check.
+    """
     return {"error": "order_not_found", "message": "Order not found"}
+
+
+def _owner_mismatch_dict_return() -> dict[str, Any]:
+    """Phase 7.3 Discretion #2 + BL-03: distinct return-flavoured canonical
+    404-shape. Previously the order 404-shape was reused for return mismatches,
+    which (a) was misleading ("Order not found" for a return) and (b) wrote
+    the same canned message across two unrelated code paths (a smell that
+    becomes exploitable if the order message ever changes).
+
+    A normalised 404 response from CRM in ``get_return_status`` /
+    ``create_return`` is also re-mapped to this shape so genuine-missing and
+    cross-customer return paths are byte-for-byte identical.
+    """
+    return {"error": "return_not_found", "message": "Return not found"}
+
+
+# Backwards-compat alias kept temporarily to surface any caller still using
+# the old name during the BL-03 sweep. New callers MUST use the explicit
+# ``_owner_mismatch_dict_order`` / ``_owner_mismatch_dict_return`` helpers.
+_owner_mismatch_dict = _owner_mismatch_dict_order
 
 
 class CrmClient:
@@ -64,15 +90,24 @@ class CrmClient:
     ) -> dict[str, Any]:
         """Phase 7.3: per-tool ownership scoping. Returns the canonical 404-shape
         when ``response.customer_id != expected_customer_id`` (no existence leak).
+
+        BL-03: a 404 from CRM is ALSO normalised to the canonical owner-mismatch
+        shape so that "order doesn't exist" and "order belongs to another
+        customer" are byte-for-byte indistinguishable from the LLM's view.
+        Without this normalisation the upstream "Order X not found" string
+        leaked verbatim and the LLM could distinguish the two cases by message
+        wording — defeating D-Discretion #2's locked "no existence leak."
         """
         try:
             resp = await self._http.get(f"/api/orders/{order_id}")
             resp.raise_for_status()
             order = OrderResponse.model_validate(resp.json())
             if order.customer_id != expected_customer_id:
-                return _owner_mismatch_dict()
+                return _owner_mismatch_dict_order()
             return order.model_dump(mode="json")
         except httpx.HTTPStatusError as exc:
+            if exc.response.status_code == 404:
+                return _owner_mismatch_dict_order()
             return _error_dict(exc)
         except httpx.HTTPError as exc:
             return {"error": "transport_error", "message": str(exc)[:200]}
@@ -137,6 +172,9 @@ class CrmClient:
     ) -> dict[str, Any]:
         """Phase 7.3: do an ownership pre-check before the side-effecting POST
         (don't cancel orders the user doesn't own — Spoofing/Tampering threat).
+
+        BL-03: the post-check on the success path uses the renamed helper
+        (``_owner_mismatch_dict_order``).
         """
         pre = await self.get_order(
             order_id, expected_customer_id=expected_customer_id,
@@ -149,9 +187,11 @@ class CrmClient:
             order = OrderResponse.model_validate(resp.json())
             if order.customer_id != expected_customer_id:
                 # Defence-in-depth post-check.
-                return _owner_mismatch_dict()
+                return _owner_mismatch_dict_order()
             return order.model_dump(mode="json")
         except httpx.HTTPStatusError as exc:
+            if exc.response.status_code == 404:
+                return _owner_mismatch_dict_order()
             return _error_dict(exc)
         except httpx.HTTPError as exc:
             return {"error": "transport_error", "message": str(exc)[:200]}
@@ -249,7 +289,14 @@ class CrmClient:
     ) -> dict[str, Any]:
         """Phase 7.3: ownership-check via parent order BEFORE creating; the
         CRM POST /returns will succeed regardless of the requesting agent's
-        bound customer (CRM is generic; backend enforces)."""
+        bound customer (CRM is generic; backend enforces).
+
+        BL-03: on POST 4xx, normalise 404s to the canonical return-flavoured
+        owner-mismatch shape. Mirrors ``cancel_order``'s defence-in-depth
+        treatment so the LLM can't distinguish a genuinely-missing parent
+        order, an already-returned order, or an attempt against a foreign
+        customer's order by reading the upstream error text.
+        """
         pre = await self.get_order(
             order_id, expected_customer_id=expected_customer_id,
         )
@@ -264,9 +311,11 @@ class CrmClient:
             ret = ReturnResponse.model_validate(resp.json())
             # The CRM-side ReturnRead now carries customer_id (D-20); double-check.
             if ret.customer_id != expected_customer_id:
-                return _owner_mismatch_dict()
+                return _owner_mismatch_dict_return()
             return ret.model_dump(mode="json")
         except httpx.HTTPStatusError as exc:
+            if exc.response.status_code == 404:
+                return _owner_mismatch_dict_return()
             return _error_dict(exc)
         except httpx.HTTPError as exc:
             return {"error": "transport_error", "message": str(exc)[:200]}
@@ -280,15 +329,30 @@ class CrmClient:
         expected_customer_id: uuid.UUID,    # Phase 7.3 Discretion #2
     ) -> dict[str, Any]:
         """Phase 7.3: ownership check via the new ReturnResponse.customer_id
-        field (D-20)."""
+        field (D-20).
+
+        BL-03: a 404 from CRM is normalised to the canonical return-flavoured
+        owner-mismatch shape so genuinely-missing-return and
+        cross-customer-return are byte-for-byte indistinguishable. Previously
+        the LLM could distinguish them by message wording ("Return X not
+        found" verbatim from CRM vs the locked "Return not found" mismatch
+        message), defeating D-Discretion #2's "no existence leak" contract.
+
+        BL-03 also switches the mismatch helper from the order-flavoured
+        ``_owner_mismatch_dict`` to the return-flavoured
+        ``_owner_mismatch_dict_return`` so the message no longer says "Order
+        not found" for a return.
+        """
         try:
             resp = await self._http.get(f"/api/returns/{return_id}")
             resp.raise_for_status()
             ret = ReturnResponse.model_validate(resp.json())
             if ret.customer_id != expected_customer_id:
-                return _owner_mismatch_dict()
+                return _owner_mismatch_dict_return()
             return ret.model_dump(mode="json")
         except httpx.HTTPStatusError as exc:
+            if exc.response.status_code == 404:
+                return _owner_mismatch_dict_return()
             return _error_dict(exc)
         except httpx.HTTPError as exc:
             return {"error": "transport_error", "message": str(exc)[:200]}
