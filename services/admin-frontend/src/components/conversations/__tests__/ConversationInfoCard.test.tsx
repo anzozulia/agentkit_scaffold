@@ -152,7 +152,12 @@ describe("ConversationInfoCard live updates", () => {
     expect(screen.getAllByText("TriageAgent").length).toBeGreaterThanOrEqual(1);
   });
 
-  it("turn_started frame increments Total messages and adds new agent chip", async () => {
+  it("turn_started adds new agent chip; user_message_added increments Total messages", async () => {
+    // Bug C fix 260507-0hl: total_messages now sources from chatkit_items.length,
+    // NOT turns.length. So a turn_started frame (which appends to turns[] but
+    // not to chatkit_items[]) must NOT tick "Total messages" — only a frame
+    // that adds a chatkit item (user_message_added) should. agents_involved
+    // is unchanged: still derived from turns[] first-seen order.
     renderPage();
     await waitFor(() => {
       expect(
@@ -171,8 +176,8 @@ describe("ConversationInfoCard live updates", () => {
       }),
     );
 
-    // New turn from a NEW agent. mergeFrame appends to turns[]; the live
-    // helper recomputes total_turns and agents_involved off that array.
+    // turn_started: appends to turns[] only. New agent chip shows up;
+    // total_messages must NOT change (chatkit_items[] is unchanged).
     act(() =>
       getLastMockSocket().dispatchMessage({
         seq: 2,
@@ -189,11 +194,28 @@ describe("ConversationInfoCard live updates", () => {
     );
 
     await waitFor(() => {
+      expect(screen.getByText("OrderAgent")).toBeInTheDocument();
+    });
+    expect(readRowValue("Total messages")).toBe("1"); // unchanged
+
+    // user_message_added: appends to chatkit_items[] → total_messages ticks.
+    act(() =>
+      getLastMockSocket().dispatchMessage({
+        seq: 3,
+        server_ts: "2026-05-04T10:01:00Z",
+        type: "user_message_added",
+        data: {
+          conversation_id: "c-1",
+          chatkit_item_id: "i-2",
+          created_at: "2026-05-04T10:01:00Z",
+          data: { text: "follow-up" },
+        },
+      }),
+    );
+
+    await waitFor(() => {
       expect(readRowValue("Total messages")).toBe("2");
     });
-    // OrderAgent chip appears (it didn't exist in the snapshot's
-    // agents_involved nor as an existing turn agent_name).
-    expect(screen.getByText("OrderAgent")).toBeInTheDocument();
   });
 
   it("turn_completed frame updates Total tokens to the new sum", async () => {

@@ -85,7 +85,7 @@ export default function ConversationInfoCard({
           <Row label="Ended at" value={formatDateTime(conversation.ended_at)} />
         )}
         <Row label="Last activity" value={formatDateTime(totals.last_activity_at)} />
-        <Row label="Total messages" value={String(totals.total_turns)} />
+        <Row label="Total messages" value={String(totals.total_messages)} />
         <Row
           label="Total tool calls"
           value={String(totals.total_tool_calls)}

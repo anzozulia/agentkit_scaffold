@@ -177,3 +177,82 @@ async def test_on_tool_end_writes_tool_call(
     assert len(rows) == 1
     assert rows[0].error is None
     assert rows[0].result_json == {"id": "abc", "status": "shipped"}
+
+
+# ---------------------------------------------------------------------------
+# Bug A regression (quick task 260507-0hl) — Conversation.last_activity_at must
+# be bumped on every persisted activity so the Phase 7.2 lazy idle-promotion
+# (_persist_idle_status_if_needed) does not collapse ended_at onto created_at
+# for healthy in-progress conversations.
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_on_agent_end_bumps_conversation_last_activity_at(
+    session: AsyncSession,
+    conversation: Conversation,
+) -> None:
+    """Bug A (260507-0hl): on_agent_end UPDATEs Conversation.last_activity_at."""
+    ctx = _make_context(session, conversation)
+    hooks = PersistRunHooks(ctx)  # type: ignore[arg-type]
+    agent = _make_fake_agent(name="OrderLookupAgent", model="gpt-5.4-mini")
+    hook_ctx = _make_fake_hook_context()
+
+    before = conversation.last_activity_at
+    await hooks.on_agent_start(hook_ctx, agent)
+    await hooks.on_agent_end(hook_ctx, agent, output="ok")
+    await session.commit()
+    await session.refresh(conversation)
+
+    assert conversation.last_activity_at > before
+
+
+@pytest.mark.asyncio
+async def test_on_tool_end_bumps_conversation_last_activity_at(
+    session: AsyncSession,
+    conversation: Conversation,
+) -> None:
+    """Bug A (260507-0hl): on_tool_end UPDATEs Conversation.last_activity_at."""
+    ctx = _make_context(session, conversation)
+    hooks = PersistRunHooks(ctx)  # type: ignore[arg-type]
+    agent = _make_fake_agent(name="OrderLookupAgent", model="gpt-5.4-mini")
+    hook_ctx = _make_fake_hook_context()
+
+    await hooks.on_agent_start(hook_ctx, agent)
+    fake_tool = _make_fake_tool(name="get_order_status")
+    await hooks.on_tool_start(hook_ctx, agent, fake_tool)
+
+    # Snapshot last_activity_at AFTER on_agent_start (which already bumps via
+    # downstream commit) so we're asserting the on_tool_end bump specifically.
+    await session.commit()
+    await session.refresh(conversation)
+    before = conversation.last_activity_at
+
+    await hooks.on_tool_end(hook_ctx, agent, fake_tool, result='{"ok": true}')
+    await session.commit()
+    await session.refresh(conversation)
+
+    assert conversation.last_activity_at > before
+
+
+@pytest.mark.asyncio
+async def test_close_open_turn_with_error_bumps_conversation_last_activity_at(
+    session: AsyncSession,
+    conversation: Conversation,
+) -> None:
+    """Bug A (260507-0hl): error-close path UPDATEs Conversation.last_activity_at."""
+    ctx = _make_context(session, conversation)
+    hooks = PersistRunHooks(ctx)  # type: ignore[arg-type]
+    agent = _make_fake_agent(name="OrderLookupAgent", model="gpt-5.4-mini")
+    hook_ctx = _make_fake_hook_context()
+
+    await hooks.on_agent_start(hook_ctx, agent)
+    await session.commit()
+    await session.refresh(conversation)
+    before = conversation.last_activity_at
+
+    await hooks.close_open_turn_with_error(RuntimeError("boom"))
+    await session.commit()
+    await session.refresh(conversation)
+
+    assert conversation.last_activity_at > before

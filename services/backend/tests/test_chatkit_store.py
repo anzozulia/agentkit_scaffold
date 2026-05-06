@@ -288,6 +288,56 @@ async def test_save_thread_then_load_thread_round_trip(session: AsyncSession) ->
 
 
 @pytest.mark.asyncio
+async def test_add_thread_item_bumps_conversation_last_activity_at(
+    session: AsyncSession,
+) -> None:
+    """Bug A (260507-0hl): add_thread_item UPDATEs Conversation.last_activity_at.
+
+    Covers the user_message INSERT path that does NOT go through
+    PersistRunHooks. Without this bump the conversation appears idle to the
+    Phase 7.2 lazy idle-promotion in
+    ConversationRepo._persist_idle_status_if_needed.
+    """
+    from sqlalchemy import select
+
+    from app.chatkit.store import PgChatKitStore
+    from app.persistence.models.conversation import Conversation
+
+    store = PgChatKitStore()
+    cid = uuid.uuid4()
+    ctx = _build_context(session, conversation_id=cid)
+    thread_id = str(cid)
+
+    # Seed conversations row first — the new add_thread_item UPDATE filters by
+    # Conversation.id and would silently no-op without it.
+    await _seed_conversation(session, cid)
+    # Seed thread (FK target for chatkit_items.thread_id) via save_thread.
+    await store.save_thread(_build_thread_metadata(thread_id), ctx)  # type: ignore[arg-type]
+    await session.flush()
+
+    # Snapshot last_activity_at BEFORE add_thread_item so we can assert the bump.
+    conv_before = (
+        await session.execute(
+            select(Conversation).where(Conversation.id == cid)
+        )
+    ).scalar_one()
+    before = conv_before.last_activity_at
+
+    item = _build_user_message_item(
+        item_id=f"msg_{uuid.uuid4().hex}", thread_id=thread_id,
+    )
+    await store.add_thread_item(thread_id, item, ctx)  # type: ignore[arg-type]
+    await session.commit()
+
+    conv_after = (
+        await session.execute(
+            select(Conversation).where(Conversation.id == cid)
+        )
+    ).scalar_one()
+    assert conv_after.last_activity_at > before
+
+
+@pytest.mark.asyncio
 async def test_load_thread_raises_notfound_when_missing(session: AsyncSession) -> None:
     """Missing row → chatkit.store.NotFoundError (NOT FastAPI HTTPException)."""
     from chatkit.store import NotFoundError

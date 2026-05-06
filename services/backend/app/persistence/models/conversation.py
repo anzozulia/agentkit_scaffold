@@ -1,6 +1,11 @@
 """Conversation — id is also the ChatKit thread_id (ARCHITECTURE 3.5).
 
-Phase 4 PgChatKitStore writes; Phase 5 PersistRunHooks updates last_activity_at.
+Phase 4 PgChatKitStore writes the row at session creation. ``last_activity_at`` is
+updated by PersistRunHooks (on_agent_end / on_tool_end / close_open_turn_with_error)
+and PgChatKitStore.add_thread_item on every persisted activity (Bug A fix
+260507-0hl). The Phase 7.2 ``ConversationRepo._persist_idle_status_if_needed``
+helper reads (and lazily writes) ``ended_at`` on REST/WS detail paths once the
+row has been idle for >60 min.
 
 Phase 7.3 EXTENDS this model with two new fields (D-15 / D-16 LOCKED):
 
