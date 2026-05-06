@@ -81,7 +81,7 @@ describe("deriveConversationTotals", () => {
 
     const totals = deriveConversationTotals([], [], summary);
 
-    expect(totals.total_turns).toBe(4);
+    expect(totals.total_messages).toBe(4);
     expect(totals.total_tool_calls).toBe(6);
     expect(totals.total_tokens).toBe(99);
     expect(totals.last_activity_at).toBe("2026-05-04T10:42:00Z");
@@ -93,16 +93,26 @@ describe("deriveConversationTotals", () => {
     ]);
   });
 
-  it("counts ALL turns regardless of role (mirrors backend func.count(Turn.id))", () => {
+  it("counts chatkit_items.length, NOT turns.length (Bug C 260507-0hl)", () => {
+    // Bug C: total_messages must mirror the chat-history pane (chatkit_items),
+    // not turns (which include tool-only / handoff turns with empty content
+    // that don't render a bubble). With 3 turns + 4 items, total_messages MUST
+    // be 4.
     const turns: TurnDetail[] = [
-      makeTurn({ id: "t-1", role: "user" }),
-      makeTurn({ id: "t-2", role: "assistant" }),
-      makeTurn({ id: "t-3", role: "assistant" }),
+      makeTurn({ id: "t-1" }),
+      makeTurn({ id: "t-2" }),
+      makeTurn({ id: "t-3" }),
+    ];
+    const items: ChatKitItemSummary[] = [
+      makeItem({ id: "i-1", role: "user" }),
+      makeItem({ id: "i-2", role: "assistant" }),
+      makeItem({ id: "i-3", role: "user" }),
+      makeItem({ id: "i-4", role: "assistant" }),
     ];
 
-    const totals = deriveConversationTotals(turns, [], makeSummary());
+    const totals = deriveConversationTotals(turns, items, makeSummary());
 
-    expect(totals.total_turns).toBe(3);
+    expect(totals.total_messages).toBe(4);
   });
 
   it("sums tool_calls.length across turns", () => {

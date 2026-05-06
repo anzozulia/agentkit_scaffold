@@ -6,8 +6,17 @@
 // the WS hook has merged events into the cache.
 //
 // Mirrors backend semantics in services/backend/app/persistence/repos/
-// conversation.py.get_full_detail():
-//   - total_turns       → COUNT(Turn) — no role filter
+// conversation.py.get_full_detail() except for total_messages (Bug C
+// fix 260507-0hl):
+//   - total_messages    → COUNT(chatkit_items) — user + assistant bubbles.
+//                          Mirrors the backend chat-history surface (left
+//                          pane); falls back to fallbackSummary.total_turns
+//                          when chatkit_items is empty (REST-snapshot path
+//                          before any merge has run). Renamed from
+//                          total_turns to make the field name match its
+//                          semantics — turns include tool-only / handoff
+//                          rows with empty content that don't render in the
+//                          chat history pane.
 //   - total_tool_calls  → COUNT(ToolCall joined on Turn)
 //   - total_tokens      → SUM(Turn.total_tokens), null when sum is 0/empty
 //   - last_activity_at  → max(turn.started_at, turn.completed_at,
@@ -27,7 +36,7 @@ import type {
 } from "../types/api";
 
 export type DerivedConversationTotals = {
-  total_turns: number;
+  total_messages: number;
   total_tool_calls: number;
   total_tokens: number | null;
   last_activity_at: string;
@@ -39,9 +48,16 @@ export function deriveConversationTotals(
   chatkitItems: ChatKitItemSummary[],
   fallbackSummary: ConversationSummary,
 ): DerivedConversationTotals {
-  // total_turns — COUNT(*) over all turns (no role filter; mirrors backend).
-  const total_turns =
-    turns.length === 0 ? fallbackSummary.total_turns : turns.length;
+  // total_messages — COUNT(chatkit_items) — user + assistant bubbles
+  // (Bug C fix 260507-0hl). Renamed from total_turns to match the InfoCard
+  // "Total messages" label semantics. Falls back to fallbackSummary.total_turns
+  // when chatkitItems is empty because the snapshot wire shape doesn't carry
+  // a chatkit_items count separately — the empty-arrays branch only fires
+  // before any merge has run, and the first WS frame replaces the cache anyway.
+  const total_messages =
+    chatkitItems.length === 0
+      ? fallbackSummary.total_turns
+      : chatkitItems.length;
 
   // total_tool_calls — sum tool_calls.length across turns.
   const total_tool_calls =
@@ -107,7 +123,7 @@ export function deriveConversationTotals(
   }
 
   return {
-    total_turns,
+    total_messages,
     total_tool_calls,
     total_tokens,
     last_activity_at,
