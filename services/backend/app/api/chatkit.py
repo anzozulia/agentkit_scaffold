@@ -163,16 +163,24 @@ async def create_session(
 
     # Phase 7.3 D-01 / D-07: synchronous CRM lookup-or-create. Raises 503 on any
     # transport-level failure so the user can retry from the pre-chat screen.
+    #
+    # BL-01: also catch contract-violation exception classes (KeyError, TypeError,
+    # ValueError — note: json.JSONDecodeError IS a ValueError subclass, so it is
+    # covered) raised after a successful HTTP response: malformed JSON body,
+    # missing nested keys (``lookup["customer"]["id"]``), non-dict ``customer``
+    # value (TypeError on subscript), or invalid UUID strings (ValueError from
+    # uuid.UUID). Without this, D-07's locked "503 + retry" contract breaks and
+    # the pre-chat screen surfaces a generic 500.
     crm_client = request.app.state.crm_client
     try:
         lookup = await crm_client.lookup_customer(user_name)
-    except httpx.HTTPError:
+        customer_id = uuid.UUID(lookup["customer"]["id"])
+        is_new_customer = bool(lookup["created"])
+    except (httpx.HTTPError, KeyError, TypeError, ValueError) as exc:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Identity service unavailable; retry",
-        )
-    customer_id = uuid.UUID(lookup["customer"]["id"])
-    is_new_customer = bool(lookup["created"])
+        ) from exc
 
     # 3. INSERT Conversation. id auto-generates as UUID v4 via mapped_column default.
     conversation = Conversation(
