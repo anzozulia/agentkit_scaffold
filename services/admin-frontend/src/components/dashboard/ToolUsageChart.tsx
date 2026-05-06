@@ -42,7 +42,14 @@ export default function ToolUsageChart({ rows }: Props) {
         >
           <CartesianGrid strokeDasharray="3 3" stroke="#EAECF0" />
           <XAxis type="number" />
-          <YAxis dataKey="tool" type="category" />
+          <YAxis
+            dataKey="tool"
+            type="category"
+            width={120}
+            tickFormatter={(v: string) =>
+              v.length > 18 ? `${v.slice(0, 18)}…` : v
+            }
+          />
           <Tooltip />
           <Legend />
           <Bar
