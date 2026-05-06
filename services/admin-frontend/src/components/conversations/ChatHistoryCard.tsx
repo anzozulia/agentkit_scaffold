@@ -60,7 +60,7 @@ export default function ChatHistoryCard({ messages }: Props) {
 
   if (messages.length === 0) {
     return (
-      <div className="rounded-2xl bg-white dark:bg-gray-dark flex-1 min-h-0 flex items-center justify-center">
+      <div className="rounded-2xl bg-white dark:bg-gray-dark min-h-0 h-full flex items-center justify-center">
         <EmptyState
           heading="Conversation hasn't started."
           message="Waiting for the first message."
@@ -69,7 +69,7 @@ export default function ChatHistoryCard({ messages }: Props) {
     );
   }
   return (
-    <div className="relative rounded-2xl bg-white dark:bg-gray-dark flex-1 min-h-0 overflow-hidden">
+    <div className="relative rounded-2xl bg-white dark:bg-gray-dark min-h-0 h-full overflow-hidden">
       <div
         ref={scrollContainerRef}
         className="h-full overflow-y-auto p-6 space-y-4"

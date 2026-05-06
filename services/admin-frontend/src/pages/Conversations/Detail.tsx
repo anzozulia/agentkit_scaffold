@@ -168,7 +168,7 @@ export default function ConversationDetailPage() {
       : undefined;
 
   return (
-    <div className="p-3 flex flex-col gap-4 h-[calc(100vh-4rem)]">
+    <div className="flex flex-col gap-4 h-[calc(100dvh-7rem)] overflow-hidden">
       <div className="grid grid-cols-1 lg:grid-cols-[1fr_400px] gap-6 flex-1 min-h-0">
         <ChatHistoryCard messages={messages} />
         {/* Phase 7.2 item 9 (D-03 + D-04 LOCKED): right-pane swap animates
