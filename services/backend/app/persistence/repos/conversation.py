@@ -249,6 +249,8 @@ class ConversationRepo:
                 ConversationListItem(
                     id=conv.id,
                     user_name=conv.user_name,
+                    customer_id=conv.customer_id,         # Phase 7.3 D-17
+                    is_new_customer=conv.is_new_customer, # Phase 7.3 D-18
                     created_at=conv.created_at,
                     last_activity_at=conv.last_activity_at,
                     ended_at=conv.ended_at,  # may have been mutated by helper
@@ -358,6 +360,8 @@ class ConversationRepo:
         summary = ConversationSummary(
             id=conv.id,
             user_name=conv.user_name,
+            customer_id=conv.customer_id,             # Phase 7.3 D-17
+            is_new_customer=conv.is_new_customer,     # Phase 7.3 D-18
             created_at=conv.created_at,
             last_activity_at=conv.last_activity_at,
             ended_at=conv.ended_at,

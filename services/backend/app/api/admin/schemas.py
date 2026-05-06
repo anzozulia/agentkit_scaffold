@@ -117,11 +117,24 @@ class ConversationSummary(BaseModel):
 
     `status` is derived: 'active' if ended_at IS NULL else 'ended' (D-26).
     Repo computes total_turns / total_tool_calls / agents_involved via subqueries.
+
+    Phase 7.3 D-16 / D-17 / D-18:
+    - ``customer_id`` is the bound CRM customer UUID populated at session
+      creation by POST /api/customers/lookup (Plan 7.3-01) and persisted on
+      the Conversation row (Plan 7.3-02 migration ``a427eb3aa96c``). Surfaced
+      to the admin UI for the per-conversation Customer-ID render carve-out
+      (D-17 — global header UUID removal from Phase 7.2 #3 is preserved;
+      per-conversation customer_id is functional info).
+    - ``is_new_customer`` is denormalized at session creation from the
+      lookup endpoint's ``created`` boolean and never updated thereafter
+      (D-16). Drives the 'New customer' pill in ConversationInfoCard (D-18).
     """
     model_config = ConfigDict(extra="forbid")
 
     id: uuid.UUID
     user_name: str
+    customer_id: uuid.UUID            # Phase 7.3 D-17 — bound CRM customer
+    is_new_customer: bool             # Phase 7.3 D-16 / D-18 — drives admin badge
     created_at: datetime
     last_activity_at: datetime
     ended_at: datetime | None
@@ -154,11 +167,19 @@ class ConversationListItem(BaseModel):
 
     `agents` reflects ALL distinct agent_names that appeared in any Turn
     for this conversation (matches FE Conversations-list table column).
+
+    Phase 7.3 D-16 / D-17 / D-18 — list endpoint also carries ``customer_id``
+    and ``is_new_customer`` per CONTEXT D-18 ("exposes ``is_new_customer`` on
+    the existing ConversationSummary payload — GET /api/admin/conversations/{id}
+    AND the list endpoint"). Future admin list-table customer-bound filters /
+    'New customer' columns can render straight from this payload.
     """
     model_config = ConfigDict(extra="forbid")
 
     id: uuid.UUID
     user_name: str
+    customer_id: uuid.UUID            # Phase 7.3 D-17
+    is_new_customer: bool             # Phase 7.3 D-16 / D-18
     created_at: datetime
     last_activity_at: datetime
     ended_at: datetime | None
