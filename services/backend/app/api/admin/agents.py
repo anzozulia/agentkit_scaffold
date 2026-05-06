@@ -76,6 +76,25 @@ async def list_available_models(request: Request) -> AvailableModelsResponse:
     return AvailableModelsResponse(available_models=available)
 
 
+@router.get("/{key}", response_model=AgentConfigResponse)
+async def get_agent(key: str, session: SessionDep) -> AgentConfigResponse:
+    """REST-03 GET-by-key (Phase 7.2 item 18): returns one agent_configs row by natural string key.
+
+    Reuses AgentRepo.get_by_key (already org_id-filtered per ADR 0001).
+    Phase 7 admin FE Edit.tsx (services/admin-frontend/src/pages/Agents/Edit.tsx:51)
+    consumes this for the populate-query. Without this handler the FE call returns
+    405 Method Not Allowed because FastAPI matches `/agents/{key}` to the PATCH-only
+    `PATCH /{key}` registration. Restoring the GET unblocks the admin Edit flow.
+    """
+    row = await AgentRepo(session).get_by_key(key)
+    if row is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"agent '{key}' not found",
+        )
+    return _to_response(row)
+
+
 @router.patch("/{key}", response_model=AgentConfigResponse)
 async def patch_agent(
     key: str,
