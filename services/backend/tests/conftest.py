@@ -206,6 +206,18 @@ async def client(engine: AsyncEngine) -> AsyncIterator[AsyncClient]:
     # in the test body. Mirrors how Phase 5 set up `app.state.bus` /
     # `app.state.available_models` defaults.
     async def _default_lookup(name: str) -> dict:
+        # WR-01: assert the call site actually passes a non-empty string. The
+        # mock previously echoed back whatever it was handed (including "" or
+        # non-str values), so a regression that passed a malformed name to
+        # CrmClient.lookup_customer would silently 200 instead of failing.
+        # Tightening here catches the bug at the test boundary instead of
+        # leaving it to surface only in production.
+        assert isinstance(name, str), (
+            f"_default_lookup expected str, got {type(name).__name__}: {name!r}"
+        )
+        assert name.strip(), (
+            f"_default_lookup expected non-empty name, got {name!r}"
+        )
         return {
             "customer": {
                 "id": "00000000-0000-0000-0000-000000000111",
