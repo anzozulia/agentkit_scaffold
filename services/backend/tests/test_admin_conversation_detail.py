@@ -8,10 +8,13 @@ Covers:
 - args/result alias mapping for tool_call detail
 - Phase 7.1 Gap 6 regression: ChatKit ``data.type`` → role mapping survives the
   admin REST contract.
+- Phase 7.2 item 21 (D-01 / D-02): idle threshold lazy ended_at write fires on
+  the detail path (the WS snapshot frame ALSO reuses get_full_detail).
 """
 from __future__ import annotations
 
 import uuid
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from httpx import AsyncClient
@@ -207,3 +210,45 @@ async def test_chatkit_item_type_maps_to_role_in_admin_detail(
         "role='assistant' in the admin Detail wire shape. Mapping owner: "
         "app/chatkit/decode.py::_derive_role."
     )
+
+
+# ============================================================================
+# Phase 7.2 item 21 — idle threshold lazy write fires on detail path (D-01/D-02)
+# ============================================================================
+
+
+@pytest.mark.asyncio
+async def test_idle_conversation_transitions_to_ended_via_detail_path(
+    client: AsyncClient,
+    session: AsyncSession,
+    valid_admin_jwt: str,
+) -> None:
+    """D-02 (Phase 7.2 item 21): the lazy ended_at write fires on
+    GET /api/admin/conversations/{id} (detail path), not just list path.
+
+    The WS snapshot frame reuses get_full_detail, so this test also covers WS.
+    """
+    last_activity = datetime.now(UTC) - timedelta(minutes=61)
+    conv = Conversation(
+        user_name="Dave",
+        last_activity_at=last_activity,
+        ended_at=None,
+    )
+    session.add(conv)
+    await session.commit()
+    await session.refresh(conv)
+    conv_id = conv.id
+
+    resp = await client.get(
+        f"/api/admin/conversations/{conv_id}",
+        headers=_bearer(valid_admin_jwt),
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["conversation"]["status"] == "ended"
+
+    session.expire_all()
+    refreshed = await session.get(Conversation, conv_id)
+    assert refreshed is not None
+    assert refreshed.ended_at is not None
+    assert abs((refreshed.ended_at - last_activity).total_seconds()) < 1

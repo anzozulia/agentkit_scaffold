@@ -11,10 +11,12 @@ Covers:
     - agent=TriageAgent (etc.)
     - user_name=ilike-match
 - 401 inheritance (Phase 3 D-10): no bearer -> 401
+- Phase 7.2 item 21 (D-01 / D-02): idle threshold + lazy ended_at write fires on
+  the list path; ended_at is persisted to last_activity_at (NOT now()); idempotent.
 """
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from httpx import AsyncClient
@@ -261,3 +263,119 @@ async def test_extra_query_param_ignored_or_rejected(
     )
     # FastAPI ignores unknown query params; this should still 200.
     assert resp.status_code == 200
+
+
+# ============================================================================
+# Phase 7.2 item 21 — idle threshold + lazy ended_at write (D-01 / D-02)
+# ============================================================================
+
+
+@pytest.mark.asyncio
+async def test_idle_conversation_transitions_to_ended_with_ended_at_equals_last_activity(
+    client: AsyncClient,
+    session: AsyncSession,
+    valid_admin_jwt: str,
+) -> None:
+    """D-01/D-02 (Phase 7.2 item 21): a conversation whose last_activity_at is
+    older than 60 minutes transitions to status='ended' on the next admin read,
+    and ``ended_at`` is persisted to ``last_activity_at`` (NOT ``now()``).
+
+    Plan-spec drift guard (Phase 7.1 carry-over): seeds a real Conversation row;
+    does not hand-sketch JSON.
+    """
+    last_activity = datetime.now(UTC) - timedelta(minutes=61)
+    conv = Conversation(
+        user_name="Alice",
+        last_activity_at=last_activity,
+        ended_at=None,
+    )
+    session.add(conv)
+    await session.commit()
+    await session.refresh(conv)
+    conv_id = conv.id
+
+    resp = await client.get(
+        "/api/admin/conversations", headers=_bearer(valid_admin_jwt)
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    item = next((i for i in body["items"] if i["id"] == str(conv_id)), None)
+    assert item is not None, f"conversation {conv_id} missing from list response"
+    assert item["status"] == "ended"
+
+    # Verify the lazy write persisted to DB.
+    session.expire_all()
+    refreshed = await session.get(Conversation, conv_id)
+    assert refreshed is not None
+    assert refreshed.ended_at is not None
+    # D-02: ended_at == last_activity_at (NOT now()); compare with millisecond tolerance.
+    assert abs((refreshed.ended_at - last_activity).total_seconds()) < 1
+
+
+@pytest.mark.asyncio
+async def test_active_conversation_under_threshold_stays_active(
+    client: AsyncClient,
+    session: AsyncSession,
+    valid_admin_jwt: str,
+) -> None:
+    """D-01 (Phase 7.2 item 21): a conversation whose last_activity_at is within
+    60 minutes stays status='active'; ended_at remains NULL.
+    """
+    last_activity = datetime.now(UTC) - timedelta(minutes=30)
+    conv = Conversation(
+        user_name="Bob",
+        last_activity_at=last_activity,
+        ended_at=None,
+    )
+    session.add(conv)
+    await session.commit()
+    await session.refresh(conv)
+    conv_id = conv.id
+
+    resp = await client.get(
+        "/api/admin/conversations", headers=_bearer(valid_admin_jwt)
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    item = next((i for i in body["items"] if i["id"] == str(conv_id)), None)
+    assert item is not None
+    assert item["status"] == "active"
+
+    session.expire_all()
+    refreshed = await session.get(Conversation, conv_id)
+    assert refreshed is not None
+    assert refreshed.ended_at is None  # no lazy write fired
+
+
+@pytest.mark.asyncio
+async def test_idempotent_lazy_write_does_not_overwrite_existing_ended_at(
+    client: AsyncClient,
+    session: AsyncSession,
+    valid_admin_jwt: str,
+) -> None:
+    """D-02 (Phase 7.2 item 21): UPDATE ... WHERE ended_at IS NULL guard prevents
+    overwrite of a conversation that already has ended_at set.
+    """
+    explicit_ended = datetime.now(UTC) - timedelta(hours=2)
+    last_activity = datetime.now(UTC) - timedelta(hours=3)  # idle, but ended_at already set
+    conv = Conversation(
+        user_name="Carol",
+        last_activity_at=last_activity,
+        ended_at=explicit_ended,
+    )
+    session.add(conv)
+    await session.commit()
+    await session.refresh(conv)
+    conv_id = conv.id
+
+    resp = await client.get(
+        "/api/admin/conversations", headers=_bearer(valid_admin_jwt)
+    )
+    assert resp.status_code == 200
+
+    session.expire_all()
+    refreshed = await session.get(Conversation, conv_id)
+    assert refreshed is not None
+    assert refreshed.ended_at is not None
+    # ended_at unchanged — IS NULL guard prevents overwrite.
+    assert abs((refreshed.ended_at - explicit_ended).total_seconds()) < 1
