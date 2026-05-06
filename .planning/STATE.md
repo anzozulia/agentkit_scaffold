@@ -7,7 +7,7 @@ stopped_at: Phase 7.3 context gathered
 last_updated: "2026-05-06T21:52:53.434Z"
 last_activity: "2026-05-07 - Completed quick task 260507-0hl: Fix last_activity_at bump + InfoCard total messages source"
 progress:
-  total_phases: 12
+  total_phases: 13
   completed_phases: 10
   total_plans: 101
   completed_plans: 101

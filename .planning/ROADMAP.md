@@ -448,4 +448,5 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8
 | 7.1. Phase 7 Gap Closure (INSERTED) | 7/7 | Complete | 2026-05-05 |
 | 7.2. Admin Polish + Backend Bug Fixes (INSERTED) | 0/13 | Planned | - |
 | 7.3. User Identity Architecture + Search-Products Spec Change (INSERTED) | 0/5 | Planned | - |
+| 7.4. Full Agent Run-History Context Preservation (INSERTED) | 0/TBD | Planned | - |
 | 8. Observability Tooling, Containerisation & Demo Hardening | 0/TBD | Not started | - |
