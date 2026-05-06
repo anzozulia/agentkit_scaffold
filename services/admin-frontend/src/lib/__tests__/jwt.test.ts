@@ -26,4 +26,14 @@ describe("decodeJwt", () => {
     expect(decodeJwt("only.one.dot")).toBeNull(); // payload "one" → bad b64/JSON
     expect(decodeJwt("a.@@@.c")).toBeNull();
   });
+
+  it("decodes the email claim (Phase 7.2 item 3 — admin email moves from sub to email)", () => {
+    const token = makeToken({
+      sub: "550e8400-e29b-41d4-a716-446655440000",
+      email: "admin@example.com",
+      exp: 9999999999,
+    });
+    expect(decodeJwt(token)?.email).toBe("admin@example.com");
+    expect(decodeJwt(token)?.sub).toBe("550e8400-e29b-41d4-a716-446655440000");
+  });
 });
