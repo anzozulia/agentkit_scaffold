@@ -155,10 +155,28 @@ describe("Dashboard Home — item 10 (KPI sparkline + prev-period removal)", () 
 });
 
 describe("Dashboard Home — item 11 (Custom range preset removal)", () => {
-  it.skip(
-    "RangeGranularityDropdown does NOT include a 'Custom range…' preset option (Wave 0 stub - populated in plan 07.2-09)",
-    () => {
-      // Render Home; open the dropdown; queryByText(/custom range/i) returns null.
-    },
-  );
+  it("RangeGranularityDropdown does NOT include a 'Custom range' preset option (Phase 7.2 item 11)", async () => {
+    (fetch as ReturnType<typeof vi.fn>).mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => makeStatsResponse(),
+    });
+    const { container } = renderWithQueryClient(
+      <MemoryRouter>
+        <Home />
+      </MemoryRouter>,
+    );
+    await waitFor(() => {
+      expect(container.textContent || "").toContain("Total conversations");
+    });
+    // The select element renders all preset options as <option>; after
+    // item 11 there should be exactly 3 (24h hourly, 7d daily, 30d daily).
+    const select = container.querySelector("select");
+    expect(select).not.toBeNull();
+    const options = Array.from(select!.querySelectorAll("option"));
+    expect(options.length).toBe(3);
+    // None should mention "Custom".
+    const labels = options.map((o) => o.textContent || "").join("|");
+    expect(labels).not.toMatch(/custom/i);
+  });
 });
