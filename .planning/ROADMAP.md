@@ -312,7 +312,7 @@ This phase is NOT about introducing new features — it is about removing fricti
   22. **Turn-detail ValueError on conversation `3ce7d3c3-f359-483c-96fa-cd341d9fb402` is fixed.** User reported clicking message inspect in turn details produces "Turn failed: ValueError" for this specific conversation. **This item requires `/gsd-debug` first to root-cause** — could be a pydantic validation error on a Turn row with unexpected null fields, a JSON shape mismatch in `tool_calls`, a missing handoff metadata field, or a downstream effect of the user-id rework in 7.3 if 7.3 lands first. The debug session produces a `BUG-BRIEF.md`; the resulting fix is folded into 7.2 as a plan if small (1-2 lines), or carved into its own plan if larger.
 
 **Plans:** 14 plans across 7 waves
-- [ ] 07.2-01-PLAN.md — /gsd-debug for item 22 ValueError on conversation 3ce7d3c3 (Wave 0; produces BUG-BRIEF.md)
+- [x] 07.2-01-PLAN.md — /gsd-debug for item 22 ValueError on conversation 3ce7d3c3 (Wave 0; produces BUG-BRIEF.md)
 - [x] 07.2-02-PLAN.md — Wave-0 foundation: install framer-motion, create lib/format.ts + tests, create docs/dark-mode-walkthrough.md skeleton (items 14, 15, 9, 6 prerequisites)
 - [x] 07.2-03-PLAN.md — Wave-0 test scaffolds: AppHeader/AppSidebar/ToolUsageChart/Home/DateRangePicker test stubs (items 3, 4, 5, 7, 8, 10, 11, 17 prerequisites)
 - [x] 07.2-04-PLAN.md — Item 18: GET /api/admin/agents/{key} handler + 3 tests (Wave 1)
@@ -325,7 +325,7 @@ This phase is NOT about introducing new features — it is about removing fricti
 - [ ] 07.2-11-PLAN.md — Item 9: framer-motion right-pane swap animation (Wave 4; D-03 + D-04)
 - [ ] 07.2-12-PLAN.md — Item 17: DateRangePicker polish rewrite — numberOfMonths={2}, formatDateTime label, project palette (Wave 4)
 - [ ] 07.2-13-PLAN.md — Item 6: dark-mode rebuild + manual sweep with reviewer signoff (Wave 5)
-- [ ] 07.2-14-PLAN.md — Item 19 follow-on: publish user_message_added events from chatkit endpoint + extend mergeFrame to append chatkit_items + backend integration test driving real POST /api/chatkit + frontend Vitest for the new branch (Wave 1; depends on 07.2-06 having shipped — it has)
+- [x] 07.2-14-PLAN.md — Item 19 follow-on: publish user_message_added events from chatkit endpoint + extend mergeFrame to append chatkit_items + backend integration test driving real POST /api/chatkit + frontend Vitest for the new branch (Wave 1; depends on 07.2-06 having shipped — it has)
 
 **Guardrails (NEW + carried forward)**:
   - Plan-spec drift (carried from 7.1) — every test that touches real backend output (Turn detail JSON, WS events, status transitions) must use real fixtures
