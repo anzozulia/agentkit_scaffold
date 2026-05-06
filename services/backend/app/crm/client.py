@@ -266,8 +266,19 @@ class CrmClient:
         resp.raise_for_status()
         body = resp.json()
         if not isinstance(body, dict) or "customer" not in body or "created" not in body:
+            # WR-02: never log the raw CRM body — a misconfigured CRM could
+            # return SQL error text containing other customers' names / email
+            # / PII, which would land verbatim in tracebacks + structured logs.
+            # Surface only the type and (when dict) the top-level key set, both
+            # truncated to a hard ceiling so a pathological body cannot blow
+            # the log budget.
+            shape_hint: str
+            if isinstance(body, dict):
+                shape_hint = f"dict keys={sorted(body.keys())!r}"[:200]
+            else:
+                shape_hint = f"type={type(body).__name__}"
             raise httpx.HTTPError(
-                f"Unexpected /customers/lookup shape: {body!r}",
+                f"Unexpected /customers/lookup shape: {shape_hint}",
             )
         return body
 
