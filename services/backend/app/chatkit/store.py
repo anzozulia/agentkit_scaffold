@@ -373,14 +373,13 @@ class PgChatKitStore(Store[AgentKitContext]):
         if data_blob.get("type") == "user_message":
             try:
                 from app.pubsub.events import UserMessageAdded
-                await context.bus.publish(
-                    UserMessageAdded(
-                        conversation_id=context.user_session.conversation_id,
-                        chatkit_item_id=item.id,
-                        created_at=getattr(item, "created_at", None) or datetime.now(UTC),
-                        data=data_blob,
-                    )
+                ev = UserMessageAdded(
+                    conversation_id=context.user_session.conversation_id,
+                    chatkit_item_id=item.id,
+                    created_at=getattr(item, "created_at", None) or datetime.now(UTC),
+                    data=data_blob,
                 )
+                await context.bus.publish(ev)
             except Exception:
                 logger.exception("UserMessageAdded publish failed", extra={"thread_id": thread_id, "item_id": item.id})
 
