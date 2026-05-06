@@ -19,16 +19,50 @@
 // XSS note (T-07-11-03): user_name comes from backend; React auto-
 // escapes via text content. customer_id is a UUID (not user-controllable);
 // agents_involved badges are also text-only.
+//
+// Quick task 260506-waz: ConversationSummary scalars (total_turns,
+// total_tool_calls, total_tokens, last_activity_at, agents_involved)
+// come from a one-shot REST snapshot. The WS hook (useConversationStream)
+// merges live events into turns + chatkit_items only — the summary scalar
+// fields stay frozen on the connect-time values. Derive those 5 fields
+// from the live arrays at render time so the right-card overview tracks
+// live state without a refetch. Mirrors backend semantics — see
+// services/backend/app/persistence/repos/conversation.py.get_full_detail.
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Copy } from "lucide-react";
 
 import { formatDateTime } from "../../lib/format";
-import type { ConversationSummary } from "../../types/api";
+import { deriveConversationTotals } from "../../lib/deriveConversationTotals";
+import type {
+  ChatKitItemSummary,
+  ConversationSummary,
+  TurnDetail,
+} from "../../types/api";
 
-type Props = { conversation: ConversationSummary };
+type Props = {
+  conversation: ConversationSummary;
+  turns: TurnDetail[];
+  chatkitItems: ChatKitItemSummary[];
+};
 
-export default function ConversationInfoCard({ conversation }: Props) {
+export default function ConversationInfoCard({
+  conversation,
+  turns,
+  chatkitItems,
+}: Props) {
+  // Derive at render time from the live arrays, with the snapshot summary
+  // as the empty-arrays fallback. Keyed on the three inputs that affect
+  // the result: turns + chatkitItems references (mergeFrame returns NEW
+  // arrays so identity-compare is sufficient) plus conversation
+  // .last_activity_at (the only ConversationSummary scalar that's read by
+  // the helper when the live arrays are empty AND that ever changes once
+  // we're on a single conversation page).
+  const totals = useMemo(
+    () => deriveConversationTotals(turns, chatkitItems, conversation),
+    [turns, chatkitItems, conversation.last_activity_at, conversation],
+  );
+
   return (
     <aside className="rounded-2xl bg-white dark:bg-gray-dark p-6 space-y-4 overflow-y-auto">
       <h2 className="text-base font-semibold leading-tight">
@@ -50,22 +84,22 @@ export default function ConversationInfoCard({ conversation }: Props) {
         {conversation.ended_at && (
           <Row label="Ended at" value={formatDateTime(conversation.ended_at)} />
         )}
-        <Row label="Last activity" value={formatDateTime(conversation.last_activity_at)} />
-        <Row label="Total messages" value={String(conversation.total_turns)} />
+        <Row label="Last activity" value={formatDateTime(totals.last_activity_at)} />
+        <Row label="Total messages" value={String(totals.total_turns)} />
         <Row
           label="Total tool calls"
-          value={String(conversation.total_tool_calls)}
+          value={String(totals.total_tool_calls)}
         />
-        {conversation.total_tokens !== null && (
+        {totals.total_tokens !== null && (
           <Row
             label="Total tokens"
-            value={conversation.total_tokens.toLocaleString()}
+            value={totals.total_tokens.toLocaleString()}
           />
         )}
         <div>
           <dt className="text-xs text-gray-500 dark:text-gray-400">Agents involved</dt>
           <dd className="flex flex-wrap gap-1 mt-1">
-            {conversation.agents_involved.map((a) => (
+            {totals.agents_involved.map((a) => (
               <span
                 key={a}
                 className="text-xs rounded-full bg-brand-50 dark:bg-brand-500/10 text-brand-500 px-2 py-0.5"

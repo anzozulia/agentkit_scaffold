@@ -5,6 +5,12 @@
 //
 // URL-state contract preserved verbatim: from/to round-trip through ISO
 // `YYYY-MM-DD` strings (Phase 6 D-27).
+//
+// Hotfix (quick task 260506-waz): do NOT enable altInput. flatpickr's
+// altInput option renders a SECOND visible input next to the custom
+// `render`-prop input, producing a duplicate date-field display. The
+// custom calendar-icon input is the single source of display truth;
+// URL state stays ISO via the onChange handler.
 
 import { useId } from "react";
 import Flatpickr from "react-flatpickr";
@@ -38,8 +44,6 @@ export default function DateRangePicker({ from, to, onChange }: Props) {
           options={{
             mode: "range",
             dateFormat: "Y-m-d",
-            altInput: true,
-            altFormat: "d.m.Y",
             showMonths: window.matchMedia("(min-width: 768px)").matches ? 2 : 1,
             allowInput: false,
             disableMobile: true,

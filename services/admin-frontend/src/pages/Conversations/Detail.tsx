@@ -189,7 +189,11 @@ export default function ConversationDetailPage() {
               transition={{ duration: 0.2, ease: "easeOut" }}
               className="h-full"
             >
-              <ConversationInfoCard conversation={query.data.conversation} />
+              <ConversationInfoCard
+                conversation={query.data.conversation}
+                turns={query.data.turns}
+                chatkitItems={query.data.chatkit_items}
+              />
             </motion.div>
           ) : (
             <motion.div
