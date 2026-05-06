@@ -22,6 +22,7 @@ export type Message = {
   role: "user" | "assistant";
   content: string;
   agent_name?: string; // assistant-only
+  agent_chain?: string[]; // Phase 7.2 item 16: multi-step chain like ["TriageAgent", "CatalogAgent"]
   timestamp: string; // ISO
   onAiClick?: () => void; // assistant-only; opens TurnDetailCard
 };
@@ -41,7 +42,7 @@ export default function MessageBubble({ message }: { message: Message }) {
   return (
     <div className={wrapperClasses}>
       {!isUser && message.agent_name && (
-        <AgentNamePill agentName={message.agent_name} />
+        <AgentNamePill agentName={message.agent_name} chain={message.agent_chain} />
       )}
       <div
         className={`${bubbleClasses} ${

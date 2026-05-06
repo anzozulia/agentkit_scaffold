@@ -69,16 +69,46 @@ function buildMessages(
       content: extractItemText(it.content),
       timestamp: it.created_at,
     }));
-  const aiMessages: Message[] = detail.turns
+  // Phase 7.2 item 16 (CONTEXT D-locked): skip pure-handoff assistant turns
+  // (content === "") and infer a multi-step authoring chain by walking
+  // backward through any contiguous prior empty turns whose agent_name
+  // differs from the IMMEDIATE successor. FE-only inference per CONTEXT
+  // Claude's Discretion default; backend Turn / TurnDetail unchanged.
+  const assistantTurns = detail.turns
     .filter((t) => t.role === "assistant")
-    .map((t) => ({
+    .slice()
+    .sort(
+      (a, b) =>
+        new Date(a.started_at).getTime() - new Date(b.started_at).getTime(),
+    );
+
+  const aiMessages: Message[] = [];
+  for (let i = 0; i < assistantTurns.length; i++) {
+    const t = assistantTurns[i];
+    if (t.content === "") continue; // skip pure-handoff turns (item 16)
+
+    const chain: string[] = [];
+    let j = i - 1;
+    while (
+      j >= 0 &&
+      assistantTurns[j].content === "" &&
+      assistantTurns[j].agent_name !== assistantTurns[j + 1].agent_name
+    ) {
+      chain.unshift(assistantTurns[j].agent_name);
+      j--;
+    }
+    chain.push(t.agent_name);
+
+    aiMessages.push({
       id: t.id,
-      role: "assistant" as const,
+      role: "assistant",
       content: t.content,
       agent_name: t.agent_name,
+      agent_chain: chain.length > 1 ? chain : undefined,
       timestamp: t.started_at,
       onAiClick: () => onAiClick(t.id),
-    }));
+    });
+  }
   return [...userMessages, ...aiMessages].sort(
     (a, b) =>
       new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime(),
