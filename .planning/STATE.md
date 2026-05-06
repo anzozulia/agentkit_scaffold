@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-05-02)
 Phase: 8
 Plan: Not started
 Status: Ready to plan
-Last activity: 2026-05-06 - Completed quick task 260506-waz: Live-update Conversation overview totals + date picker hotfix
+Last activity: 2026-05-06 - Completed quick task 260506-wub: Turn details — scroll body + sticky close header + format dates
 
 Progress: [██████████] 100%
 
@@ -195,6 +195,7 @@ None yet.
 | # | Description | Date | Commit | Directory |
 |---|-------------|------|--------|-----------|
 | 260506-waz | Live-update Conversation overview totals + date picker hotfix | 2026-05-06 | 1f9ea3c | [260506-waz-live-update-conversation-overview-totals](./quick/260506-waz-live-update-conversation-overview-totals/) |
+| 260506-wub | Turn details: scroll body + sticky close header + format dates | 2026-05-06 | 821d3bd | [260506-wub-turn-details-scroll-body-sticky-header-c](./quick/260506-wub-turn-details-scroll-body-sticky-header-c/) |
 
 ### Blockers/Concerns
 
