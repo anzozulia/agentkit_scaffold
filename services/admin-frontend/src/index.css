@@ -839,3 +839,135 @@ span.flatpickr-weekday,
   --rdp-accent-color: #7592ff; /* color-brand-400 — readable on gray-dark bg */
   --rdp-accent-background-color: rgba(70, 95, 255, 0.16);
 }
+
+/* ─── Phase 7.2 polish: dark-mode rebuild (item 6) ───
+ * Surface-by-surface fixes identified by the docs/dark-mode-walkthrough.md
+ * recorded sweep. This block ONLY covers third-party styles (Recharts,
+ * react-day-picker structural rules, CodeMirror) that Tailwind utilities
+ * cannot reach. Component-level dark variants live on the components
+ * themselves via `dark:` Tailwind utilities.
+ *
+ * Palette references the @theme tokens declared above:
+ *   --color-gray-400  #98a2b3   (axis/tick labels)
+ *   --color-gray-500  #667085   (light-mode axis/tick labels)
+ *   --color-gray-700  #344054   (dark-mode borders)
+ *   --color-gray-800  #1d2939   (dark-mode gridlines)
+ *   --color-gray-900  #101828   (dark-mode panel bg)
+ *   --color-gray-dark #1a2231   (admin gray-dark surface)
+ *   --color-brand-500 #465fff   (light-mode accents)
+ *   --color-brand-400 #7592ff   (dark-mode accents)
+ *
+ * Forks can drop this block — it's purely additive on top of the @theme
+ * tokens + per-component dark: utilities.
+ */
+
+/* Recharts — light-mode axis text + grid (TailAdmin defaults are too dim
+ * on white panels; bump to gray-500 for light mode for contrast parity). */
+.recharts-text {
+  fill: #667085; /* gray-500 */
+}
+.recharts-cartesian-grid line {
+  stroke: #e4e7ec; /* gray-200 */
+}
+.recharts-cartesian-axis-line {
+  stroke: #d0d5dd; /* gray-300 */
+}
+.recharts-cartesian-axis-tick-line {
+  stroke: #d0d5dd; /* gray-300 */
+}
+
+/* Recharts — dark-mode axis text + grid + tooltip wrapper.
+ * Default tooltip ships an inline white background; override to gray-900. */
+.dark .recharts-text {
+  fill: #98a2b3; /* gray-400 — readable on gray-dark */
+}
+.dark .recharts-cartesian-grid line {
+  stroke: #1d2939; /* gray-800 */
+}
+.dark .recharts-cartesian-axis-line {
+  stroke: #344054; /* gray-700 */
+}
+.dark .recharts-cartesian-axis-tick-line {
+  stroke: #344054; /* gray-700 */
+}
+.dark .recharts-tooltip-wrapper .recharts-default-tooltip {
+  background-color: #101828 !important; /* gray-900 */
+  border: 1px solid #344054 !important; /* gray-700 */
+  color: #e4e7ec !important; /* gray-200 */
+}
+.dark .recharts-tooltip-wrapper .recharts-tooltip-label {
+  color: #e4e7ec !important; /* gray-200 */
+}
+.dark .recharts-tooltip-wrapper .recharts-tooltip-item {
+  color: #e4e7ec !important; /* gray-200 */
+}
+.dark .recharts-legend-item-text {
+  color: #98a2b3 !important; /* gray-400 */
+}
+
+/* react-day-picker — dark-mode structural surfaces (palette already
+ * handled by .rdp-root variable overrides above; this block covers the
+ * non-variable rules: caption text, head cell labels, hover, popover bg). */
+.dark .rdp-root {
+  background-color: #1a2231; /* gray-dark — popover surface */
+  color: #e4e7ec; /* gray-200 */
+}
+.dark .rdp-caption_label,
+.dark .rdp-month_caption {
+  color: #e4e7ec; /* gray-200 */
+}
+.dark .rdp-head_cell,
+.dark .rdp-weekday {
+  color: #98a2b3; /* gray-400 */
+}
+.dark .rdp-nav_button,
+.dark .rdp-button_previous,
+.dark .rdp-button_next {
+  color: #e4e7ec; /* gray-200 */
+}
+.dark .rdp-day_button:hover:not([disabled]):not(.rdp-selected) {
+  background-color: rgba(255, 255, 255, 0.06);
+}
+.dark .rdp-day_outside .rdp-day_button {
+  color: #475467; /* gray-600 */
+}
+
+/* CodeMirror PromptEditor (Agents Edit) — react-codemirror's default
+ * theme is light. PromptEditor.tsx already nulls the gutter/background
+ * via theme prop; this block ensures dark-mode text + selection layers
+ * resolve correctly when the .dark class is applied to <html>. */
+.dark .cm-editor {
+  background-color: transparent; /* parent card owns the background */
+  color: #e4e7ec; /* gray-200 */
+}
+.dark .cm-editor .cm-content {
+  caret-color: #e4e7ec; /* gray-200 */
+}
+.dark .cm-editor .cm-cursor {
+  border-left-color: #e4e7ec; /* gray-200 */
+}
+.dark .cm-editor .cm-selectionBackground,
+.dark .cm-editor.cm-focused .cm-selectionBackground,
+.dark .cm-editor ::selection {
+  background-color: rgba(70, 95, 255, 0.32) !important; /* brand-500 32% */
+}
+.dark .cm-editor .cm-activeLine {
+  background-color: rgba(255, 255, 255, 0.04);
+}
+.dark .cm-editor .cm-gutters {
+  background-color: transparent;
+  color: #667085; /* gray-500 — line numbers */
+  border-right: 1px solid #344054; /* gray-700 */
+}
+.dark .cm-editor .cm-activeLineGutter {
+  background-color: rgba(255, 255, 255, 0.04);
+}
+
+/* Bespoke <select> elements — FilterBar (Conversations List) +
+ * RangeGranularityDropdown (Dashboard). Native <select> dropdowns honour
+ * OS-level dark-mode hints via color-scheme; the closed-state surface
+ * still needs explicit dark styling so the filter row matches the
+ * surrounding gray-dark card. */
+.dark select {
+  color-scheme: dark;
+}
