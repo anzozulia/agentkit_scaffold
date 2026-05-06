@@ -2,11 +2,9 @@ import { describe, it, expect } from "vitest";
 import { formatDateTime, formatDuration } from "../format";
 
 describe("formatDateTime", () => {
-  it("formats ISO Z to HH:mm dd/MM/yyyy", () => {
-    // Note: date-fns format() uses local TZ; vitest config may need to set TZ=UTC for deterministic literal match.
-    // If the test runner is UTC: "2026-05-05T11:00:00Z" → "11:00 05/05/2026".
-    // If the test runner is in a non-UTC TZ, this assertion will need adjustment.
-    expect(formatDateTime("2026-05-05T11:00:00Z")).toBe("11:00 05/05/2026");
+  it("formats ISO Z to HH:mm dd.MM.yyyy", () => {
+    // date-fns format() uses local TZ; vitest config sets TZ=UTC for deterministic literal match.
+    expect(formatDateTime("2026-05-05T11:00:00Z")).toBe("11:00 05.05.2026");
   });
 });
 
