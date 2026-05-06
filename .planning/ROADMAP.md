@@ -321,9 +321,9 @@ This phase is NOT about introducing new features — it is about removing fricti
 - [x] 07.2-07-PLAN.md — Items 1, 2, 3, 4, 5: admin chrome polish — padding, h1 removal, header email decode, logout move, sidebar border (Wave 2)
 - [x] 07.2-08-PLAN.md — Items 7, 8: ToolUsageChart YAxis truncation + KPI grid 3+3 (Wave 2)
 - [x] 07.2-09-PLAN.md — Items 10, 11, 12, 13: feature removals — sparklines, custom range, has-tool-calls chip, Detail header bar (Wave 2)
-- [ ] 07.2-10-PLAN.md — Items 14, 15, 16: format helpers adoption + handoff bubble rework with chain inference (Wave 3)
-- [ ] 07.2-11-PLAN.md — Item 9: framer-motion right-pane swap animation (Wave 4; D-03 + D-04)
-- [ ] 07.2-12-PLAN.md — Item 17: DateRangePicker polish rewrite — numberOfMonths={2}, formatDateTime label, project palette (Wave 4)
+- [x] 07.2-10-PLAN.md — Items 14, 15, 16: format helpers adoption + handoff bubble rework with chain inference (Wave 3)
+- [x] 07.2-11-PLAN.md — Item 9: framer-motion right-pane swap animation (Wave 4; D-03 + D-04)
+- [x] 07.2-12-PLAN.md — Item 17: DateRangePicker polish rewrite — numberOfMonths={2}, formatDateTime label, project palette (Wave 4)
 - [ ] 07.2-13-PLAN.md — Item 6: dark-mode rebuild + manual sweep with reviewer signoff (Wave 5)
 - [x] 07.2-14-PLAN.md — Item 19 follow-on: publish user_message_added events from chatkit endpoint + extend mergeFrame to append chatkit_items + backend integration test driving real POST /api/chatkit + frontend Vitest for the new branch (Wave 1; depends on 07.2-06 having shipped — it has)
 
