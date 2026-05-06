@@ -29,6 +29,8 @@ Post-fix, on_agent_end's ``turn_id_var.set(None)`` works in any Context.
 """
 from __future__ import annotations
 
+import asyncio
+import uuid
 from collections.abc import AsyncIterator
 from typing import Any
 
@@ -38,7 +40,9 @@ from httpx import AsyncClient
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.main import app
 from app.persistence.models.turn import Turn
+from app.pubsub.bus import ConversationBus  # noqa: F401 — Phase 7.2 item 19 layer C grep gate (test references app.state.bus instance)
 
 # ---------------------------------------------------------------------------
 # Helpers — copied from tests/test_chatkit_endpoint_smoke.py (CONTEXT.md D-5
@@ -408,3 +412,179 @@ async def test_runner_lifecycle_error_path_no_value_error(
         "semantics broken — D-10 + WR-09 contract: error column should "
         "carry type(exc).__name__ truncated to 64 chars)"
     )
+
+
+# ============================================================================
+# Phase 7.2 item 19 layer C — PersistRunHooks publishes to ConversationBus
+# ============================================================================
+#
+# Layered diagnostic: subscribe to ConversationBus BEFORE driving a real
+# Runner.run_streamed lifecycle, then assert TurnStarted + TurnCompleted are
+# published. If THIS test passes but the FE still doesn't see updates, the bug
+# is in WS handler / Vite proxy / FE — NOT in publish.
+#
+# Plan-spec drift guard (Phase 7.1 carry-over): real Runner.run_streamed via
+# _FakeModel; no mocked PersistRunHooks; events flow through the actual
+# bus.publish() call sites in hooks.py (lines 223 / 270 / 325 / 386 / 449 / 535).
+# ============================================================================
+
+
+async def _setup_runner_lifecycle(
+    client: AsyncClient,
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    user_name: str = "Alice",
+) -> uuid.UUID:
+    """Phase 7.2 item 19 setup: monkeypatch _FakeModel + mint a session cookie.
+
+    Returns the conversation_id minted by POST /api/chatkit/session so the
+    caller can subscribe to bus / open WS to that exact id BEFORE the
+    chatkit POST drives the lifecycle.
+
+    Splitting setup from the chatkit POST is what makes the layered
+    diagnostic test possible: the bus subscriber must exist BEFORE the
+    publish() calls fire (per bus.py drop-on-no-subscriber WR-07 semantics
+    — events to a never-subscribed conv_id increment
+    ``bus_events_dropped_total{reason="no_subscriber"}`` and vanish).
+    """
+    from agents import Agent
+    from chatkit.agents import AgentContext as _SDKAgentContext
+
+    from app.chatkit.context import AgentKitContext as _AgentKitContext
+
+    fake_model = _FakeModel()
+
+    async def _fake_build_triage(
+        self: Any,
+    ) -> Agent[_SDKAgentContext[_AgentKitContext]]:
+        return Agent[_SDKAgentContext[_AgentKitContext]](
+            name="Phase72Item19Stub",
+            model=fake_model,
+            instructions="(test stub)",
+            tools=[],
+        )
+
+    monkeypatch.setattr(
+        "app.agents.factory.AgentFactory.build_triage",
+        _fake_build_triage,
+    )
+
+    # Mint session cookie. The cookie is auto-stored on the client jar and
+    # forwarded with the subsequent /api/chatkit POST; the response carries
+    # the conversation_id so the test (or _drive_runner_lifecycle's caller)
+    # can subscribe to the bus for that exact id.
+    sess_resp = await client.post(
+        "/api/chatkit/session", json={"user_name": user_name},
+    )
+    assert sess_resp.status_code == 200, (
+        f"session mint failed: {sess_resp.status_code} {sess_resp.text[:200]}"
+    )
+    body = sess_resp.json()
+    return uuid.UUID(body["conversation_id"])
+
+
+async def _drive_runner_lifecycle(
+    client: AsyncClient,
+    session: AsyncSession,
+    *,
+    text: str = "hi",
+) -> None:
+    """Phase 7.2 item 19 drive-phase: fire one /api/chatkit POST, drain SSE,
+    commit the test session.
+
+    Caller MUST have already invoked ``_setup_runner_lifecycle(client, ...)``
+    on the same client (cookie auto-forwarded by the httpx jar) AND, if the
+    test wants to observe the bus events, subscribed to the conversation_id
+    that ``_setup_runner_lifecycle`` returned.
+
+    Mirrors the success-path body of
+    ``test_runner_lifecycle_no_value_error_on_success`` (Phase 7.1 plan 04
+    SC-3) but factored out so multiple Phase 7.2 layered tests can reuse it
+    without duplicating the SSE-drain + IN-05 commit dance.
+    """
+    payload = _build_threads_create_payload(text)
+    headers = {"content-type": "application/json"}
+    resp = await client.post("/api/chatkit", content=payload, headers=headers)
+    assert resp.status_code == 200, (
+        f"ChatKit post failed: {resp.status_code} {resp.text[:200]}"
+    )
+    # Drain SSE body so server-side writes complete before the caller queries.
+    async for _ in resp.aiter_bytes():
+        pass
+    # IN-05 session-isolation bridge — see test_chatkit_endpoint_smoke.py for
+    # the full rationale. Required so the test session sees the request-side
+    # commits (Turn rows, ToolCall rows). Bus events are in-memory and do not
+    # depend on this commit.
+    await session.commit()
+
+
+@pytest.mark.asyncio
+async def test_persist_run_hooks_publishes_to_conversation_bus(
+    client: AsyncClient,
+    session: AsyncSession,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Phase 7.2 item 19 layer C: PersistRunHooks publishes TurnStarted +
+    TurnCompleted to ConversationBus during a real Runner.run_streamed lifecycle.
+
+    Drives the same _FakeModel pattern from
+    test_runner_lifecycle_no_value_error_on_success (Phase 7.1 SC-3);
+    subscribes to the bus BEFORE firing the chatkit POST; reads events
+    from the queue AFTER. If this test passes but the FE still doesn't see
+    updates, the bug is in WS handler / Vite proxy / FE — NOT in publish.
+
+    Plan-spec drift guard (Phase 7.1 carry-over): real Runner.run_streamed;
+    no mocking of PersistRunHooks itself; events come from real
+    ``self._ctx.bus.publish(...)`` calls at hooks.py lines 223 + 325 (and
+    270 / 386 / 449 / 535 for the other 4 event types this test does not
+    exercise — clean success path emits exactly 2 events per turn).
+
+    Why subscribe BEFORE the chatkit POST: events published while no
+    subscribers exist increment
+    ``bus_events_dropped_total{reason="no_subscriber"}`` and are dropped
+    (bus.py:62-69 / WR-07 lossy-by-design). The split-helper pattern
+    ``_setup_runner_lifecycle`` -> subscribe -> ``_drive_runner_lifecycle``
+    keeps the ordering correct.
+    """
+    # 1. Monkeypatch fake model + mint session → get the conv_id under which
+    #    the lifecycle will run.
+    conv_id = await _setup_runner_lifecycle(client, monkeypatch)
+
+    # 2. Subscribe to the conv_id BEFORE driving the lifecycle. The client
+    #    fixture binds ``app.state.bus`` to a fresh ConversationBus per test;
+    #    the chatkit POST inside _drive_runner_lifecycle calls into respond()
+    #    which builds AgentKitContext with bus=app.state.bus, so events flow
+    #    to this exact bus instance.
+    bus = app.state.bus
+    queue = await bus.subscribe(conv_id)
+    try:
+        # 3. Fire the chatkit POST → drives PersistRunHooks publish chain.
+        await _drive_runner_lifecycle(client, session)
+
+        # 4. Drain queue with a short timeout. Events are published synchronously
+        #    from on_agent_start / on_agent_end so they should already be queued
+        #    by the time _drive_runner_lifecycle returns (it has already drained
+        #    the SSE body).
+        events: list[Any] = []
+        try:
+            while True:
+                event = await asyncio.wait_for(queue.get(), timeout=0.5)
+                events.append(event)
+        except TimeoutError:
+            pass
+
+        # 5. Assert TurnStarted + TurnCompleted were published. Other event
+        #    types (Handoff, ToolCallStarted, ToolCallCompleted) won't appear
+        #    on this clean single-agent success path — the _FakeModel doesn't
+        #    invoke any tools and there's no handoff target.
+        event_types = [type(e).__name__ for e in events]
+        assert "TurnStarted" in event_types, (
+            f"missing TurnStarted; got {event_types} (publish layer broken — "
+            "check bus.publish call at hooks.py on_agent_start)"
+        )
+        assert "TurnCompleted" in event_types, (
+            f"missing TurnCompleted; got {event_types} (publish layer broken — "
+            "check bus.publish call at hooks.py on_agent_end)"
+        )
+    finally:
+        await bus.unsubscribe(conv_id, queue)
