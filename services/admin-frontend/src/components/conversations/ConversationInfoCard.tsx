@@ -92,19 +92,52 @@ function Row({ label, value }: { label: string; value: string }) {
 // Phase 7.3 D-17 / D-21 — Customer ID row with prefix-truncated UUID,
 // lucide <Copy /> icon button, tooltip (title attr) with full UUID,
 // transient "Copied" toast on click.
+//
+// WR-07 — accessibility + non-secure-context fallback:
+// (a) feature-detect navigator.clipboard before calling writeText. On
+//     http:// or in cross-origin iframes navigator.clipboard is undefined;
+//     fall back to selecting the prefix span so the user can manually copy
+//     with the keyboard. We also surface a "Copy unavailable — UUID
+//     selected" message via the same aria-live region so the failure is
+//     not silent for sighted or screen-reader users.
+// (b) keep the role="status" aria-live region MOUNTED at all times with
+//     empty content; some screen readers (NVDA in particular) only
+//     announce updates inside live regions that were registered at
+//     initial render. Mounting the empty span on first paint and only
+//     swapping its text content on click guarantees the announcement
+//     fires reliably.
 function CustomerIdRow({ id }: { id: string }) {
-  const [copied, setCopied] = useState(false);
+  const [toast, setToast] = useState<"" | "Copied" | "Copy unavailable">("");
 
   const onCopy = async () => {
-    try {
-      await navigator.clipboard.writeText(id);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
-    } catch {
-      // navigator.clipboard may be unavailable in non-secure contexts; the
-      // button visually no-ops (browser silently rejects). Acceptable in a
-      // dev/UAT demo. Forks running on https have full support.
+    // WR-07 (a): feature-detect navigator.clipboard. Optional chaining covers
+    // both "no clipboard at all" (http://) and "clipboard exists but
+    // writeText is undefined" (very old Safari).
+    if (navigator.clipboard?.writeText) {
+      try {
+        await navigator.clipboard.writeText(id);
+        setToast("Copied");
+        setTimeout(() => setToast(""), 1500);
+        return;
+      } catch {
+        // Permissions-denied or DOMException — fall through to manual fallback.
+      }
     }
+    // Fallback: select the prefix span so the user can Cmd/Ctrl-C manually.
+    // The full UUID is in the title attribute / dataset, so a manual copy
+    // also works against the visible prefix's enclosing element.
+    const span = document.querySelector<HTMLSpanElement>(
+      `[data-customer-id="${id}"]`,
+    );
+    if (span) {
+      const range = document.createRange();
+      range.selectNodeContents(span);
+      const sel = window.getSelection();
+      sel?.removeAllRanges();
+      sel?.addRange(range);
+    }
+    setToast("Copy unavailable");
+    setTimeout(() => setToast(""), 1500);
   };
 
   const prefix = id.slice(0, 8);
@@ -113,7 +146,9 @@ function CustomerIdRow({ id }: { id: string }) {
     <div className="flex items-baseline justify-between gap-3">
       <dt className="text-xs text-gray-500 dark:text-gray-400">Customer ID</dt>
       <dd className="text-sm font-medium tabular-nums flex items-center gap-1">
-        <span title={id}>{prefix}…</span>
+        <span title={id} data-customer-id={id}>
+          {prefix}…
+        </span>
         <button
           type="button"
           onClick={onCopy}
@@ -122,11 +157,19 @@ function CustomerIdRow({ id }: { id: string }) {
         >
           <Copy className="w-3 h-3" />
         </button>
-        {copied && (
-          <span role="status" className="ml-1 text-xs text-brand-500">
-            Copied
-          </span>
-        )}
+        {/* WR-07 (b): aria-live region MOUNTED at all times with empty
+             content so screen readers register it at page-load and reliably
+             announce updates. Swapping textContent is what triggers the
+             announcement; the conditional render approach used previously
+             registered the region only on click, which NVDA/JAWS often
+             miss. */}
+        <span
+          role="status"
+          aria-live="polite"
+          className="ml-1 text-xs text-brand-500"
+        >
+          {toast}
+        </span>
       </dd>
     </div>
   );
