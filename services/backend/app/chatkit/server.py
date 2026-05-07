@@ -506,16 +506,23 @@ class AgentKitServer(ChatKitServer[AgentKitContext]):
             except (AttributeError, TypeError):
                 pass
         except MaxTurnsExceeded as exc:
-            # D-08: close the open Turn with error tag + append a polite cap
-            # message AND yield a ThreadItemDoneEvent so the SSE stream
-            # terminates with the cap message visible on the user-side
-            # ChatKit panel (BL-05). Without the yield, store.add_thread_item
-            # writes the row to Postgres but the panel never sees it until
-            # the page is reloaded — D-08 explicitly requires "the user
-            # sees the generic apology" on the live stream.
+            # D-08: close the open Turn with error tag + yield a
+            # ThreadItemDoneEvent so the SSE stream terminates with the cap
+            # message visible on the user-side ChatKit panel (BL-05). The
+            # framework's _process_events handler (chatkit/server.py L783-L786)
+            # invokes Store.add_thread_item exactly once per yielded
+            # ThreadItemDoneEvent — that single call is sufficient for both
+            # persistence (DB row written) AND streaming (panel sees the
+            # message live). Mirrors the context_length_exceeded arm below.
+            #
+            # CR-03 fix: a previous version ALSO called
+            # `self.store.add_thread_item(thread.id, cap_item, context)`
+            # explicitly here, producing two add_thread_item calls for the
+            # same cap_item.id and a guaranteed UniqueViolationError on the
+            # cap-message PK — the user got a 500 instead of the polite cap
+            # text on every MaxTurnsExceeded run.
             await hooks.close_open_turn_with_error(exc)
             cap_item = _build_cap_message()
-            await self.store.add_thread_item(thread.id, cap_item, context)
             yield ThreadItemDoneEvent(item=cap_item)
             return
         except openai.BadRequestError as exc:
@@ -546,11 +553,9 @@ class AgentKitServer(ChatKitServer[AgentKitContext]):
             # ThreadItemDoneEvent below triggers the chatkit-python framework's
             # _process_events handler (chatkit/server.py L783-L786) which
             # invokes Store.add_thread_item exactly once per finalized item.
-            # The Phase 5 D-08 MaxTurnsExceeded arm above also calls
-            # add_thread_item explicitly (latent bug — same double-insert
-            # UniqueViolationError exists for cap-aborted MaxTurnsExceeded
-            # runs); deferred to a future cap-path-shape cleanup since that
-            # arm is out of Phase 7.4 scope and the demo never hits it.
+            # The MaxTurnsExceeded arm above follows the same shape (CR-03 fix
+            # made the two arms consistent — neither calls add_thread_item
+            # explicitly any more).
             yield ThreadItemDoneEvent(item=cap_item)
             return
         except BaseException as exc:

@@ -388,8 +388,13 @@ def test_runner_call_uses_nest_handoff_history() -> None:
 
 def test_respond_catches_max_turns_exceeded_and_appends_cap_message() -> None:
     """D-08: respond() wraps Runner.run_streamed in ``except MaxTurnsExceeded``
-    and appends a polite cap message via
-    ``self.store.add_thread_item(thread.id, _build_cap_message(), context)``.
+    and yields a ``ThreadItemDoneEvent(item=_build_cap_message())``.
+
+    The chatkit-python framework's _process_events handler invokes
+    ``Store.add_thread_item`` exactly once per yielded ThreadItemDoneEvent —
+    the explicit ``self.store.add_thread_item`` call was removed in the CR-03
+    fix because it produced a double-insert + UniqueViolationError on the
+    cap-message PK (see app/chatkit/server.py MaxTurnsExceeded arm).
     """
     src = _read_server_source()
     assert "from agents.exceptions import MaxTurnsExceeded" in src
