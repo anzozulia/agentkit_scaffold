@@ -80,12 +80,20 @@ class RunItemRepo:
         after the async-for-event loop completes cleanly). Cancelled / errored /
         cap-aborted runs MUST NOT call this method (their RunItems are dropped).
 
-        Empty items is a no-op (returns 0). The whole batch is committed in one
-        session.commit() so that partial failures roll back atomically.
+        Empty items is a no-op (returns 0).
+
+        Transaction discipline (CR-01 fix): this method does NOT commit. The
+        FastAPI session dependency (app/db.py:30) commits at request end, so
+        the run_items INSERT lands in the SAME transaction as the post-stream
+        metric loop and any D-10 close_open_turn_with_error UPDATE that may
+        fire if work after the INSERT raises. A previous version called
+        ``await self._db.commit()`` here — that split the request into two
+        transactions and made the D-10 error-tag UPDATE land in a DIFFERENT
+        transaction than the run_items rows.
 
         D-04 enforcement: each item is projected through project_for_persistence,
         which raises NotImplementedError for any of the 7 unsupported subtypes.
-        That exception propagates without committing the batch — the caller's
+        That exception propagates without inserting the batch — the caller's
         outer except arm in respond() handles the cleanup.
 
         OBS-01 compliance: this method uses the SQLAlchemy 2.0 Core Insert idiom
@@ -109,7 +117,9 @@ class RunItemRepo:
                 "item_payload": payload,
             })
         await self._db.execute(insert(RunItem), rows)
-        await self._db.commit()
+        # CR-01 fix: do NOT commit here — caller's request-scoped session
+        # commits at request end (app/db.py). Premature commit splits the
+        # request into two transactions, breaking error-path atomicity for D-10.
         return len(rows)
 
     async def load_for_replay(
