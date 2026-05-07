@@ -33,7 +33,14 @@ from app.persistence.repos.run_items import (
 
 @pytest_asyncio.fixture
 async def conversation(session: AsyncSession) -> Conversation:
-    """A single seeded Conversation as the FK target for run_items."""
+    """A single seeded Conversation as the FK target for run_items.
+
+    WR-02 fix: NO session.refresh(conv) — conv.id is valid after commit
+    because conftest's sessionmaker uses expire_on_commit=False
+    (services/backend/tests/conftest.py:146). The refresh adds an extra DB
+    round-trip AND risks the asyncpg pool teardown race the conftest
+    docstring at line 265-285 explicitly warns against.
+    """
     conv = Conversation(
         user_name="TestUser",
         customer_id=uuid.UUID("00000000-0000-0000-0000-000000000999"),
@@ -41,7 +48,6 @@ async def conversation(session: AsyncSession) -> Conversation:
     )
     session.add(conv)
     await session.commit()
-    await session.refresh(conv)
     return conv
 
 
