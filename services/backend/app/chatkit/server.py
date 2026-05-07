@@ -176,7 +176,12 @@ def _build_cap_message() -> AssistantMessageItem:
     """
     return AssistantMessageItem.model_validate(
         {
-            "id": f"cap-{uuid.uuid4().hex[:12]}",
+            # WR-04 fix: full uuid4().hex (32 chars) — chatkit_items.id is
+            # String(255), plenty of headroom. The 12-char truncation gave only
+            # 48 bits of entropy, which under fork-time stress could collide
+            # against the chatkit_items.id PK and surface as UniqueViolationError
+            # on the cap path.
+            "id": f"cap-{uuid.uuid4().hex}",
             "thread_id": "",  # filled by Store.add_thread_item
             "created_at": datetime.now(UTC),
             "type": "assistant_message",
@@ -199,7 +204,10 @@ def _build_context_overflow_message() -> AssistantMessageItem:
     """
     return AssistantMessageItem.model_validate(
         {
-            "id": f"ctx-{uuid.uuid4().hex[:12]}",
+            # WR-04 fix: full uuid4().hex (32 chars) — see _build_cap_message
+            # for the entropy-budget rationale. Same fix applied to both helpers
+            # so the two cap paths stay consistent.
+            "id": f"ctx-{uuid.uuid4().hex}",
             "thread_id": "",  # filled by Store.add_thread_item
             "created_at": datetime.now(UTC),
             "type": "assistant_message",
