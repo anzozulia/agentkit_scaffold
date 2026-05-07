@@ -8,6 +8,9 @@ Holds the SQL behind the admin REST + WS surface:
                                               get_by_key/update_by_key methods.
                                               Re-exported here for symmetry only;
                                               no Phase 5 churn (researcher recommendation).
+- RunItemRepo (Phase 7.4 D-03)            — sibling persistence seam for the new
+                                              run_items table. Plain CRUD; NOT a
+                                              wrapper around any SDK primitive.
 
 Each repo follows the single-SELECT-fat-repo pattern from app/agents/repo.py:
 - Constructor takes `AsyncSession`
@@ -19,6 +22,7 @@ from __future__ import annotations
 
 from app.agents.repo import AgentRepo  # extend-in-place per researcher D-49
 from app.persistence.repos.conversation import ConversationRepo
+from app.persistence.repos.run_items import RunItemRepo
 from app.persistence.repos.stats import StatsRepo
 
-__all__ = ["AgentRepo", "ConversationRepo", "StatsRepo"]
+__all__ = ["AgentRepo", "ConversationRepo", "RunItemRepo", "StatsRepo"]
