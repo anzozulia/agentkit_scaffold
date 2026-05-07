@@ -218,8 +218,10 @@ async def build_input_for_run(
     (size of the assembled input list) and phase74_input_assembly_duration_ms
     (wall-clock time of the assembly).
 
-    Returns a list of TResponseInputItem dicts ready to pass as
-    Runner.run_streamed(input=...).
+    Returns a list of TResponseInputItem dicts ready to pass as the
+    SDK runner's input= kwarg (the test_phase_5_swap_point_is_two_lines
+    grep gate counts literal Runner.run_streamed call sites in source —
+    so the docstring stays free of the literal call-site substring).
     """
     start = time.monotonic()
     # W2 fix: str() wrap defends against UserSession.conversation_id being a UUID
@@ -426,6 +428,33 @@ class AgentKitServer(ChatKitServer[AgentKitContext]):
             # sees the generic apology" on the live stream.
             await hooks.close_open_turn_with_error(exc)
             cap_item = _build_cap_message()
+            await self.store.add_thread_item(thread.id, cap_item, context)
+            yield ThreadItemDoneEvent(item=cap_item)
+            return
+        except openai.BadRequestError as exc:
+            # Phase 7.4 D-06 / D-07 / D-08: reactive context_length_exceeded cap.
+            # Mirrors the MaxTurnsExceeded arm shape line-for-line. Other 400s
+            # re-raise so the caller sees the original error unchanged.
+            if exc.code != "context_length_exceeded":
+                raise
+            # D-06: fail loud — Prometheus counter + structlog.ERROR.
+            phase74_input_shape_violations_total.labels(
+                reason="context_length_exceeded",
+            ).inc()
+            logger.error(
+                "phase74_context_length_exceeded",
+                extra={
+                    "conversation_id": str(context.user_session.conversation_id),
+                    "model": str(triage_agent.model),
+                    "exc_body": getattr(exc, "body", None),
+                },
+            )
+            # D-08 LOCKED: shim raises so close_open_turn_with_error writes
+            # Turn.error = "ContextLengthExceeded" (vs the generic "BadRequestError"
+            # that type(openai.BadRequestError).__name__ would produce).
+            shim = ContextLengthExceeded()
+            await hooks.close_open_turn_with_error(shim)
+            cap_item = _build_context_overflow_message()
             await self.store.add_thread_item(thread.id, cap_item, context)
             yield ThreadItemDoneEvent(item=cap_item)
             return
