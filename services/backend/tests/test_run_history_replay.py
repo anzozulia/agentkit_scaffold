@@ -378,3 +378,99 @@ async def test_turn_two_input_contains_turn_one_function_call_items(
     assert b"tell me about the second one" in captured_bytes, (
         "turn 2 input missing the actual turn-2 user message text"
     )
+
+
+@pytest.mark.asyncio
+async def test_turn_two_input_contains_turn_one_user_message_text(
+    client: AsyncClient,
+    session: AsyncSession,
+    fake_runner_with_tool_call: _FakeModelWithToolCall,
+) -> None:
+    """Debug session phase74-replay-drops-user-msgs regression guard.
+
+    The original test_turn_two_input_contains_turn_one_function_call_items
+    only asserted assistant/tool-call/tool-output bytes survived between turns.
+    It did NOT assert turn 1's USER message text was also present in turn 2's
+    input — and indeed it was not, because the SDK's `result.new_items` only
+    contains items the model PRODUCES, never the input that triggered the run.
+    `bulk_insert(result.new_items)` therefore persisted assistant + tool calls
+    + tool outputs but ZERO user messages, and `build_input_for_run`'s
+    `load_for_replay` returned no user messages, so prior user prompts were
+    silently dropped between turns. Reproduced live against conversation
+    255aefc0-b8e5-42c9-bb73-bf5bcb16ea76 (3 user_message rows in chatkit_items
+    but 0 user_message rows in run_items).
+
+    This test drives a 2-turn conversation and asserts that turn 1's user
+    message text "Find me LED desk lamps" appears in turn 2's captured
+    Runner.run_streamed input= argument. Before the fix this assertion fails;
+    after the fix (persist user_message to run_items post-stream alongside
+    result.new_items) it passes.
+    """
+    # Establish a user-session cookie + thread.
+    sess_resp = await client.post(
+        "/api/chatkit/session",
+        json={"user_name": "ReplayUserMsgGuard"},
+    )
+    assert sess_resp.status_code == 200, sess_resp.text
+
+    # Turn 1: drive the search query.
+    headers = {"content-type": "application/json"}
+    fake_runner_with_tool_call.begin_turn()
+    turn1_text = "Find me LED desk lamps"
+    turn1_payload = _build_threads_create_payload(turn1_text)
+    turn1_resp = await client.post(
+        "/api/chatkit", content=turn1_payload, headers=headers,
+    )
+    assert turn1_resp.status_code == 200, turn1_resp.text
+    async for _ in turn1_resp.aiter_bytes():
+        pass
+
+    # IN-05 session-isolation bridge.
+    await session.commit()
+
+    # The fix persists the user_message into run_items post-stream alongside
+    # result.new_items, so the run_items table for this conversation should
+    # contain at least one row whose item_type marks it as a user message.
+    rows = (await session.execute(select(RunItem))).scalars().all()
+    user_msg_rows = [r for r in rows if r.item_type == "user_message_item"]
+    assert len(user_msg_rows) >= 1, (
+        "Bug repro: post-stream bulk_insert did not persist the turn-1 "
+        "user_message_item. Without this row, build_input_for_run's "
+        "load_for_replay returns no user messages and turn N+1's input "
+        "drops prior user prompts. Got run_items types: "
+        f"{[r.item_type for r in rows]}"
+    )
+
+    # Locate the thread_id from the SSE body for the follow-up turn.
+    thread_id = _extract_thread_id_from_sse(turn1_resp.text)
+
+    # Turn 2: ask the follow-up.
+    fake_runner_with_tool_call.begin_turn()
+    turn2_payload = _build_threads_add_user_message_payload(
+        thread_id, "tell me about the second one",
+    )
+    turn2_resp = await client.post(
+        "/api/chatkit", content=turn2_payload, headers=headers,
+    )
+    assert turn2_resp.status_code == 200, turn2_resp.text
+    async for _ in turn2_resp.aiter_bytes():
+        pass
+
+    await session.commit()
+
+    # Load-bearing assertion: turn 1's user message text must appear in
+    # turn 2's captured input bytes. Before the fix: assertion fails (only
+    # the current turn's user message is appended; turn-1's user msg is gone).
+    # After the fix: prior user_message_item is loaded by load_for_replay,
+    # projected back to a Message dict by run_items_to_input_items, and
+    # passed to Runner.run_streamed as part of input=.
+    captured = fake_runner_with_tool_call.captured_turn_2_input
+    assert captured is not None, "turn 2 stream_response was not invoked"
+    assert isinstance(captured, list), f"captured input not a list: {type(captured)}"
+
+    captured_bytes = json.dumps(captured, default=str).encode()
+    assert turn1_text.encode() in captured_bytes, (
+        "phase74-replay-drops-user-msgs regression: turn 2 input is missing "
+        "turn 1's user-message text "
+        f"({turn1_text!r}). Captured input head: {captured_bytes[:500]!r}"
+    )
