@@ -455,7 +455,15 @@ class AgentKitServer(ChatKitServer[AgentKitContext]):
             shim = ContextLengthExceeded()
             await hooks.close_open_turn_with_error(shim)
             cap_item = _build_context_overflow_message()
-            await self.store.add_thread_item(thread.id, cap_item, context)
+            # NOTE: do NOT call self.store.add_thread_item here — yielding
+            # ThreadItemDoneEvent below triggers the chatkit-python framework's
+            # _process_events handler (chatkit/server.py L783-L786) which
+            # invokes Store.add_thread_item exactly once per finalized item.
+            # The Phase 5 D-08 MaxTurnsExceeded arm above also calls
+            # add_thread_item explicitly (latent bug — same double-insert
+            # UniqueViolationError exists for cap-aborted MaxTurnsExceeded
+            # runs); deferred to a future cap-path-shape cleanup since that
+            # arm is out of Phase 7.4 scope and the demo never hits it.
             yield ThreadItemDoneEvent(item=cap_item)
             return
         except BaseException as exc:
