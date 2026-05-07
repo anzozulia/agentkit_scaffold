@@ -246,6 +246,99 @@ def test_project_raises_notimplemented_for_unsupported_subtypes() -> None:
         )
 
 
+@pytest.mark.asyncio
+async def test_bulk_insert_skips_unsupported_subtypes_in_mixed_batch(
+    session: AsyncSession,
+    conversation: Conversation,
+) -> None:
+    """CR-04 fix regression: bulk_insert must skip unsupported subtypes rather
+    than aborting the whole batch.
+
+    Pre-CR-04 behaviour: a single unsupported item raised mid-loop, abandoning
+    every row already projected — a "successful" run on the wire produced ZERO
+    persisted run_items, and the next turn replayed nothing (silent context loss).
+
+    Post-CR-04 behaviour: unsupported subtypes are skipped + counted via
+    phase74_input_shape_violations_total{reason="yagni_persist_skipped:<type>"};
+    supported items in the same batch persist successfully and seq numbers stay
+    contiguous because we only increment seq for kept rows.
+    """
+    from prometheus_client import REGISTRY
+
+    repo = RunItemRepo(session)
+    # Mix supported + unsupported subtypes in one batch. The unsupported one
+    # in the MIDDLE is the worst-case: pre-fix it would have committed nothing
+    # (the first supported row was already in `rows` but execute() never fired).
+    unsupported_subtype = "mcp_list_tools_item"
+    items = [
+        _fake_supported_item("message_output_item"),         # seq=0, kept
+        types.SimpleNamespace(type=unsupported_subtype, raw_item=None),  # skipped
+        _fake_supported_item("tool_call_item"),              # seq=1, kept
+        _fake_supported_item("tool_call_output_item"),       # seq=2, kept
+    ]
+
+    counter_label = f"yagni_persist_skipped:{unsupported_subtype}"
+    before = REGISTRY.get_sample_value(
+        "phase74_input_shape_violations_total",
+        {"reason": counter_label},
+    ) or 0.0
+
+    run_id = uuid.uuid4()
+    inserted = await repo.bulk_insert(
+        items=items,
+        conversation_id=conversation.id,
+        org_id=SINGLE_TENANT_ORG_ID,
+        run_id=run_id,
+    )
+
+    # 3 supported items kept, 1 unsupported skipped
+    assert inserted == 3, (
+        f"expected 3 rows inserted (1 unsupported skipped); got {inserted}"
+    )
+
+    rows = (await session.execute(
+        select(RunItem).where(RunItem.run_id == run_id).order_by(RunItem.seq)
+    )).scalars().all()
+    # Persisted seq is contiguous 0,1,2 across the supported items only.
+    assert [r.seq for r in rows] == [0, 1, 2]
+    assert [r.item_type for r in rows] == [
+        "message_output_item", "tool_call_item", "tool_call_output_item",
+    ]
+
+    # Counter incremented exactly once for the skipped subtype.
+    after = REGISTRY.get_sample_value(
+        "phase74_input_shape_violations_total",
+        {"reason": counter_label},
+    ) or 0.0
+    assert after == before + 1, (
+        f"phase74_input_shape_violations_total{{reason={counter_label!r}}} "
+        f"did not increment by 1; before={before}, after={after}"
+    )
+
+
+@pytest.mark.asyncio
+async def test_bulk_insert_all_unsupported_returns_zero_no_insert(
+    session: AsyncSession,
+    conversation: Conversation,
+) -> None:
+    """CR-04 edge case: a batch of ONLY unsupported subtypes returns 0 and
+    does NOT issue an empty INSERT (which Postgres would reject)."""
+    repo = RunItemRepo(session)
+    items = [
+        types.SimpleNamespace(type="mcp_list_tools_item", raw_item=None),
+        types.SimpleNamespace(type="compaction_item", raw_item=None),
+    ]
+    inserted = await repo.bulk_insert(
+        items=items,
+        conversation_id=conversation.id,
+        org_id=SINGLE_TENANT_ORG_ID,
+        run_id=uuid.uuid4(),
+    )
+    assert inserted == 0
+    rows = (await session.execute(select(RunItem))).scalars().all()
+    assert rows == []
+
+
 def test_project_returns_dict_for_dict_raw_item() -> None:
     """tool_call_output_item / handoff_output_item carry raw_item as dict already."""
     repo = RunItemRepo(db=None)  # type: ignore[arg-type]

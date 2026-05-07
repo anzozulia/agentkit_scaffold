@@ -18,8 +18,12 @@ cleanly — see Plan 03.
 
 D-04 LOCKED YAGNI scope: only the 6 RunItem subtypes the seeded agents emit are
 supported. The other 7 (MCP*, ToolSearch*, Compaction, ToolApproval) raise
-NotImplementedError with a fork-extension hint. Forks adding any of those subtypes
-extend project_for_persistence per the message body.
+NotImplementedError from project_for_persistence with a fork-extension hint.
+CR-04 fix: bulk_insert SKIPS those subtypes (logs at WARN + increments
+phase74_input_shape_violations_total{reason="yagni_persist_skipped:<type>"})
+rather than aborting the whole batch — preserves YAGNI without the silent
+context-loss footgun. Forks adding any of those subtypes extend
+project_for_persistence per the log's fork-extension hint.
 
 D-05 reasoning-id strip happens at LOAD time via the SDK helper
 run_items_to_input_items(items, reasoning_item_id_policy="omit") — applied by the
@@ -28,6 +32,7 @@ persists the raw model_dump(mode='json') payload (forensic fidelity per D-12).
 """
 from __future__ import annotations
 
+import logging
 import uuid
 from collections.abc import Sequence
 from typing import Any
@@ -35,10 +40,13 @@ from typing import Any
 from sqlalchemy import insert, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.obs.metrics import phase74_input_shape_violations_total
 from app.persistence.base import (
     SINGLE_TENANT_ORG_ID,  # noqa: F401  — re-export for ADR 0001 documentation
 )
 from app.persistence.models.run_item import RunItem
+
+logger = logging.getLogger(__name__)
 
 # D-04 LOCKED: the 7 RunItem subtypes that raise NotImplementedError. The set is
 # the literal `type` discriminator string from the SDK (verified against
@@ -91,10 +99,14 @@ class RunItemRepo:
         transactions and made the D-10 error-tag UPDATE land in a DIFFERENT
         transaction than the run_items rows.
 
-        D-04 enforcement: each item is projected through project_for_persistence,
-        which raises NotImplementedError for any of the 7 unsupported subtypes.
-        That exception propagates without inserting the batch — the caller's
-        outer except arm in respond() handles the cleanup.
+        D-04 enforcement (CR-04 fix): each item is projected through
+        project_for_persistence; subtypes that raise NotImplementedError are
+        skipped (logged + counted via phase74_input_shape_violations_total
+        labelled ``yagni_persist_skipped:<item_type>``) so a single unsupported
+        item does NOT abort the entire batch and silently drop already-projected
+        rows. Forks adding MCP/tool-search/compaction extend
+        project_for_persistence; until they do, the seq numbers of persisted
+        rows stay contiguous because we increment seq only for kept rows.
 
         OBS-01 compliance: this method uses the SQLAlchemy 2.0 Core Insert idiom
         (session.execute(insert(RunItem), rows)) NOT the legacy ORM-instance
@@ -105,17 +117,47 @@ class RunItemRepo:
         if not items:
             return 0
         rows: list[dict[str, Any]] = []
-        for seq, item in enumerate(items):
-            payload = self.project_for_persistence(item)
+        next_seq = 0
+        for item in items:
+            try:
+                payload = self.project_for_persistence(item)
+            except NotImplementedError:
+                # CR-04 fix: skip unsupported subtypes rather than aborting the
+                # whole batch. The previous behaviour raised mid-loop, abandoning
+                # every row already projected — a "successful" run on the wire
+                # produced ZERO persisted run_items, and the next turn replayed
+                # nothing (silent context loss). Logging at WARN + a labelled
+                # Prometheus counter make the YAGNI miss loud so a fork's first
+                # MCP/tool-search/compaction emission surfaces as an admin alert
+                # instead of a silently-broken replay store.
+                phase74_input_shape_violations_total.labels(
+                    reason=f"yagni_persist_skipped:{item.type}",
+                ).inc()
+                logger.warning(
+                    "phase74_run_item_subtype_skipped",
+                    extra={
+                        "item_type": item.type,
+                        "conversation_id": str(conversation_id),
+                        "run_id": str(run_id),
+                        "fork_extension_hint": (
+                            "services/backend/app/persistence/repos/run_items.py"
+                            ":project_for_persistence"
+                        ),
+                    },
+                )
+                continue
             rows.append({
                 "id": uuid.uuid4(),
                 "org_id": org_id,
                 "conversation_id": conversation_id,
                 "run_id": run_id,
-                "seq": seq,
+                "seq": next_seq,
                 "item_type": item.type,
                 "item_payload": payload,
             })
+            next_seq += 1
+        if not rows:
+            return 0
         await self._db.execute(insert(RunItem), rows)
         # CR-01 fix: do NOT commit here — caller's request-scoped session
         # commits at request end (app/db.py). Premature commit splits the
