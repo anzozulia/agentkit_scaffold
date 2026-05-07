@@ -391,10 +391,13 @@ Plans:
   5. **Migration is non-destructive for the v1 demo seed.** Existing single-tenant demo seed re-applies cleanly. Backward-compat path documented for forks (commercial forks may have prod data — multi-step nullable backfill if introducing new NOT NULL columns; same playbook as Phase 7.3's D-15).
   6. **Phase 7.3 identity binding still holds.** Regression tests confirm `customer_id` propagation, `IDENTITY_BINDING_DIRECTIVE` prepended to every seeded agent, and the D-14 forbidden-substring tool-arg sweep still pass when the input list is now richer with tool-call history.
 
-**Plans:** TBD (run `/gsd-ai-integration-phase 07.4` first to produce AI-SPEC.md, then `/gsd-discuss-phase 07.4` → `/gsd-plan-phase 07.4`).
+**Plans:** 4 plans
 
 Plans:
-- [ ] TBD
+- [ ] 07.4-01-PLAN.md — RunItem model + Alembic migration + conftest model-import + 9-table assertion (Wave 1, criteria 1, 5)
+- [ ] 07.4-02-PLAN.md — RunItemRepo (bulk_insert / load_for_replay / project_for_persistence) + 5 phase74_* Prometheus metrics (Wave 2, criteria 1, 4)
+- [ ] 07.4-03-PLAN.md — chatkit/server.py: build_input_for_run helper, line-181 swap, post-stream bulk_insert, ContextLengthExceeded shim, new except arm, CONTEXT_OVERFLOW_CAP_MESSAGE, M2/M3/M4/M5 observations (Wave 3, criteria 1, 2, 4)
+- [ ] 07.4-04-PLAN.md — 5 test files: test_run_items_repo + test_chatkit_server_overflow + test_run_history_replay + test_phase_7_4_identity_regression + lockstep rename in test_chatkit_server (Wave 4, criteria 1, 2, 3, 5, 6)
 
 **Guardrails**:
   - **Don't wrap AgentsSDK primitives.** Allowed wrappers per CLAUDE.md: `Store` impl, `function_tool` defs, `RequestContext` dataclass, `AdminAuthService`. Stick to those — no `BaseAgent`, no `IRunHistoryService`. The fork story depends on this.
