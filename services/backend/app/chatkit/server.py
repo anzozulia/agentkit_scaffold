@@ -56,6 +56,7 @@ import uuid
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime
 
+import openai
 from agents import RunConfig, Runner
 from agents.exceptions import MaxTurnsExceeded
 from agents.extensions import handoff_filters
@@ -70,12 +71,39 @@ from chatkit.types import (
     UserMessageItem,
 )
 
+# BLOCKER #2 fix: harden private-SDK import with actionable fork-time error.
+# `agents.run_internal.items` is a private (`_internal`) SDK module. Pinned to
+# openai-agents>=0.15,<1; bumps may rename/remove these helpers. The try/except
+# surfaces a clear ImportError at module load time so forks running on a
+# different SDK release see an actionable signal instead of a cryptic crash.
+try:
+    from agents.run_internal.items import (
+        drop_orphan_function_calls,
+        run_items_to_input_items,
+    )
+except ImportError as exc:
+    raise ImportError(
+        "openai-agents 0.15.x SDK private module agents.run_internal.items missing — "
+        "Phase 7.4 depends on drop_orphan_function_calls + run_items_to_input_items helpers. "
+        "If the SDK has been upgraded past 0.15.x, this import path may have changed; "
+        "see services/backend/app/persistence/repos/run_items.py docstring for the fork-time fix."
+    ) from exc
+
 from app.agents.constants import MAX_TURNS_PER_RUN
 from app.agents.factory import AgentFactory
 from app.agents.hooks import PersistRunHooks
 from app.chatkit.attachments import AttachmentStoreImpl
 from app.chatkit.context import AgentKitContext
 from app.chatkit.store import PgChatKitStore
+from app.obs.metrics import (
+    phase74_input_assembly_duration_ms,
+    phase74_input_shape_violations_total,
+    phase74_persisted_run_items_total,
+    phase74_replay_input_items_count,
+    phase74_response_input_token_count,
+)
+from app.persistence.base import SINGLE_TENANT_ORG_ID
+from app.persistence.repos.run_items import RunItemRepo
 
 logger = logging.getLogger(__name__)
 
@@ -85,6 +113,30 @@ logger = logging.getLogger(__name__)
 CAP_MESSAGE_TEXT = (
     "Sorry — I wasn't able to complete that in one go. Could you rephrase "
     "or try again?"
+)
+
+
+class ContextLengthExceeded(Exception):
+    """Phase 7.4 D-08 internal shim raised by respond() when openai.BadRequestError
+    surfaces with code=='context_length_exceeded'.
+
+    Caught by hooks.close_open_turn_with_error so Turn.error gets the precise
+    'ContextLengthExceeded' tag (vs the generic 'BadRequestError' that
+    type(openai.BadRequestError).__name__ would produce). PersistRunHooks signature
+    stays UNCHANGED per CONTEXT D-03 scope-narrowing — the shim is the locally-
+    explicit way to communicate the precise error class without modifying the
+    OBS-01 seam.
+    """
+
+
+# D-08 LOCKED: start-fresh user-facing wording for the Phase 7.4 reactive cap.
+# Same delivery shape as Phase 5 D-08's CAP_MESSAGE_TEXT (close open Turn with
+# error tag, append AssistantMessageItem via Store.add_thread_item, yield
+# ThreadItemDoneEvent). User sees the message inline; admin sees the error tag
+# on the open Turn.
+CONTEXT_OVERFLOW_CAP_MESSAGE = (
+    "Sorry — our conversation has gotten too long for me to keep track of "
+    "everything. Please start a new chat to continue."
 )
 
 
@@ -111,6 +163,29 @@ def _build_cap_message() -> AssistantMessageItem:
                 {
                     "type": "output_text",
                     "text": CAP_MESSAGE_TEXT,
+                    "annotations": [],
+                },
+            ],
+        }
+    )
+
+
+def _build_context_overflow_message() -> AssistantMessageItem:
+    """Build the polite context-overflow message for D-08 (Phase 7.4).
+
+    Mirrors _build_cap_message shape — the only differences are the id prefix
+    ('ctx-' vs 'cap-') and the text constant.
+    """
+    return AssistantMessageItem.model_validate(
+        {
+            "id": f"ctx-{uuid.uuid4().hex[:12]}",
+            "thread_id": "",  # filled by Store.add_thread_item
+            "created_at": datetime.now(UTC),
+            "type": "assistant_message",
+            "content": [
+                {
+                    "type": "output_text",
+                    "text": CONTEXT_OVERFLOW_CAP_MESSAGE,
                     "annotations": [],
                 },
             ],
