@@ -302,7 +302,37 @@ async def build_input_for_run(
     # at the top of chatkit/server.py.
     from app.config.identity_guard import FORBIDDEN_IDENTITY_SUBSTRINGS
 
-    assembled_bytes = json.dumps(assembled, separators=(",", ":")).encode("utf-8")
+    # CR-02 fix: encode with `default=str` so the production path matches the
+    # test path at tests/test_phase_7_4_identity_regression.py:132 AND any
+    # non-JSON-serializable element (datetime, UUID, Pydantic model the SDK
+    # might inject) is coerced to its string repr rather than raising
+    # TypeError mid-sweep — a TypeError here would abort the run BEFORE the
+    # call to OpenAI with a generic Python traceback, surfacing as a 500
+    # with no guardrail diagnostic. We still wrap in try/except as belt-and-
+    # suspenders: if `default=str` itself trips on something exotic, fail
+    # CLOSED with a guardrail-shaped error + counter increment so the
+    # operator sees an obvious phase-74 metric instead of a TypeError stack.
+    try:
+        assembled_bytes = json.dumps(
+            assembled, separators=(",", ":"), default=str,
+        ).encode("utf-8")
+    except TypeError as exc:
+        phase74_input_shape_violations_total.labels(
+            reason="non_json_serializable",
+        ).inc()
+        logger.error(
+            "phase74_input_assembly_non_json",
+            extra={
+                "conversation_id": str(conversation_id),
+                "exc_type": type(exc).__name__,
+                "exc_msg": str(exc)[:500],
+            },
+        )
+        raise ValueError(
+            "Phase 7.4 input assembly produced a non-JSON-serializable element; "
+            f"conversation {conversation_id} aborted before guardrail sweep."
+        ) from exc
+
     for needle in FORBIDDEN_IDENTITY_SUBSTRINGS:
         if needle.encode("utf-8") in assembled_bytes:
             phase74_input_shape_violations_total.labels(reason="identity_leak").inc()
