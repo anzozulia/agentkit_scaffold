@@ -16,7 +16,7 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import DateTime, ForeignKey, Index, Integer, Text
+from sqlalchemy import DateTime, ForeignKey, Index, Integer, Text, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -37,10 +37,18 @@ class RunItem(Base):
     seq: Mapped[int] = mapped_column(Integer, nullable=False)
     item_type: Mapped[str] = mapped_column(Text, nullable=False)
     item_payload: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    # WR-05 fix: keep Python default + server_default in lockstep with the
+    # 9c7d2f3a4e10 migration's `server_default=sa.func.now()`. The Python
+    # default fires when the application supplies the row dict (e.g. through
+    # bulk_insert's Core Insert) and omits created_at; the server_default
+    # fires when raw SQL inserts skip the column. Without the server_default
+    # here, alembic's compare_server_default=True (env.py:70) would emit a
+    # spurious autogenerate diff every time the model is regenerated.
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,
         default=lambda: datetime.now(UTC),
+        server_default=text("NOW()"),
     )
 
     __table_args__ = (
