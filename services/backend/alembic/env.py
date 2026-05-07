@@ -33,6 +33,7 @@ from app.persistence.models import (  # noqa: E402,F401
     chatkit_item,
     chatkit_thread,
     conversation,
+    run_item,           # Phase 7.4 D-12 — WR-07 fix: keep explicit-import block in lockstep
     tool_call,
     turn,
 )
