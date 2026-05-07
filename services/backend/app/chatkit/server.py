@@ -574,7 +574,17 @@ class AgentKitServer(ChatKitServer[AgentKitContext]):
             # session); the original ``exc`` is always re-raised.
             try:
                 await hooks.close_open_turn_with_error(exc)
-            except Exception:
+            except Exception as cleanup_exc:
+                # WR-03 fix: preserve cleanup-error causality so admin logs
+                # show both the original failure AND the cleanup miss. The
+                # cleanup exception is logged via logger.exception (which
+                # captures its own traceback); attaching it as a note on the
+                # original exc keeps the link visible even if a downstream
+                # log aggregator only renders the re-raised `exc`.
+                exc.add_note(
+                    f"D-10 cleanup raised {type(cleanup_exc).__name__}: "
+                    f"{cleanup_exc!s}"
+                )
                 logger.exception(
                     "D-10 cleanup failed; original exception preserved",
                 )
