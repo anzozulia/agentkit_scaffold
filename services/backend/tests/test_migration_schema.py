@@ -26,17 +26,18 @@ import app.persistence.models  # noqa: F401  — side-effect: registers all 8 mo
 from app.persistence.base import Base
 
 
-def test_target_metadata_has_exactly_eight_tables() -> None:
-    """Phase 3 D-08 + Phase 4 D-06: the 8 backend tables — admin_users, agent_configs,
-    conversations, turns, tool_calls, chatkit_threads, chatkit_items, chatkit_attachments.
+def test_target_metadata_has_exactly_nine_tables() -> None:
+    """Phase 3 D-08 + Phase 4 D-06 + Phase 7.4 D-12: the 9 backend tables —
+    admin_users, agent_configs, conversations, turns, tool_calls,
+    chatkit_threads, chatkit_items, chatkit_attachments, run_items.
 
     Plan 04's alembic/env.py asserts len(target_metadata.tables) > 0; this test
     pins the exact count to defend against regressions where a model is added
     or removed without coordination.
     """
     table_names = sorted(Base.metadata.tables.keys())
-    assert len(table_names) == 8, (
-        f"D-06/D-08 violation: expected 8 backend tables, got {len(table_names)}: "
+    assert len(table_names) == 9, (
+        f"D-06/D-08/D-12 violation: expected 9 backend tables, got {len(table_names)}: "
         f"{table_names}"
     )
     expected = sorted([
@@ -48,6 +49,7 @@ def test_target_metadata_has_exactly_eight_tables() -> None:
         "chatkit_threads",
         "chatkit_items",
         "chatkit_attachments",
+        "run_items",
     ])
     assert table_names == expected, (
         f"Unexpected table set:\n  expected: {expected}\n  got: {table_names}"
@@ -158,4 +160,67 @@ def test_phase_7_3_data_wipe_order() -> None:
         assert idx >= 0, f"missing: {needle}"
     assert indices == sorted(indices), (
         f"FK delete order violates D-15: {list(zip(expected_order, indices, strict=True))}"
+    )
+
+
+# ---------------------------------------------------------------------------
+# Phase 7.4 additions — D-12 RunItem model verification.
+# ---------------------------------------------------------------------------
+
+
+def test_phase_7_4_run_items_columns() -> None:
+    """D-12 LOCKED: run_items has the exact 8 columns specified in CONTEXT.
+
+    Asserts each column by name and the type class (dialect-agnostic per the
+    Phase 7.3 customer_id pattern at lines 88-91). All 8 columns are NOT NULL
+    because every replay-store row needs a complete payload.
+    """
+    table = Base.metadata.tables["run_items"]
+    cols = {c.name: c for c in table.columns}
+    expected_names = {
+        "id", "org_id", "conversation_id", "run_id",
+        "seq", "item_type", "item_payload", "created_at",
+    }
+    assert set(cols) == expected_names, (
+        f"D-12 violation: run_items column names mismatch.\n"
+        f"  expected: {sorted(expected_names)}\n  got: {sorted(cols)}"
+    )
+    # Type checks per D-12.
+    assert type(cols["id"].type).__name__ == "Uuid"
+    assert type(cols["org_id"].type).__name__ == "Uuid"
+    assert type(cols["conversation_id"].type).__name__ == "Uuid"
+    assert type(cols["run_id"].type).__name__ == "Uuid"
+    assert type(cols["seq"].type).__name__ == "Integer"
+    assert type(cols["item_type"].type).__name__ == "Text"
+    assert type(cols["item_payload"].type).__name__ == "JSONB"
+    assert type(cols["created_at"].type).__name__ == "DateTime"
+    # Nullability — every column required.
+    for cname, col in cols.items():
+        assert col.nullable is False, (
+            f"D-12 violation: run_items.{cname} must be NOT NULL"
+        )
+
+
+def test_phase_7_4_run_items_composite_index() -> None:
+    """D-12 LOCKED: run_items has the (org_id, conversation_id, seq) composite
+    index for the replay-load access pattern.
+
+    SELECT * FROM run_items WHERE org_id=:o AND conversation_id=:c
+      ORDER BY (run_id, seq)
+    uses this index for index-only scan + ORDER BY without a sort. ADR 0001
+    org_id-first ordering keeps the index fork-safe for multi-tenant deployments.
+    """
+    table = Base.metadata.tables["run_items"]
+    index_by_name = {
+        str(idx.name): idx for idx in table.indexes if idx.name is not None
+    }
+    assert "ix_run_items_org_conv_seq" in index_by_name, (
+        f"D-12 violation: ix_run_items_org_conv_seq missing. "
+        f"present indexes: {sorted(index_by_name)}"
+    )
+    idx = index_by_name["ix_run_items_org_conv_seq"]
+    col_names = [str(c.name) for c in idx.columns]
+    assert col_names == ["org_id", "conversation_id", "seq"], (
+        f"D-12 violation: index columns must be in order "
+        f"['org_id', 'conversation_id', 'seq']; got {col_names}"
     )

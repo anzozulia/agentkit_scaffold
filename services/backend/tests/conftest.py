@@ -60,6 +60,7 @@ from app.persistence.models import (  # noqa: F401
     chatkit_item,
     chatkit_thread,
     conversation,
+    run_item,
     tool_call,
     turn,
 )
@@ -127,7 +128,7 @@ async def _truncate_all(engine: AsyncEngine) -> None:
     """
     async with engine.begin() as conn:
         await conn.execute(text(
-            "TRUNCATE TABLE chatkit_attachments, chatkit_items, chatkit_threads, "
+            "TRUNCATE TABLE run_items, chatkit_attachments, chatkit_items, chatkit_threads, "
             "tool_calls, turns, conversations, agent_configs, admin_users "
             "RESTART IDENTITY CASCADE"
         ))
