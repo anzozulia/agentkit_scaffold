@@ -2,6 +2,8 @@
 
 DO NOT remove unused-import warnings here — these imports are load-bearing
 for Alembic autogenerate (Plan 04). The `__all__` makes intent explicit.
+
+Phase 7.4: run_item added (replay store; D-12).
 """
 from __future__ import annotations
 
@@ -13,6 +15,7 @@ from app.persistence.models import (  # noqa: F401
     chatkit_item,
     chatkit_thread,
     conversation,
+    run_item,
     tool_call,
     turn,
 )
@@ -26,6 +29,7 @@ __all__ = [
     "chatkit_item",
     "chatkit_thread",
     "conversation",
+    "run_item",
     "tool_call",
     "turn",
 ]
