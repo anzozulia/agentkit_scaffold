@@ -176,9 +176,22 @@ def test_respond_uses_load_thread_items_with_limit_20_desc() -> None:
     )
 
 
-def test_respond_calls_simple_to_agent_input() -> None:
+def test_respond_calls_build_input_for_run() -> None:
+    """Phase 7.4: respond() calls build_input_for_run (NOT simple_to_agent_input)
+    as the input-list assembly seam. simple_to_agent_input STAYS imported because
+    build_input_for_run still uses it for the latest user message envelope per
+    RESEARCH §'Replay Assembly Seam' step 5.
+    """
     src = _read_server_source()
-    assert "simple_to_agent_input(items)" in src
+    assert "build_input_for_run(context, thread, user_message)" in src, (
+        "Phase 7.4 line-181 swap missing: respond() should call "
+        "build_input_for_run(context, thread, user_message)"
+    )
+    # The OLD call site MUST be removed (D-Discretion 'removals are removals').
+    assert "simple_to_agent_input(items)" not in src, (
+        "Phase 7.4 'removals are removals' violation: "
+        "old simple_to_agent_input(items) call site still present"
+    )
 
 
 def test_respond_builds_agentcontext_with_request_context() -> None:

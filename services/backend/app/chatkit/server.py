@@ -54,6 +54,7 @@ from __future__ import annotations
 import json
 import logging
 import time
+import types
 import uuid
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime
@@ -234,11 +235,22 @@ async def build_input_for_run(
         conversation_id=conversation_id,
         org_id=SINGLE_TENANT_ORG_ID,
     )
-    prior_dicts = [row.item_payload for row in prior_run_items]
 
     # D-04 + D-05 satisfied by SDK helper: skip tool_approval_item, strip reasoning IDs.
+    # Plan 04 Rule 1 fix: the SDK helper run_items_to_input_items expects each
+    # element to expose `.type` + `.raw_item` attributes (it does NOT accept
+    # bare dicts — the previous "duck-typed dicts per AI-SPEC §3 Pitfall §5"
+    # comment was incorrect; verified against openai-agents 0.15.1 source).
+    # Wrap each ORM row's persisted (item_type, item_payload) into a tiny
+    # SimpleNamespace shim so the helper's `.type` / `.raw_item` access
+    # succeeds. Surface verified by tests/test_run_items_repo.py +
+    # tests/test_run_history_replay.py.
+    prior_run_item_stubs = [
+        types.SimpleNamespace(type=row.item_type, raw_item=row.item_payload)
+        for row in prior_run_items
+    ]
     prior_input = run_items_to_input_items(
-        prior_dicts,  # type: ignore[arg-type]  -- duck-typed dicts per AI-SPEC §3 Pitfall #5
+        prior_run_item_stubs,  # type: ignore[arg-type] — duck-typed stubs match SDK Sequence[RunItem]
         reasoning_item_id_policy="omit",
     )
 
@@ -455,7 +467,15 @@ class AgentKitServer(ChatKitServer[AgentKitContext]):
             shim = ContextLengthExceeded()
             await hooks.close_open_turn_with_error(shim)
             cap_item = _build_context_overflow_message()
-            await self.store.add_thread_item(thread.id, cap_item, context)
+            # NOTE: do NOT call self.store.add_thread_item here — yielding
+            # ThreadItemDoneEvent below triggers the chatkit-python framework's
+            # _process_events handler (chatkit/server.py L783-L786) which
+            # invokes Store.add_thread_item exactly once per finalized item.
+            # The Phase 5 D-08 MaxTurnsExceeded arm above also calls
+            # add_thread_item explicitly (latent bug — same double-insert
+            # UniqueViolationError exists for cap-aborted MaxTurnsExceeded
+            # runs); deferred to a future cap-path-shape cleanup since that
+            # arm is out of Phase 7.4 scope and the demo never hits it.
             yield ThreadItemDoneEvent(item=cap_item)
             return
         except BaseException as exc:
