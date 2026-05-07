@@ -118,6 +118,24 @@ CAP_MESSAGE_TEXT = (
     "or try again?"
 )
 
+# Phase 7.4 debug session phase74-replay-drops-user-msgs:
+# Synthetic RunItem subtype for the per-turn user_message. The SDK's
+# RunResult.new_items contains ONLY items the model produces (assistant text,
+# tool_call, tool_call_output, etc.) — never the input that triggered the run.
+# Without persisting the user_message we lose prior user prompts on replay
+# and turn N+1's input drops them silently.
+#
+# We synthesize a SimpleNamespace stub with this discriminator type before
+# bulk_insert so RunItemRepo treats it like any other item — its raw_item is
+# already a TResponseInputItem dict (the same shape simple_to_agent_input
+# produces), so project_for_persistence's `isinstance(raw, dict)` branch
+# stores the payload verbatim. On replay, build_input_for_run wraps each row
+# in the same SimpleNamespace shape and feeds it to run_items_to_input_items,
+# which falls into its `cast(TResponseInputItem, run_item.raw_item)`
+# passthrough branch (no `to_input_item` method on a SimpleNamespace) and
+# the dict round-trips back into the input= argument unchanged.
+USER_MESSAGE_RUN_ITEM_TYPE = "user_message_item"
+
 
 class ContextLengthExceeded(Exception):
     """Phase 7.4 D-08 internal shim raised by respond() when openai.BadRequestError
@@ -407,19 +425,46 @@ class AgentKitServer(ChatKitServer[AgentKitContext]):
             # Phase 7.4 D-01: success-only post-stream batch INSERT of result.new_items.
             # Cancelled / errored / cap-aborted runs DO NOT reach this point — the buffer
             # is implicitly dropped (no bulk_insert call inside the except arms).
+            #
+            # Debug session phase74-replay-drops-user-msgs fix: the SDK's
+            # result.new_items contains ONLY items the model produced during
+            # this run — never the input user_message that triggered the run.
+            # Persisting only result.new_items therefore silently dropped
+            # every prior user prompt on replay (build_input_for_run's
+            # load_for_replay returned only assistant + tool items). We
+            # prepend a synthetic "user_message_item" stub for THIS turn's
+            # user_message so it round-trips into future turns. raw_item is
+            # the TResponseInputItem dict that simple_to_agent_input
+            # produces — exactly the shape run_items_to_input_items's
+            # passthrough branch expects on replay (no `to_input_item`
+            # method on a SimpleNamespace; helper falls into
+            # `cast(TResponseInputItem, run_item.raw_item)`). D-01
+            # success-only invariant preserved: this path runs only AFTER
+            # the stream loop completes cleanly.
+            items_to_persist: list[object] = list(result.new_items)
+            if user_message is not None:
+                user_input_dicts = await simple_to_agent_input([user_message])
+                user_msg_stubs = [
+                    types.SimpleNamespace(
+                        type=USER_MESSAGE_RUN_ITEM_TYPE,
+                        raw_item=dict(payload),
+                    )
+                    for payload in user_input_dicts
+                ]
+                items_to_persist = [*user_msg_stubs, *items_to_persist]
             run_id = uuid.uuid4()  # D-Discretion default; SDK does not expose a stable run id
             run_item_repo = RunItemRepo(context.db_session)
             await run_item_repo.bulk_insert(
-                items=result.new_items,
+                items=items_to_persist,
                 # W2 fix: str() wrap defends against UserSession.conversation_id being UUID-typed.
                 conversation_id=uuid.UUID(str(context.user_session.conversation_id)),
                 org_id=SINGLE_TENANT_ORG_ID,
                 run_id=run_id,
             )
             # M3: per-item_type Counter observation. Validates D-04 YAGNI assumption.
-            for new_item in result.new_items:
+            for new_item in items_to_persist:
                 phase74_persisted_run_items_total.labels(
-                    item_type=new_item.type,
+                    item_type=new_item.type,  # type: ignore[attr-defined]
                 ).inc()
             # M5: best-effort input-token observation; emit 0 on attribute miss
             # (RESEARCH §"Open Question 5" — acceptable for v1).
