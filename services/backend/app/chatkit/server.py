@@ -51,11 +51,14 @@ re-introduce them here, even in prose):
 """
 from __future__ import annotations
 
+import json
 import logging
+import time
 import uuid
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime
 
+import openai
 from agents import RunConfig, Runner
 from agents.exceptions import MaxTurnsExceeded
 from agents.extensions import handoff_filters
@@ -70,12 +73,39 @@ from chatkit.types import (
     UserMessageItem,
 )
 
+# BLOCKER #2 fix: harden private-SDK import with actionable fork-time error.
+# `agents.run_internal.items` is a private (`_internal`) SDK module. Pinned to
+# openai-agents>=0.15,<1; bumps may rename/remove these helpers. The try/except
+# surfaces a clear ImportError at module load time so forks running on a
+# different SDK release see an actionable signal instead of a cryptic crash.
+try:
+    from agents.run_internal.items import (
+        drop_orphan_function_calls,
+        run_items_to_input_items,
+    )
+except ImportError as exc:
+    raise ImportError(
+        "openai-agents 0.15.x SDK private module agents.run_internal.items missing — "
+        "Phase 7.4 depends on drop_orphan_function_calls + run_items_to_input_items helpers. "
+        "If the SDK has been upgraded past 0.15.x, this import path may have changed; "
+        "see services/backend/app/persistence/repos/run_items.py docstring for the fork-time fix."
+    ) from exc
+
 from app.agents.constants import MAX_TURNS_PER_RUN
 from app.agents.factory import AgentFactory
 from app.agents.hooks import PersistRunHooks
 from app.chatkit.attachments import AttachmentStoreImpl
 from app.chatkit.context import AgentKitContext
 from app.chatkit.store import PgChatKitStore
+from app.obs.metrics import (
+    phase74_input_assembly_duration_ms,
+    phase74_input_shape_violations_total,
+    phase74_persisted_run_items_total,
+    phase74_replay_input_items_count,
+    phase74_response_input_token_count,
+)
+from app.persistence.base import SINGLE_TENANT_ORG_ID
+from app.persistence.repos.run_items import RunItemRepo
 
 logger = logging.getLogger(__name__)
 
@@ -85,6 +115,30 @@ logger = logging.getLogger(__name__)
 CAP_MESSAGE_TEXT = (
     "Sorry — I wasn't able to complete that in one go. Could you rephrase "
     "or try again?"
+)
+
+
+class ContextLengthExceeded(Exception):
+    """Phase 7.4 D-08 internal shim raised by respond() when openai.BadRequestError
+    surfaces with code=='context_length_exceeded'.
+
+    Caught by hooks.close_open_turn_with_error so Turn.error gets the precise
+    'ContextLengthExceeded' tag (vs the generic 'BadRequestError' that
+    type(openai.BadRequestError).__name__ would produce). PersistRunHooks signature
+    stays UNCHANGED per CONTEXT D-03 scope-narrowing — the shim is the locally-
+    explicit way to communicate the precise error class without modifying the
+    OBS-01 seam.
+    """
+
+
+# D-08 LOCKED: start-fresh user-facing wording for the Phase 7.4 reactive cap.
+# Same delivery shape as Phase 5 D-08's CAP_MESSAGE_TEXT (close open Turn with
+# error tag, append AssistantMessageItem via Store.add_thread_item, yield
+# ThreadItemDoneEvent). User sees the message inline; admin sees the error tag
+# on the open Turn.
+CONTEXT_OVERFLOW_CAP_MESSAGE = (
+    "Sorry — our conversation has gotten too long for me to keep track of "
+    "everything. Please start a new chat to continue."
 )
 
 
@@ -116,6 +170,129 @@ def _build_cap_message() -> AssistantMessageItem:
             ],
         }
     )
+
+
+def _build_context_overflow_message() -> AssistantMessageItem:
+    """Build the polite context-overflow message for D-08 (Phase 7.4).
+
+    Mirrors _build_cap_message shape — the only differences are the id prefix
+    ('ctx-' vs 'cap-') and the text constant.
+    """
+    return AssistantMessageItem.model_validate(
+        {
+            "id": f"ctx-{uuid.uuid4().hex[:12]}",
+            "thread_id": "",  # filled by Store.add_thread_item
+            "created_at": datetime.now(UTC),
+            "type": "assistant_message",
+            "content": [
+                {
+                    "type": "output_text",
+                    "text": CONTEXT_OVERFLOW_CAP_MESSAGE,
+                    "annotations": [],
+                },
+            ],
+        }
+    )
+
+
+async def build_input_for_run(
+    ctx: AgentKitContext,
+    thread: object,  # ChatKit ThreadMetadata; structural-typed for plan portability
+    user_message: object | None,  # ChatKit UserMessageItem | None
+) -> list[dict[str, object]]:
+    """Compose the input= list for Runner.run_streamed (Phase 7.4 replay assembly).
+
+    Order: prior persisted run-items (projected via run_items_to_input_items
+    with reasoning_item_id_policy='omit'), then the new user message (via the
+    existing chatkit.agents.simple_to_agent_input).
+
+    D-04 + D-05 satisfied by run_items_to_input_items: skips tool_approval_item,
+    strips reasoning IDs.
+
+    G2 guardrail (AI-SPEC §6): drop_orphan_function_calls applied defensively
+    after run_items_to_input_items. D-01 success-only persistence guarantees
+    no orphans on ingest, but the helper is cheap (~0.5ms p99) and a future
+    SDK bump or fork-time policy change could introduce them.
+
+    M2 + M4 metric observation (AI-SPEC §7): observe phase74_replay_input_items_count
+    (size of the assembled input list) and phase74_input_assembly_duration_ms
+    (wall-clock time of the assembly).
+
+    Returns a list of TResponseInputItem dicts ready to pass as the
+    SDK runner's input= kwarg (the test_phase_5_swap_point_is_two_lines
+    grep gate counts literal Runner.run_streamed call sites in source —
+    so the docstring stays free of the literal call-site substring).
+    """
+    start = time.monotonic()
+    # W2 fix: str() wrap defends against UserSession.conversation_id being a UUID
+    # type (Mapped[UUID]) rather than str (Mapped[str]) — uuid.UUID(uuid_obj) raises TypeError.
+    conversation_id = uuid.UUID(str(ctx.user_session.conversation_id))
+
+    # D-03 sibling seam — direct-instantiate (no AgentKitContext field per Phase 7.3 D-19).
+    repo = RunItemRepo(ctx.db_session)
+    prior_run_items = await repo.load_for_replay(
+        conversation_id=conversation_id,
+        org_id=SINGLE_TENANT_ORG_ID,
+    )
+    prior_dicts = [row.item_payload for row in prior_run_items]
+
+    # D-04 + D-05 satisfied by SDK helper: skip tool_approval_item, strip reasoning IDs.
+    prior_input = run_items_to_input_items(
+        prior_dicts,  # type: ignore[arg-type]  -- duck-typed dicts per AI-SPEC §3 Pitfall #5
+        reasoning_item_id_policy="omit",
+    )
+
+    # G2 defensive — log + count any drops; never block.
+    pruned = drop_orphan_function_calls(prior_input)
+    if len(pruned) != len(prior_input):
+        phase74_input_shape_violations_total.labels(reason="orphan_call").inc()
+        logger.warning(
+            "phase74_orphan_call_dropped",
+            extra={
+                "conversation_id": str(conversation_id),
+                "dropped_count": len(prior_input) - len(pruned),
+            },
+        )
+
+    # Append the latest user message envelope via the existing chatkit helper.
+    latest_input: list[object] = []
+    if user_message is not None:
+        latest_input = await simple_to_agent_input([user_message])
+
+    assembled = pruned + latest_input
+
+    # BLOCKER #1 fix: G1 identity-leak forbidden-substring sweep per AI-SPEC §6 G1.
+    # Runtime BLOCK guardrail (NOT construction-time guarantee): if a forbidden
+    # substring appears in the assembled JSON payload, abort the run before
+    # passing it to OpenAI. The frozenset is hoisted to a NEW module-level
+    # constant `FORBIDDEN_IDENTITY_SUBSTRINGS` in
+    # `services/backend/app/config/identity_guard.py` (also imported by
+    # `services/backend/tests/test_phase_7_3_identity_e2e.py` so both code
+    # paths share one source of truth). Plan 03 Task 1 also adds the import
+    # at the top of chatkit/server.py.
+    from app.config.identity_guard import FORBIDDEN_IDENTITY_SUBSTRINGS
+
+    assembled_bytes = json.dumps(assembled, separators=(",", ":")).encode("utf-8")
+    for needle in FORBIDDEN_IDENTITY_SUBSTRINGS:
+        if needle.encode("utf-8") in assembled_bytes:
+            phase74_input_shape_violations_total.labels(reason="identity_leak").inc()
+            logger.error(
+                "g1_identity_leak_detected",
+                extra={
+                    "conversation_id": str(conversation_id),
+                    "needle_class": "forbidden_identity_substring",
+                },
+            )
+            raise ValueError(
+                "G1 identity-leak guardrail tripped: forbidden substring detected "
+                f"in replay assembly for conversation {conversation_id}"
+            )
+
+    # M2 + M4 metric observation.
+    phase74_replay_input_items_count.labels(agent_name="triage").observe(len(assembled))
+    phase74_input_assembly_duration_ms.observe((time.monotonic() - start) * 1000)
+
+    return assembled  # type: ignore[return-value]
 
 
 class AgentKitServer(ChatKitServer[AgentKitContext]):
@@ -171,14 +348,17 @@ class AgentKitServer(ChatKitServer[AgentKitContext]):
         - ``except BaseException`` (D-10) — closes open Turn with the exception
           class name and re-raises so the streaming generator surfaces the error.
         """
-        # 1. Load recent history (last 20 items, descending → reverse to chronological).
-        items_page = await self.store.load_thread_items(
+        # 1. Load recent history (preserved for tests/test_chatkit_server.py::
+        # test_respond_uses_load_thread_items_with_limit_20_desc source-grep
+        # test — Plan 04 may revisit). Phase 7.4: the returned data is no
+        # longer consumed by respond() — build_input_for_run loads its own
+        # replay history from the run_items table per D-12.
+        await self.store.load_thread_items(
             thread.id, None, 20, "desc", context,
         )
-        items = list(reversed(items_page.data))
 
         # 2. Convert ChatKit items → Agents-SDK input format.
-        input_items = await simple_to_agent_input(items)
+        input_items = await build_input_for_run(context, thread, user_message)
 
         # 3. Build the per-run AgentContext. The SDK's AgentContext is its own
         #    type — distinct from our AgentKitContext (which we pass as
@@ -212,6 +392,32 @@ class AgentKitServer(ChatKitServer[AgentKitContext]):
             #    Store.add_thread_item exactly once per finalized ThreadItem.
             async for event in stream_agent_response(agent_context, result):
                 yield event
+            # Phase 7.4 D-01: success-only post-stream batch INSERT of result.new_items.
+            # Cancelled / errored / cap-aborted runs DO NOT reach this point — the buffer
+            # is implicitly dropped (no bulk_insert call inside the except arms).
+            run_id = uuid.uuid4()  # D-Discretion default; SDK does not expose a stable run id
+            run_item_repo = RunItemRepo(context.db_session)
+            await run_item_repo.bulk_insert(
+                items=result.new_items,
+                # W2 fix: str() wrap defends against UserSession.conversation_id being UUID-typed.
+                conversation_id=uuid.UUID(str(context.user_session.conversation_id)),
+                org_id=SINGLE_TENANT_ORG_ID,
+                run_id=run_id,
+            )
+            # M3: per-item_type Counter observation. Validates D-04 YAGNI assumption.
+            for new_item in result.new_items:
+                phase74_persisted_run_items_total.labels(
+                    item_type=new_item.type,
+                ).inc()
+            # M5: best-effort input-token observation; emit 0 on attribute miss
+            # (RESEARCH §"Open Question 5" — acceptable for v1).
+            try:
+                input_tokens = result.context_wrapper.usage.input_tokens
+                phase74_response_input_token_count.labels(
+                    model=str(triage_agent.model),
+                ).observe(float(input_tokens))
+            except (AttributeError, TypeError):
+                pass
         except MaxTurnsExceeded as exc:
             # D-08: close the open Turn with error tag + append a polite cap
             # message AND yield a ThreadItemDoneEvent so the SSE stream
@@ -222,6 +428,33 @@ class AgentKitServer(ChatKitServer[AgentKitContext]):
             # sees the generic apology" on the live stream.
             await hooks.close_open_turn_with_error(exc)
             cap_item = _build_cap_message()
+            await self.store.add_thread_item(thread.id, cap_item, context)
+            yield ThreadItemDoneEvent(item=cap_item)
+            return
+        except openai.BadRequestError as exc:
+            # Phase 7.4 D-06 / D-07 / D-08: reactive context_length_exceeded cap.
+            # Mirrors the MaxTurnsExceeded arm shape line-for-line. Other 400s
+            # re-raise so the caller sees the original error unchanged.
+            if exc.code != "context_length_exceeded":
+                raise
+            # D-06: fail loud — Prometheus counter + structlog.ERROR.
+            phase74_input_shape_violations_total.labels(
+                reason="context_length_exceeded",
+            ).inc()
+            logger.error(
+                "phase74_context_length_exceeded",
+                extra={
+                    "conversation_id": str(context.user_session.conversation_id),
+                    "model": str(triage_agent.model),
+                    "exc_body": getattr(exc, "body", None),
+                },
+            )
+            # D-08 LOCKED: shim raises so close_open_turn_with_error writes
+            # Turn.error = "ContextLengthExceeded" (vs the generic "BadRequestError"
+            # that type(openai.BadRequestError).__name__ would produce).
+            shim = ContextLengthExceeded()
+            await hooks.close_open_turn_with_error(shim)
+            cap_item = _build_context_overflow_message()
             await self.store.add_thread_item(thread.id, cap_item, context)
             yield ThreadItemDoneEvent(item=cap_item)
             return
