@@ -2,16 +2,16 @@
 gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
-status: executing
-stopped_at: Phase 7.4 context gathered
-last_updated: "2026-05-07T08:58:39.474Z"
-last_activity: 2026-05-07 -- Phase 07.4 execution started
+status: human_uat
+stopped_at: Phase 7.4 verified (status human_needed; REVIEW fixed)
+last_updated: "2026-05-16T00:00:00.000Z"
+last_activity: 2026-05-16 -- backlog-review pass — doc-drift fixes; Phase 7.4 plans + REVIEW closed; HUMAN-UAT outstanding for 7.3 + 7.4
 progress:
   total_phases: 12
-  completed_phases: 10
+  completed_phases: 11
   total_plans: 105
-  completed_plans: 101
-  percent: 96
+  completed_plans: 105
+  percent: 100
 ---
 
 # Project State
@@ -21,14 +21,14 @@ progress:
 See: .planning/PROJECT.md (updated 2026-05-02)
 
 **Core value:** Show clients a working, polished AI customer-support solution that proves we can ship real agentic systems — and give our own team a clean foundation to fork from when starting commercial projects.
-**Current focus:** Phase 07.4 — full-agent-run-history-context-preservation-inserted
+**Current focus:** Phase 8 next — Observability Tooling, Containerisation & Demo Hardening. HUMAN-UAT for 7.3 (4 visual items) and 7.4 (live-LLM 2-turn replay + alembic idempotency in Docker) still outstanding.
 
 ## Current Position
 
-Phase: 07.4 (full-agent-run-history-context-preservation-inserted) — EXECUTING
-Plan: 1 of 4
-Status: Executing Phase 07.4
-Last activity: 2026-05-07 -- Phase 07.4 execution started
+Phase: 07.4 (full-agent-run-history-context-preservation-inserted) — COMPLETE (verification status: human_needed; REVIEW status: fixed)
+Plan: 4 of 4 (all merged)
+Status: Awaiting HUMAN-UAT closeout for 7.3 + 7.4; Phase 8 not yet planned
+Last activity: 2026-05-16 -- doc-drift sweep; ROADMAP / STATE / PROJECT realigned with actual git history
 
 Progress: [██████████] 100%
 
@@ -53,7 +53,9 @@ Progress: [██████████] 100%
 | 06 | 6  | - | - |
 | 07 | 17 | - | - |
 | 07.1 | 7 | - | - |
+| 07.2 | 14 | - | - |
 | 07.3 | 5 | - | - |
+| 07.4 | 4 | - | - |
 
 **Recent Trend:**
 

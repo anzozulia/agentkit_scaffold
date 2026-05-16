@@ -23,7 +23,8 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 7: Frontends — User Chat + Admin Panel** - User pre-chat + ChatKit panel and admin login/dashboard/conversations/agents pages, built in parallel (completed 2026-05-05)
 - [x] **Phase 7.1: Phase 7 Gap Closure (INSERTED)** - Lock in 6 UAT hotfixes with regression tests; close plan-spec drift discovered when running real ChatKit messages end-to-end (completed 2026-05-05)
 - [x] **Phase 7.2: Admin Panel Polish + Backend Bug Fixes (INSERTED)** - Admin-FE layout/dark-mode/formatting/feature-removal sweep + 5 backend bugs blocking demo readiness (agents 405, broken WebSocket live updates, broken duration KPIs, frozen "active" status, Turn-detail ValueError) (completed 2026-05-06; UAT polish bundle: dot date separator, dashboard s/ms, chat-card scroll containment, flatpickr DateRangePicker swap, dark-theme sweep)
-- [ ] **Phase 7.3: User Identity Architecture + Search-Products Spec Change (INSERTED)** - Mint a stable user_id at name submit; thread it through `RequestContext` so CRM tool calls happen on behalf of the user implicitly (no user_id arg in `function_tool` signatures, no user_id in agent prompts); rework `search_products` to drop the `q` parameter so AI fetches the catalog when uncertain
+- [x] **Phase 7.3: User Identity Architecture + Search-Products Spec Change (INSERTED)** - Mint a stable customer_id at name submit; thread it through `RequestContext` so CRM tool calls happen on behalf of the user implicitly (no user_id arg in `function_tool` signatures, no user_id in agent prompts); rework `search_products` to drop the `q` parameter so AI fetches the catalog when uncertain (completed 2026-05-06; HUMAN-UAT pending for 4 visual items)
+- [x] **Phase 7.4: Full Agent Run-History Context Preservation (INSERTED)** - Persist every RunItem (tool calls/outputs, reasoning, handoffs) and replay the full ordered sequence into `Runner.run_streamed()` so follow-up turns retain prior tool context (completed 2026-05-07; REVIEW status: fixed; HUMAN-UAT pending for live-LLM 2-turn replay + alembic idempotency)
 - [ ] **Phase 8: Observability Tooling, Containerisation & Demo Hardening** - Grafana provisioning, Dockerfiles + compose profiles, realistic seed, deviation-tested `make demo`, fork checklist finalised
 
 ## Phase Details
@@ -449,7 +450,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8
 | 6. Admin REST + WebSocket Live Stream | 6/6 | Complete   | 2026-05-04 |
 | 7. Frontends — User Chat + Admin Panel | 17/17 | Complete (HUMAN-UAT pending) | 2026-05-05 |
 | 7.1. Phase 7 Gap Closure (INSERTED) | 7/7 | Complete | 2026-05-05 |
-| 7.2. Admin Polish + Backend Bug Fixes (INSERTED) | 0/13 | Planned | - |
-| 7.3. User Identity Architecture + Search-Products Spec Change (INSERTED) | 0/5 | Planned | - |
-| 7.4. Full Agent Run-History Context Preservation (INSERTED) | 0/TBD | Planned | - |
+| 7.2. Admin Polish + Backend Bug Fixes (INSERTED) | 14/14 | Complete | 2026-05-06 |
+| 7.3. User Identity Architecture + Search-Products Spec Change (INSERTED) | 5/5 | Complete (HUMAN-UAT pending) | 2026-05-06 |
+| 7.4. Full Agent Run-History Context Preservation (INSERTED) | 4/4 | Complete (REVIEW fixed; HUMAN-UAT pending) | 2026-05-07 |
 | 8. Observability Tooling, Containerisation & Demo Hardening | 0/TBD | Not started | - |
