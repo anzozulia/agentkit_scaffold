@@ -109,6 +109,7 @@ async def place_order(payload: OrderCreate, session: SessionDep) -> OrderRead:
         items.append(OrderItem(
             product_id=prod.id,
             product_slug=prod.slug,
+            product_name=prod.name,       # quick-260517-tmj snapshot (mirrors D-02 customer_name)
             quantity=it.quantity,
             price_cents_snapshot=snap,
         ))

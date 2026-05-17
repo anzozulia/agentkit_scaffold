@@ -24,7 +24,8 @@ async def _make_shipped_order(session, slug: str = "ret-test"):
         placed_at=datetime.now(UTC),
         org_id=SINGLE_TENANT_ORG_ID,
         items=[OrderItem(
-            product_id=prod.id, product_slug=slug, quantity=1, price_cents_snapshot=100,
+            product_id=prod.id, product_slug=slug, product_name="P",
+            quantity=1, price_cents_snapshot=100,
             org_id=SINGLE_TENANT_ORG_ID,
         )],
     )

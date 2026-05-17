@@ -34,6 +34,7 @@ async def test_place_order_happy_path(client, session):
     assert len(body["items"]) == 1
     assert body["items"][0]["product_slug"] == "apple"
     assert body["items"][0]["price_cents_snapshot"] == 1000
+    assert body["items"][0]["product_name"] == "Яблуко"  # quick-260517-tmj snapshot
 
 
 @pytest.mark.asyncio
@@ -77,7 +78,8 @@ async def test_cancel_order_409_when_shipped(client, session):
         placed_at=datetime.now(UTC),
         org_id=SINGLE_TENANT_ORG_ID,
         items=[OrderItem(
-            product_id=prod.id, product_slug="x", quantity=1, price_cents_snapshot=100,
+            product_id=prod.id, product_slug="x", product_name="X",
+            quantity=1, price_cents_snapshot=100,
             org_id=SINGLE_TENANT_ORG_ID,
         )],
     )
@@ -103,7 +105,8 @@ async def test_cancel_order_happy_path(client, session):
         placed_at=datetime.now(UTC),
         org_id=SINGLE_TENANT_ORG_ID,
         items=[OrderItem(
-            product_id=prod.id, product_slug="y", quantity=1, price_cents_snapshot=50,
+            product_id=prod.id, product_slug="y", product_name="Y",
+            quantity=1, price_cents_snapshot=50,
             org_id=SINGLE_TENANT_ORG_ID,
         )],
     )
@@ -130,7 +133,8 @@ async def test_list_orders_by_customer_name_ilike(client, session):
         placed_at=datetime.now(UTC),
         org_id=SINGLE_TENANT_ORG_ID,
         items=[OrderItem(
-            product_id=prod.id, product_slug="z", quantity=1, price_cents_snapshot=100,
+            product_id=prod.id, product_slug="z", product_name="Z",
+            quantity=1, price_cents_snapshot=100,
             org_id=SINGLE_TENANT_ORG_ID,
         )],
     )
@@ -178,8 +182,8 @@ async def test_get_order_tracking_success_statuses(
         placed_at=datetime.now(UTC),
         org_id=SINGLE_TENANT_ORG_ID,
         items=[OrderItem(
-            product_id=prod.id, product_slug=prod.slug, quantity=1,
-            price_cents_snapshot=100, org_id=SINGLE_TENANT_ORG_ID,
+            product_id=prod.id, product_slug=prod.slug, product_name=prod.name,
+            quantity=1, price_cents_snapshot=100, org_id=SINGLE_TENANT_ORG_ID,
         )],
     )
     session.add(order)
@@ -207,8 +211,8 @@ async def test_get_order_tracking_409_when_cancelled(client, session):
         placed_at=datetime.now(UTC),
         org_id=SINGLE_TENANT_ORG_ID,
         items=[OrderItem(
-            product_id=prod.id, product_slug=prod.slug, quantity=1,
-            price_cents_snapshot=100, org_id=SINGLE_TENANT_ORG_ID,
+            product_id=prod.id, product_slug=prod.slug, product_name=prod.name,
+            quantity=1, price_cents_snapshot=100, org_id=SINGLE_TENANT_ORG_ID,
         )],
     )
     session.add(order)
@@ -216,3 +220,39 @@ async def test_get_order_tracking_409_when_cancelled(client, session):
 
     r = await client.get(f"/api/orders/{order.id}/tracking")
     assert r.status_code == 409
+
+
+@pytest.mark.asyncio
+async def test_place_order_product_name_snapshot_survives_rename(client, session):
+    """quick-260517-tmj: renaming the Product post-placement leaves the
+    OrderItem.product_name intact — the snapshot is captured at place-time,
+    not joined live. Mirrors the D-02 customer_name denorm pattern."""
+    session.add_all([
+        Customer(name="Олена", email="olena-snap@example.com", org_id=SINGLE_TENANT_ORG_ID),
+        Product(slug="bar-150g", name="Шоколадний батончик 150г",
+                price_cents=8000, in_stock=True, org_id=SINGLE_TENANT_ORG_ID),
+    ])
+    await session.commit()
+
+    # 1. Place an order — product_name should snapshot the original name.
+    r = await client.post("/api/orders", json={
+        "customer_email": "olena-snap@example.com",
+        "items": [{"product_slug": "bar-150g", "quantity": 1}],
+    })
+    assert r.status_code == 201, r.text
+    order_id = r.json()["id"]
+    assert r.json()["items"][0]["product_name"] == "Шоколадний батончик 150г"
+
+    # 2. Rename the product (a future re-brand) — Product.name changes.
+    from sqlalchemy import update
+    await session.execute(
+        update(Product).where(Product.slug == "bar-150g").values(
+            name="Шоколадний батончик 150г (rebranded)",
+        ),
+    )
+    await session.commit()
+
+    # 3. Re-fetch the order — the OrderItem snapshot must remain the ORIGINAL name.
+    r2 = await client.get(f"/api/orders/{order_id}")
+    assert r2.status_code == 200
+    assert r2.json()["items"][0]["product_name"] == "Шоколадний батончик 150г"
