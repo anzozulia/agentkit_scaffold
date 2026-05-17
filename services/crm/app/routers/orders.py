@@ -177,10 +177,10 @@ async def get_order_tracking(
     computed deterministically from the order's status + placed_at so the
     Order Lookup specialist's get_order_tracking tool resolves to a plausible
     payload for the demo. The mapping:
-      - PENDING / PAID  -> "label_created"
-      - SHIPPED         -> "in_transit" (last_update = placed_at + 1 day)
-      - DELIVERED       -> "delivered"  (last_update = placed_at + 3 days)
-      - CANCELLED       -> 409 (no tracking for a cancelled order)
+      - PENDING / CONFIRMED  -> "label_created"
+      - SHIPPED              -> "in_transit" (last_update = placed_at + 1 day)
+      - DELIVERED            -> "delivered"  (last_update = placed_at + 3 days)
+      - CANCELLED            -> 409 (no tracking for a cancelled order)
     """
     order = (await session.execute(
         select(Order).where(Order.id == order_id),
@@ -191,7 +191,7 @@ async def get_order_tracking(
         raise HTTPException(409, "Cancelled orders have no tracking")
     status_map = {
         OrderStatus.PENDING: ("label_created", timedelta(0)),
-        OrderStatus.PAID: ("label_created", timedelta(0)),
+        OrderStatus.CONFIRMED: ("label_created", timedelta(0)),
         OrderStatus.SHIPPED: ("in_transit", timedelta(days=1)),
         OrderStatus.DELIVERED: ("delivered", timedelta(days=3)),
     }

@@ -32,7 +32,7 @@ from pydantic import BaseModel, ConfigDict
 
 class OrderStatus(str, Enum):  # noqa: UP042  # mirror CRM-side native-ENUM convention
     PENDING = "pending"
-    PAID = "paid"
+    CONFIRMED = "confirmed"
     SHIPPED = "shipped"
     DELIVERED = "delivered"
     CANCELLED = "cancelled"

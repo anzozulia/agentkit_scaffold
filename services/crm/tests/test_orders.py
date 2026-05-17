@@ -143,3 +143,76 @@ async def test_list_orders_by_customer_name_ilike(client, session):
     body = r.json()
     assert body["total"] == 1
     assert body["items"][0]["customer_name"] == "Олена Мельник"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("order_status", "expected_tracking_status"),
+    [
+        (OrderStatus.PENDING, "label_created"),
+        (OrderStatus.CONFIRMED, "label_created"),
+        (OrderStatus.SHIPPED, "in_transit"),
+        (OrderStatus.DELIVERED, "delivered"),
+    ],
+)
+async def test_get_order_tracking_success_statuses(
+    client, session, order_status, expected_tracking_status,
+):
+    """GET /api/orders/{id}/tracking covers every non-cancelled status.
+
+    Regression for the OrderStatus.PAID typo at routers/orders.py:194 — the
+    status_map referenced a non-existent enum member, so the endpoint crashed
+    with AttributeError on EVERY tracking lookup regardless of order status.
+    Parametrised across all 4 success statuses so the next contract drift gets
+    caught by the test suite, not by a confused demo user.
+    """
+    cust = Customer(name="T", email=f"t-{order_status.value}@example.com",
+                    org_id=SINGLE_TENANT_ORG_ID)
+    prod = Product(slug=f"trk-{order_status.value}", name="Trk",
+                   price_cents=100, in_stock=True, org_id=SINGLE_TENANT_ORG_ID)
+    session.add_all([cust, prod])
+    await session.flush()
+    order = Order(
+        customer_id=cust.id, customer_name=cust.name, customer_email=cust.email,
+        status=order_status, total_cents=100,
+        placed_at=datetime.now(UTC),
+        org_id=SINGLE_TENANT_ORG_ID,
+        items=[OrderItem(
+            product_id=prod.id, product_slug=prod.slug, quantity=1,
+            price_cents_snapshot=100, org_id=SINGLE_TENANT_ORG_ID,
+        )],
+    )
+    session.add(order)
+    await session.commit()
+
+    r = await client.get(f"/api/orders/{order.id}/tracking")
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["status"] == expected_tracking_status
+    assert body["carrier"] == "DemoExpress"
+    assert body["tracking_number"].startswith("TR-")
+
+
+@pytest.mark.asyncio
+async def test_get_order_tracking_409_when_cancelled(client, session):
+    """Cancelled orders have no tracking — 409 per the docstring contract."""
+    cust = Customer(name="C", email="c@example.com", org_id=SINGLE_TENANT_ORG_ID)
+    prod = Product(slug="trk-cancel", name="Trk", price_cents=100,
+                   in_stock=True, org_id=SINGLE_TENANT_ORG_ID)
+    session.add_all([cust, prod])
+    await session.flush()
+    order = Order(
+        customer_id=cust.id, customer_name=cust.name, customer_email=cust.email,
+        status=OrderStatus.CANCELLED, total_cents=100,
+        placed_at=datetime.now(UTC),
+        org_id=SINGLE_TENANT_ORG_ID,
+        items=[OrderItem(
+            product_id=prod.id, product_slug=prod.slug, quantity=1,
+            price_cents_snapshot=100, org_id=SINGLE_TENANT_ORG_ID,
+        )],
+    )
+    session.add(order)
+    await session.commit()
+
+    r = await client.get(f"/api/orders/{order.id}/tracking")
+    assert r.status_code == 409
