@@ -137,3 +137,20 @@ class ReturnResponse(BaseModel):
     status: ReturnStatus
     opened_at: datetime
     resolved_at: datetime | None = None
+
+
+# ---- Customers (Phase quick-260517-k7a) ----------------------------------
+
+class CustomerResponse(BaseModel):
+    """Phase quick-260517-k7a — mirror of CRM-side CustomerRead.
+
+    Matches services/crm/app/schemas/customers.py:CustomerRead (id / name /
+    email / created_at). Email is plain ``str`` (not ``EmailStr``) because
+    Phase 7.3 D-03 LOCKED synthetic emails on ``.local`` TLD which
+    ``email-validator`` rejects — same rationale as the CRM side.
+    """
+    model_config = ConfigDict(extra="forbid")
+    id: uuid.UUID
+    name: str
+    email: str
+    created_at: datetime
