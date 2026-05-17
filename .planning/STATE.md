@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-05-02)
 Phase: 07.4 (full-agent-run-history-context-preservation-inserted) — COMPLETE (verification status: human_needed; REVIEW status: fixed)
 Plan: 4 of 4 (all merged)
 Status: Awaiting HUMAN-UAT closeout for 7.3 + 7.4; Phase 8 not yet planned
-Last activity: 2026-05-16 -- doc-drift sweep; ROADMAP / STATE / PROJECT realigned with actual git history
+Last activity: 2026-05-17 -- Completed quick task 260517-i8g: Switch demo agent to Ukrainian mono agent; keep multi-agent code intact for forks
 
 Progress: [██████████] 100%
 
@@ -203,6 +203,7 @@ None yet.
 | 260506-waz | Live-update Conversation overview totals + date picker hotfix | 2026-05-06 | 1f9ea3c | [260506-waz-live-update-conversation-overview-totals](./quick/260506-waz-live-update-conversation-overview-totals/) |
 | 260506-wub | Turn details: scroll body + sticky close header + format dates | 2026-05-06 | 821d3bd | [260506-wub-turn-details-scroll-body-sticky-header-c](./quick/260506-wub-turn-details-scroll-body-sticky-header-c/) |
 | 260507-0hl | Fix last_activity_at bump + InfoCard total messages source (Bug A + Bug C from conv-overview-totals-mismatch debug) | 2026-05-07 | 08469f9 | [260507-0hl-fix-last-activity-at-bump-infocard-total](./quick/260507-0hl-fix-last-activity-at-bump-infocard-total/) |
+| 260517-i8g | Switch demo agent to Ukrainian mono agent; keep multi-agent code intact for forks | 2026-05-17 | 08e99cc | [260517-i8g-switch-demo-agent-to-ukrainian-mono-agen](./quick/260517-i8g-switch-demo-agent-to-ukrainian-mono-agen/) |
 
 ### Blockers/Concerns
 
