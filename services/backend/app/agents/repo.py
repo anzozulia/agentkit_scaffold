@@ -29,7 +29,13 @@ class AgentRepo:
         self._db = db
 
     async def get_all_by_key(self) -> dict[str, AgentConfig]:
-        """Single SELECT — returns ``dict[key, AgentConfig]`` for the 4 rows.
+        """Returns ``dict[key, AgentConfig]`` for whatever rows are present.
+
+        Quick-260517-i8g relaxed contract: only ``triage`` is required —
+        ``order``/``catalog``/``returns`` may be absent (mono-agent demo).
+        The factory branches mono vs multi based on which keys are present;
+        absence of ``triage`` always fails loudly because every code path
+        through the factory needs at least one agent definition.
 
         AI-05 SC3: no caching across requests. Each call hits the DB.
         """
@@ -41,11 +47,11 @@ class AgentRepo:
         cfgs = {row.key: row for row in rows}
         # Defensive: factory KeyError otherwise. Per PATTERNS §"app/agents/repo.py
         # Differences from analog" — fail loudly if `make seed-agents` was never
-        # run.
-        missing = {"triage", "order", "catalog", "returns"} - cfgs.keys()
-        if missing:
+        # run. Quick-260517-i8g D-2(a): the mono demo only requires the
+        # ``triage`` row, so the missing-key check narrows to that single key.
+        if "triage" not in cfgs:
             raise RuntimeError(
-                f"agent_configs missing keys {sorted(missing)}; "
+                "agent_configs missing required key 'triage'; "
                 "run `make seed-agents` to populate.",
             )
         return cfgs

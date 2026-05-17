@@ -12,11 +12,13 @@ MAX_TURNS_PER_RUN inside ``respond()`` via the plan-05-08 swap.
 from __future__ import annotations
 
 __all__ = [
+    "ANTI_HALLUC_MONO_UK",
     "ANTI_HALLUC_SUBAGENT",
     "ANTI_HALLUC_TRIAGE",
     "DEFAULT_SUBAGENT_MODEL",
     "DEFAULT_TRIAGE_MODEL",
     "IDENTITY_BINDING_DIRECTIVE",
+    "IDENTITY_BINDING_DIRECTIVE_UK",
     "MAX_TURNS_PER_RUN",
 ]
 
@@ -62,4 +64,31 @@ IDENTITY_BINDING_DIRECTIVE: str = (
     "list_orders or place_return directly. You may still ask about a "
     "specific order id when the user mentions an order they did not "
     "place themselves."
+)
+
+
+# Quick-260517-i8g LOCKED Ukrainian variant — body verbatim from
+# UKRAINIAN-PROMPT.md; do NOT paraphrase. Em-dashes (U+2014) in the source
+# markdown were normalised to en-dashes (U+2013) when copied here per the
+# user instruction "Use en-dash '–' (U+2013), not em-dash '—' (U+2014),
+# throughout" (UKRAINIAN-PROMPT.md §"Notes for the executor"). Straight
+# apostrophes (U+0027) — NOT curly quotes (U+2019).
+IDENTITY_BINDING_DIRECTIVE_UK: str = (
+    "Ти спілкуєшся з конкретним клієнтом, особу якого вже визначено "
+    "автоматично – твої тулзи знають, хто питає. НЕ запитуй ім'я, "
+    "customer id, email чи інші поля, які ідентифікують клієнта, і "
+    "НЕ передавай їх як аргументи інструментів. Наприклад, не пиши "
+    "'Як вас звати?' чи 'Підкажіть ваш customer id' – викликай "
+    "`list_my_orders` або `create_return` напряму. Можна попросити "
+    "конкретний номер замовлення лише якщо користувач згадує "
+    "замовлення, яке йому не належить."
+)
+
+
+# Quick-260517-i8g LOCKED Ukrainian variant — body verbatim from
+# UKRAINIAN-PROMPT.md; do NOT paraphrase.
+ANTI_HALLUC_MONO_UK: str = (
+    "Якщо ти не знаєш відповіді або тулзи не повернули потрібних "
+    "даних – скажи це прямо. Не вигадуй номери замовлень, ціни, "
+    "імена клієнтів, статуси доставки чи політики повернень."
 )
