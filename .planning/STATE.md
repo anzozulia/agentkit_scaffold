@@ -3,15 +3,15 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: human_uat
-stopped_at: Phase 7.4 verified (status human_needed; REVIEW fixed)
-last_updated: "2026-05-16T00:00:00.000Z"
-last_activity: 2026-05-16 -- backlog-review pass — doc-drift fixes; Phase 7.4 plans + REVIEW closed; HUMAN-UAT outstanding for 7.3 + 7.4
+stopped_at: Phase 7.4 complete (HUMAN-UAT outstanding for 7.3 + 7.4); 8 demo-polish quick tasks landed 2026-05-17..18
+last_updated: "2026-05-18T00:00:00.000Z"
+last_activity: 2026-05-18 -- doc-state audit + untracked-file triage; STATE.md frontmatter refresh
 progress:
   total_phases: 12
   completed_phases: 11
   total_plans: 105
   completed_plans: 105
-  percent: 100
+  percent: 92
 ---
 
 # Project State
@@ -59,7 +59,8 @@ Progress: [██████████] 100%
 
 **Recent Trend:**
 
-- Last 5 plans: 06-02, 06-03, 06-04, 06-05, 06-06 (all green; 06-06 closed Phase 6 with the single sanctioned WS endpoint + 401-inheritance test; full backend suite 253 passed + 1 skipped post-phase, zero regressions)
+- Last 5 quick tasks (2026-05-17..18): 260517-i8g (mono UA agent), 260517-k7a (place_order + customer info tools + G1 sweep narrowing), 260517-tmj (product_name snapshot + UA presentation rules), 260517-wha (dashboard chart date formatting), fast-2026-05-17 (CRM OrderStatus enum fix). Trend: rapid demo-polish surface from live testing.
+- Last 5 phase plans: 06-02, 06-03, 06-04, 06-05, 06-06 (all green; 06-06 closed Phase 6 with the single sanctioned WS endpoint + 401-inheritance test; full backend suite 253 passed + 1 skipped post-phase, zero regressions)
 - Phase 6 follow-up: 12 code-review findings (4 BLOCKER + 8 WARNING) auto-fixed in 13 atomic commits via `gsd-code-fixer`; REVIEW.md `status: fixed`; full suite still 253 passed + 1 skipped
 - Trend: stable; per-plan SUMMARY files cite captured metrics
 - Phase 6 plan 01 (Wave 0 foundation) duration: ~7 min for 3 tasks + 11 files
@@ -208,6 +209,7 @@ None yet.
 | fast-2026-05-17 | fix(crm): align OrderStatus enum with CRM-side values (PAID → CONFIRMED); get_order_tracking no longer crashes; 5 regression tests added | 2026-05-17 | 223e04f | — |
 | 260517-tmj | product_name snapshot on OrderItem + ProductAvailability.name + Ukrainian presentation rules (translate statuses, native datetime, truncate UUIDs, never show slugs) | 2026-05-17 | 0cff970 | [260517-tmj-product-names-in-order-responses-ukraini](./quick/260517-tmj-product-names-in-order-responses-ukraini/) |
 | 260517-wha | format dashboard chart X-axis dates: granularity-aware tick (HH:mm / DD.MM) + full HH:MM DD.MM.YYYY tooltip; no more raw ISO timestamps on the dashboard | 2026-05-17 | 9da8e1d | [260517-wha-format-dashboard-chart-dates-in-ukrainia](./quick/260517-wha-format-dashboard-chart-dates-in-ukrainia/) |
+| fast-2026-05-18 | doc-state audit + untracked-file triage: gitignore .claude/, track kickoff brief + reference parser, refresh stale STATE.md frontmatter (last_updated, last_activity, stopped_at, recent trend, percent) | 2026-05-18 | 1da07a7 | — |
 
 ### Blockers/Concerns
 
