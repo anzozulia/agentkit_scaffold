@@ -301,27 +301,37 @@ async def build_input_for_run(
 
     # BLOCKER #1 fix: G1 identity-leak forbidden-substring sweep per AI-SPEC §6 G1.
     # Runtime BLOCK guardrail (NOT construction-time guarantee): if a forbidden
-    # substring appears in the assembled JSON payload, abort the run before
-    # passing it to OpenAI. The frozenset is hoisted to a NEW module-level
-    # constant `FORBIDDEN_IDENTITY_SUBSTRINGS` in
+    # substring appears in the assembled payload, abort the run before passing
+    # it to OpenAI. The frozenset is hoisted to a NEW module-level constant
+    # `FORBIDDEN_IDENTITY_SUBSTRINGS` in
     # `services/backend/app/config/identity_guard.py` (also imported by
     # `services/backend/tests/test_phase_7_3_identity_e2e.py` so both code
     # paths share one source of truth). Plan 03 Task 1 also adds the import
     # at the top of chatkit/server.py.
+    #
+    # Quick-260517-k7a: this sweep is NARROWED — see the per-item loop below.
+    # The historic whole-bytes loop has been replaced; only per-item
+    # ``function_call.arguments`` strings are now swept.
     from app.config.identity_guard import FORBIDDEN_IDENTITY_SUBSTRINGS
 
-    # CR-02 fix: encode with `default=str` so the production path matches the
-    # test path at tests/test_phase_7_4_identity_regression.py:132 AND any
-    # non-JSON-serializable element (datetime, UUID, Pydantic model the SDK
-    # might inject) is coerced to its string repr rather than raising
-    # TypeError mid-sweep — a TypeError here would abort the run BEFORE the
-    # call to OpenAI with a generic Python traceback, surfacing as a 500
-    # with no guardrail diagnostic. We still wrap in try/except as belt-and-
-    # suspenders: if `default=str` itself trips on something exotic, fail
-    # CLOSED with a guardrail-shaped error + counter increment so the
-    # operator sees an obvious phase-74 metric instead of a TypeError stack.
+    # CR-02 fix: encode with `default=str` so any non-JSON-serializable element
+    # (datetime, UUID, Pydantic model the SDK might inject) is coerced to its
+    # string repr rather than raising TypeError mid-sweep — a TypeError here
+    # would abort the run BEFORE the call to OpenAI with a generic Python
+    # traceback, surfacing as a 500 with no guardrail diagnostic. Wrapped in
+    # try/except as belt-and-suspenders: if `default=str` itself trips on
+    # something exotic, fail CLOSED with a guardrail-shaped error + counter
+    # increment so the operator sees an obvious phase-74 metric instead of a
+    # TypeError stack.
+    #
+    # Quick-260517-k7a: the resulting ``_assembled_bytes`` variable is no
+    # longer consumed by the substring sweep (the per-item ``arguments`` loop
+    # below replaced it). We keep the ``json.dumps`` call as the implicit
+    # "is this assembled list JSON-serialisable?" probe — if the SDK starts
+    # injecting non-serialisable run items in a future bump, the guardrail
+    # still fires CLOSED here before the run reaches OpenAI.
     try:
-        assembled_bytes = json.dumps(
+        _assembled_bytes = json.dumps(  # noqa: F841 — JSON-serialisability probe; not consumed
             assembled, separators=(",", ":"), default=str,
         ).encode("utf-8")
     except TypeError as exc:
@@ -341,20 +351,42 @@ async def build_input_for_run(
             f"conversation {conversation_id} aborted before guardrail sweep."
         ) from exc
 
-    for needle in FORBIDDEN_IDENTITY_SUBSTRINGS:
-        if needle.encode("utf-8") in assembled_bytes:
-            phase74_input_shape_violations_total.labels(reason="identity_leak").inc()
-            logger.error(
-                "g1_identity_leak_detected",
-                extra={
-                    "conversation_id": str(conversation_id),
-                    "needle_class": "forbidden_identity_substring",
-                },
-            )
-            raise ValueError(
-                "G1 identity-leak guardrail tripped: forbidden substring detected "
-                f"in replay assembly for conversation {conversation_id}"
-            )
+    # Quick-260517-k7a — G1 sweep narrowing.
+    # Phase 7.4 D-12 stores full function_call_output dicts in run_items; those
+    # legitimately contain ``customer_id`` keys (the CRM's order/return-response
+    # payloads). The Phase 7.4 whole-bytes sweep false-tripped on this. Narrow
+    # the runtime sweep to per-item ``function_call.arguments`` strings — the
+    # ONLY surface where forbidden field names would actually mean an
+    # identity leak (Phase 7.3 D-12 / D-14 invariant: the LLM must never
+    # PASS identity through tool arguments). Tool RESPONSE payloads are
+    # admin-observable and carry identity by design; sweeping them was the
+    # original wrong cut. The ``phase74_input_shape_violations_total
+    # {reason="identity_leak"}`` counter label is preserved (no Grafana panel
+    # break). The non-JSON-serializable TypeError guard above stays as-is.
+    for item in assembled:
+        if not isinstance(item, dict):
+            continue
+        if item.get("type") != "function_call":
+            continue
+        args_str = item.get("arguments")
+        if not isinstance(args_str, str):
+            continue
+        for needle in FORBIDDEN_IDENTITY_SUBSTRINGS:
+            if needle in args_str:
+                phase74_input_shape_violations_total.labels(reason="identity_leak").inc()
+                logger.error(
+                    "g1_identity_leak_detected",
+                    extra={
+                        "conversation_id": str(conversation_id),
+                        "needle_class": "forbidden_identity_substring",
+                        "tool_call_id": item.get("call_id"),
+                    },
+                )
+                raise ValueError(
+                    "G1 identity-leak guardrail tripped: forbidden field name "
+                    f"{needle!r} detected in function_call arguments for "
+                    f"conversation {conversation_id}"
+                )
 
     # M2 + M4 metric observation.
     phase74_replay_input_items_count.labels(agent_name="triage").observe(len(assembled))
