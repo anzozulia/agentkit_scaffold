@@ -36,8 +36,10 @@ async def test_place_order_happy_path() -> None:
         "total_cents": 4500,
         "placed_at": "2026-05-17T12:00:00Z",
         "items": [
-            {"product_slug": "tea-150g", "quantity": 2, "price_cents_snapshot": 1500},
-            {"product_slug": "cookie-pack", "quantity": 1, "price_cents_snapshot": 1500},
+            {"product_slug": "tea-150g", "product_name": "Чай 150г",
+             "quantity": 2, "price_cents_snapshot": 1500},
+            {"product_slug": "cookie-pack", "product_name": "Пачка печива",
+             "quantity": 1, "price_cents_snapshot": 1500},
         ],
     }
 

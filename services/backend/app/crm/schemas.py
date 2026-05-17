@@ -41,6 +41,7 @@ class OrderStatus(str, Enum):  # noqa: UP042  # mirror CRM-side native-ENUM conv
 class OrderItemResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
     product_slug: str
+    product_name: str         # quick-260517-tmj — mirrors CRM OrderItemRead.product_name
     quantity: int
     price_cents_snapshot: int
 
@@ -113,9 +114,16 @@ class ProductsTruncatedPage(BaseModel):
 
 
 class ProductAvailabilityResponse(BaseModel):
-    """Phase 5 BL-02 — mirror of CRM's GET /api/products/{slug}/availability."""
+    """Phase 5 BL-02 — mirror of CRM's GET /api/products/{slug}/availability.
+
+    quick-260517-tmj: added ``name`` so the agent gets a display label without
+    a second get_product() round-trip — the mono-agent prompt's "ВІДОБРАЖЕННЯ
+    ДАНИХ КОРИСТУВАЧУ" rules require Ukrainian names, never slugs, in user-facing
+    responses.
+    """
     model_config = ConfigDict(extra="forbid")
     slug: str
+    name: str                 # quick-260517-tmj — mirrors CRM ProductAvailability.name
     in_stock: bool
 
 
