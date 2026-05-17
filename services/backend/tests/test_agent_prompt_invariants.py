@@ -27,7 +27,10 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.agents.constants import IDENTITY_BINDING_DIRECTIVE
+from app.agents.constants import (
+    IDENTITY_BINDING_DIRECTIVE,
+    IDENTITY_BINDING_DIRECTIVE_UK,
+)
 from app.agents.seed import upsert_agents
 from app.persistence.models.agent_config import AgentConfig
 
@@ -84,17 +87,29 @@ def _strip_locked_directive(instructions: str) -> str:
     (directive refactor without anchor update). Assert the anchor is present
     so the failure mode is loud and points at THIS file's invariant.
     """
-    assert instructions.startswith(IDENTITY_BINDING_DIRECTIVE), (
-        "WR-05 anchor failure: agent instructions no longer start with the "
-        "LOCKED IDENTITY_BINDING_DIRECTIVE constant. The strip below has "
-        "silently become a no-op, which would either (a) mis-fire the "
-        "forbidden-substring scan against the directive's own negative "
-        "examples (false positive) or (b) hide a real prompt-drift "
-        "regression. Update either app/agents/seed.py to re-anchor the "
-        "directive at the start, or this strip helper to match the new "
-        "anchor."
+    # Quick-260517-i8g: the seeded mono agent uses the Ukrainian variant
+    # ``IDENTITY_BINDING_DIRECTIVE_UK`` as its anchor; the original English
+    # ``IDENTITY_BINDING_DIRECTIVE`` is still LOCKED in constants.py for
+    # forks that re-seed the multi-agent graph. Strip whichever anchor is
+    # present so this invariant test honours both seeding postures.
+    if instructions.startswith(IDENTITY_BINDING_DIRECTIVE_UK):
+        anchor = IDENTITY_BINDING_DIRECTIVE_UK
+    elif instructions.startswith(IDENTITY_BINDING_DIRECTIVE):
+        anchor = IDENTITY_BINDING_DIRECTIVE
+    else:
+        anchor = ""
+    assert anchor, (
+        "WR-05 anchor failure: agent instructions no longer start with "
+        "EITHER the LOCKED IDENTITY_BINDING_DIRECTIVE (English Phase 7.3 "
+        "D-12) OR the LOCKED IDENTITY_BINDING_DIRECTIVE_UK (Ukrainian "
+        "Quick-260517-i8g) constant. The strip below has silently become "
+        "a no-op, which would either (a) mis-fire the forbidden-substring "
+        "scan against the directive's own negative examples (false "
+        "positive) or (b) hide a real prompt-drift regression. Update "
+        "either app/agents/seed.py to re-anchor the directive at the "
+        "start, or this strip helper to match the new anchor."
     )
-    out = instructions[len(IDENTITY_BINDING_DIRECTIVE):]
+    out = instructions[len(anchor):]
     for phrase in _D13_LOCKED_NEGATION_PHRASES:
         out = out.replace(phrase, "")
     return out

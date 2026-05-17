@@ -56,7 +56,11 @@ async def search_products(
     free-text reasoning, fetch the catalog and reason over names/descriptions
     yourself (do NOT pass a search query — that parameter no longer exists).
 
-    Returns a truncation envelope ``{items, total, truncated, hint}``."""
+    Returns a truncation envelope ``{items, total, truncated, hint}``.
+
+    For broad catalog questions (e.g. 'what do you have', category overviews),
+    pass ``limit=1000`` and reason over the full returned list locally — the
+    catalog fits in modern context windows."""
     return await ctx.context.request_context.crm.search_products(
         in_stock=in_stock,
         min_price=min_price,
