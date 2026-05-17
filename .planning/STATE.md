@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-05-02)
 Phase: 07.4 (full-agent-run-history-context-preservation-inserted) — COMPLETE (verification status: human_needed; REVIEW status: fixed)
 Plan: 4 of 4 (all merged)
 Status: Awaiting HUMAN-UAT closeout for 7.3 + 7.4; Phase 8 not yet planned
-Last activity: 2026-05-17 -- fast fix: CRM OrderStatus enum drift (PAID → CONFIRMED) — get_order_tracking no longer crashes
+Last activity: 2026-05-17 -- Completed quick task 260517-tmj: product_name snapshot on OrderItem + ProductAvailability.name + Ukrainian presentation rules (translate statuses, native datetime, truncate UUIDs, never show slugs)
 
 Progress: [██████████] 100%
 
@@ -206,6 +206,7 @@ None yet.
 | 260517-i8g | Switch demo agent to Ukrainian mono agent; keep multi-agent code intact for forks | 2026-05-17 | 08e99cc | [260517-i8g-switch-demo-agent-to-ukrainian-mono-agen](./quick/260517-i8g-switch-demo-agent-to-ukrainian-mono-agen/) |
 | 260517-k7a | Expose place_order + get_my_customer_info CRM tools; narrow G1 sweep to function_call.arguments only | 2026-05-17 | 0013b71 | [260517-k7a-expose-place-order-get-my-customer-info-](./quick/260517-k7a-expose-place-order-get-my-customer-info-/) |
 | fast-2026-05-17 | fix(crm): align OrderStatus enum with CRM-side values (PAID → CONFIRMED); get_order_tracking no longer crashes; 5 regression tests added | 2026-05-17 | 223e04f | — |
+| 260517-tmj | product_name snapshot on OrderItem + ProductAvailability.name + Ukrainian presentation rules (translate statuses, native datetime, truncate UUIDs, never show slugs) | 2026-05-17 | 0cff970 | [260517-tmj-product-names-in-order-responses-ukraini](./quick/260517-tmj-product-names-in-order-responses-ukraini/) |
 
 ### Blockers/Concerns
 
