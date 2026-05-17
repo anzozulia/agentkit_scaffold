@@ -27,6 +27,7 @@ import pytest
 
 # Import every function_tool module so the @function_tool decorator runs.
 import app.crm_tools.catalog
+import app.crm_tools.customer
 import app.crm_tools.order
 import app.crm_tools.returns
 
@@ -57,11 +58,12 @@ ALL_TOOLS = [
     *_collect_function_tools(app.crm_tools.order),
     *_collect_function_tools(app.crm_tools.catalog),
     *_collect_function_tools(app.crm_tools.returns),
+    *_collect_function_tools(app.crm_tools.customer),
 ]
-# Sanity — plan 05-04 ships exactly 9 tools (3 per module). Phase 7.3 keeps
-# the count at 9 (rename, not add/remove).
-assert len(ALL_TOOLS) == 9, (
-    f"Expected 9 function_tools (3 per crm_tools module); got {len(ALL_TOOLS)}: "
+# Sanity — Quick-260517-k7a: 9 base + place_order (in order.py) +
+# get_my_customer_info (in customer.py) = 11.
+assert len(ALL_TOOLS) == 11, (
+    f"Expected 11 function_tools (9 base + 2 quick-260517-k7a); got {len(ALL_TOOLS)}: "
     f"{[t.name for t in ALL_TOOLS]}"
 )
 

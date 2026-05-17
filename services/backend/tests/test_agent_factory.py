@@ -99,11 +99,22 @@ async def test_build_triage_returns_mono_when_only_triage_seeded(
     session: AsyncSession,
 ) -> None:
     """Quick-260517-i8g: factory returns a mono SupportAgent when only the
-    triage row is seeded (Ukrainian demo posture)."""
+    triage row is seeded (Ukrainian demo posture).
+
+    Quick-260517-k7a: tool count grew from 9 to 11 (added place_order +
+    get_my_customer_info).
+    """
     await upsert_agents(session)  # seeds exactly 1 row now (triage / Підтримка)
     await session.commit()
     agent = await AgentFactory(session).build_triage()
     assert isinstance(agent, Agent)
     assert agent.name == "SupportAgent"
-    assert len(agent.tools) == 9
+    assert len(agent.tools) == 11
     assert agent.handoffs == []
+    tool_names = {t.name for t in agent.tools}
+    assert "place_order" in tool_names, (
+        f"place_order tool missing; got {sorted(tool_names)}"
+    )
+    assert "get_my_customer_info" in tool_names, (
+        f"get_my_customer_info tool missing; got {sorted(tool_names)}"
+    )

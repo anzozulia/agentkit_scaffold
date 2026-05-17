@@ -32,6 +32,7 @@ import httpx
 from pydantic import BaseModel, ValidationError
 
 from app.crm.schemas import (
+    CustomerResponse,
     OrderResponse,
     ProductAvailabilityResponse,
     ProductResponse,
@@ -72,6 +73,26 @@ def _owner_mismatch_dict_return() -> dict[str, Any]:
 # the old name during the BL-03 sweep. New callers MUST use the explicit
 # ``_owner_mismatch_dict_order`` / ``_owner_mismatch_dict_return`` helpers.
 _owner_mismatch_dict = _owner_mismatch_dict_order
+
+
+def _safe_detail(exc: httpx.HTTPStatusError) -> str | None:
+    """Defensively extract ``response.json().get("detail")`` for the new
+    quick-260517-k7a place_order error normalisation.
+
+    FastAPI emits 4xx bodies as ``{"detail": "..."}`` by default; returns
+    ``None`` when the body is not valid JSON or the ``detail`` key is missing.
+    This lets ``place_order`` surface a stable upstream message string to
+    the LLM without echoing arbitrary upstream wording when the body shape
+    drifts.
+    """
+    try:
+        body = exc.response.json()
+    except (ValueError, TypeError):
+        return None
+    if not isinstance(body, dict):
+        return None
+    detail = body.get("detail")
+    return detail if isinstance(detail, str) else None
 
 
 class CrmClient:
@@ -239,6 +260,63 @@ class CrmClient:
         except ValidationError as exc:
             return {"error": "contract_drift", "message": str(exc)[:200]}
 
+    async def place_order(
+        self,
+        *,
+        customer_id: uuid.UUID,
+        items: list[dict[str, Any]],
+    ) -> dict[str, Any]:
+        """Quick-260517-k7a — place a new order for the bound customer.
+
+        Mirrors ``cancel_order``'s error-handling shape (BL-03 / Phase 7.3 D-12):
+        identity is NOT a tool argument — ``customer_id`` comes from ctx via the
+        tool wrapper in ``crm_tools/order.py``.
+
+        Error contract surfaced to the LLM:
+        - 404 -> ``{"error": "unknown_product", "message": ...}`` (or upstream detail)
+        - 409 -> ``{"error": "out_of_stock", "message": ...}``
+        - 422 -> ``{"error": "validation_error", "message": ...}`` (item-count / quantity bounds)
+        - other 4xx/5xx -> ``_error_dict(exc)``
+        - transport / contract drift -> existing canonical shapes.
+
+        Defence-in-depth: if the response's ``customer_id`` does not match the
+        expected one, return the canonical owner-mismatch order shape (the same
+        BL-03 invariant ``cancel_order`` enforces on the success path).
+        """
+        try:
+            resp = await self._http.post(
+                "/api/orders",
+                json={"customer_id": str(customer_id), "items": items},
+            )
+            resp.raise_for_status()
+            order = OrderResponse.model_validate(resp.json())
+            if order.customer_id != customer_id:
+                # Defence-in-depth — shouldn't happen on success but mirrors
+                # cancel_order's BL-03 invariant.
+                return _owner_mismatch_dict_order()
+            return order.model_dump(mode="json")
+        except httpx.HTTPStatusError as exc:
+            if exc.response.status_code == 404:
+                return {
+                    "error": "unknown_product",
+                    "message": _safe_detail(exc) or "Unknown product",
+                }
+            if exc.response.status_code == 409:
+                return {
+                    "error": "out_of_stock",
+                    "message": _safe_detail(exc) or "Out of stock",
+                }
+            if exc.response.status_code == 422:
+                return {
+                    "error": "validation_error",
+                    "message": _safe_detail(exc) or "Invalid order",
+                }
+            return _error_dict(exc)
+        except httpx.HTTPError as exc:
+            return {"error": "transport_error", "message": str(exc)[:200]}
+        except ValidationError as exc:
+            return {"error": "contract_drift", "message": str(exc)[:200]}
+
     # ---- Customers (Phase 7.3) -------------------------------------------
 
     async def lookup_customer(
@@ -281,6 +359,31 @@ class CrmClient:
                 f"Unexpected /customers/lookup shape: {shape_hint}",
             )
         return body
+
+    async def get_customer(self, customer_id: uuid.UUID) -> dict[str, Any]:
+        """Quick-260517-k7a — fetch the bound customer's profile fields.
+
+        Mirrors the plain-GET shape of ``_json_get`` but uses ``CustomerResponse``
+        (which is NOT pre-imported into _json_get's site). 404 surfaces a
+        stable ``customer_not_found`` shape; other 4xx/5xx flow through
+        ``_error_dict``.
+        """
+        try:
+            resp = await self._http.get(f"/api/customers/{customer_id}")
+            resp.raise_for_status()
+            cust = CustomerResponse.model_validate(resp.json())
+            return cust.model_dump(mode="json")
+        except httpx.HTTPStatusError as exc:
+            if exc.response.status_code == 404:
+                return {
+                    "error": "customer_not_found",
+                    "message": "No record for this customer",
+                }
+            return _error_dict(exc)
+        except httpx.HTTPError as exc:
+            return {"error": "transport_error", "message": str(exc)[:200]}
+        except ValidationError as exc:
+            return {"error": "contract_drift", "message": str(exc)[:200]}
 
     # ---- Products ---------------------------------------------------------
 
