@@ -11,6 +11,9 @@
 // times so the zip is index-safe.
 //
 // Pitfall H: fixed `h-[300px]` wrapper around ResponsiveContainer.
+//
+// quick-260517-wha: granularity-aware X-axis tick formatting (HH:mm for
+// hour, dd.MM for day) plus HH:mm dd.MM.yyyy tooltip label.
 
 import {
   CartesianGrid,
@@ -22,11 +25,12 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { formatBucketTick, formatBucketTooltip } from "../../lib/format";
 
 type Bucket = { t: string; p50: number | null; p95: number | null };
-type Props = { buckets: Bucket[] };
+type Props = { buckets: Bucket[]; granularity: "hour" | "day" };
 
-export default function LatencyChart({ buckets }: Props) {
+export default function LatencyChart({ buckets, granularity }: Props) {
   return (
     <div className="h-[300px]">
       <ResponsiveContainer width="100%" height="100%">
@@ -35,9 +39,16 @@ export default function LatencyChart({ buckets }: Props) {
           margin={{ top: 16, right: 16, bottom: 8, left: 8 }}
         >
           <CartesianGrid strokeDasharray="3 3" stroke="#EAECF0" />
-          <XAxis dataKey="t" />
+          <XAxis
+            dataKey="t"
+            tickFormatter={(v: string) => formatBucketTick(v, granularity)}
+          />
           <YAxis />
-          <Tooltip />
+          <Tooltip
+            labelFormatter={(label) =>
+              typeof label === "string" ? formatBucketTooltip(label) : label
+            }
+          />
           <Legend />
           <Line
             type="monotone"

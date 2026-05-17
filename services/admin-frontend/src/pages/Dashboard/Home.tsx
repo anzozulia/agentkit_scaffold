@@ -98,7 +98,10 @@ export default function DashboardPage() {
             <EmptyState message="No data in this range." />
           )}
           {query.data && query.data.volume.buckets.length > 0 && (
-            <VolumeChart buckets={query.data.volume.buckets} />
+            <VolumeChart
+              buckets={query.data.volume.buckets}
+              granularity={query.data.range.granularity}
+            />
           )}
         </section>
 
@@ -126,7 +129,10 @@ export default function DashboardPage() {
               return buckets.length === 0 ? (
                 <EmptyState message="No data in this range." />
               ) : (
-                <LatencyChart buckets={buckets} />
+                <LatencyChart
+                  buckets={buckets}
+                  granularity={query.data!.range.granularity}
+                />
               );
             })()}
         </section>

@@ -8,6 +8,10 @@
 // Pitfall H mitigation: fixed `h-[300px]` wrapper around ResponsiveContainer
 // (RESEARCH §"Pitfall H" line 1977). All 4 chart components in this folder
 // follow the same wrapper convention.
+//
+// quick-260517-wha: granularity-aware X-axis tick formatting (HH:mm for
+// hour, dd.MM for day) plus HH:mm dd.MM.yyyy tooltip label — consistent
+// with formatDateTime everywhere else in the admin UI.
 
 import {
   CartesianGrid,
@@ -19,10 +23,11 @@ import {
   YAxis,
 } from "recharts";
 import type { VolumeBucket } from "../../types/api";
+import { formatBucketTick, formatBucketTooltip } from "../../lib/format";
 
-type Props = { buckets: VolumeBucket[] };
+type Props = { buckets: VolumeBucket[]; granularity: "hour" | "day" };
 
-export default function VolumeChart({ buckets }: Props) {
+export default function VolumeChart({ buckets, granularity }: Props) {
   return (
     <div className="h-[300px]">
       <ResponsiveContainer width="100%" height="100%">
@@ -31,9 +36,16 @@ export default function VolumeChart({ buckets }: Props) {
           margin={{ top: 16, right: 16, bottom: 8, left: 8 }}
         >
           <CartesianGrid strokeDasharray="3 3" stroke="#EAECF0" />
-          <XAxis dataKey="t" />
+          <XAxis
+            dataKey="t"
+            tickFormatter={(v: string) => formatBucketTick(v, granularity)}
+          />
           <YAxis allowDecimals={false} />
-          <Tooltip />
+          <Tooltip
+            labelFormatter={(label) =>
+              typeof label === "string" ? formatBucketTooltip(label) : label
+            }
+          />
           <Line
             type="monotone"
             dataKey="count"
