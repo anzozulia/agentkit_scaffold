@@ -41,7 +41,8 @@ parsed_data/                # Phase 2 output of api_products_maslotom.py
 *.swp
 *.swo
 .DS_Store
-.claude/                    # Local Claude CLI runtime (node_modules, worktrees, settings, hooks)
+# Local Claude CLI runtime (node_modules, worktrees, settings, hooks)
+.claude/
 
 # Docker / runtime
 *.pid
