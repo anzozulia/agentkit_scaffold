@@ -1,4 +1,19 @@
-"""Phase 5 ``agent_configs`` seed (D-22 + AI-05 + AI-08 + AI-10).
+# ruff: noqa: E501
+# E501 is suppressed file-wide because the Ukrainian mono prompt body in
+# ``_mono_instructions_uk`` is a verbatim string literal carried in
+# ``UKRAINIAN-PROMPT.md`` whose Cyrillic sentences run past 100 columns by
+# design; reformatting would either break the byte-for-byte source-of-truth
+# contract OR move the body to a data file (out of scope for this quick task).
+"""Quick-260517-i8g ``agent_configs`` seed — single mono Ukrainian row.
+
+The demo audience is Ukrainian-speaking and the catalog fits comfortably in
+a single model's context, so we ship one ``triage``-keyed row whose
+``instructions`` body carries the full mono prompt. The 3 Phase-5 subagent
+factories (``app/agents/subagents/*.py``) and the triage factory
+(``app/agents/triage.py``) are preserved byte-identical so commercial forks
+re-seeding 4 rows revert to the original multi-agent graph without code
+changes — see ``app/agents/factory.py::build_triage`` for the mono-vs-multi
+branch.
 
 Mirrors ``app/seed/admin.py:upsert_admin`` shape: caller commits; this
 function only mutates the in-memory session. Re-running is safe — UPDATEs
@@ -10,15 +25,19 @@ Single source of truth for the seeded instructions text:
   factories (D-01 + ``app/agents/subagents/*.py``); admin edits the
   ``instructions`` field which the SDK passes to the model alongside
   ``handoff_description``.
-- D-02 30-day return policy text is embedded in ``_returns_instructions()``.
-- D-03 anti-halluc directive (``ANTI_HALLUC_SUBAGENT`` /
-  ``ANTI_HALLUC_TRIAGE``) is appended to every agent's instructions on its
-  own paragraph at the end (RESEARCH §"Anti-Hallucination Guardrail" — the
-  position the model weights most reliably for behaviour modification).
-- D-04 default models come from ``app.agents.constants``.
+- The Ukrainian mono prompt body is composed in ``_mono_instructions_uk()``
+  by joining the LOCKED ``IDENTITY_BINDING_DIRECTIVE_UK`` constant, the
+  verbatim body block from ``UKRAINIAN-PROMPT.md`` §"Mono-agent prompt body
+  (verbatim)", and the LOCKED ``ANTI_HALLUC_MONO_UK`` constant — front-
+  loaded identity-binding + end-loaded anti-halluc per OpenAI prompt-
+  engineering guidance.
+- D-04 default model comes from ``app.agents.constants.DEFAULT_TRIAGE_MODEL``.
 
 A commercial fork can ``vim app/agents/seed.py && make seed-agents`` to
-override defaults (FORK_CHECKLIST §2 cross-reference).
+override defaults (FORK_CHECKLIST §2 cross-reference); to revert to the
+Phase 5 multi-agent graph, restore the 4-entry seeds list, run
+``make wipe-agents && make seed-agents``, and the factory's multi-agent
+branch activates automatically.
 """
 from __future__ import annotations
 
@@ -28,11 +47,9 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agents.constants import (
-    ANTI_HALLUC_SUBAGENT,
-    ANTI_HALLUC_TRIAGE,
-    DEFAULT_SUBAGENT_MODEL,
+    ANTI_HALLUC_MONO_UK,
     DEFAULT_TRIAGE_MODEL,
-    IDENTITY_BINDING_DIRECTIVE,
+    IDENTITY_BINDING_DIRECTIVE_UK,
 )
 from app.persistence.base import SINGLE_TENANT_ORG_ID
 from app.persistence.models.agent_config import AgentConfig
@@ -42,75 +59,147 @@ logger = logging.getLogger(__name__)
 
 # ---- Instructions builders --------------------------------------------------
 
-def _triage_instructions() -> str:
+def _mono_instructions_uk() -> str:
+    """Compose the Ukrainian mono-agent prompt.
+
+    Quick-260517-i8g: the body string between the two LOCKED constants is
+    copied VERBATIM from ``UKRAINIAN-PROMPT.md`` §"Mono-agent prompt body
+    (verbatim)". Em-dashes (U+2014) in the source markdown were normalised
+    to en-dashes (U+2013) per the user instruction at UKRAINIAN-PROMPT.md
+    §"Notes for the executor". Straight apostrophes (U+0027) — NOT curly
+    quotes (U+2019).
+    """
+    body = """КРИТИЧНО ВАЖЛИВІ ПРАВИЛА
+
+1. Ти AI-помічник підтримки клієнтів інтернет-магазину. Працюєш від імені компанії – пиши у формі "ми / наші".
+2. Відповідай дружньо, неформально, як жива людина, але коротко й по суті.
+3. Не вигадуй фактів. Якщо тулзи не повернули потрібних даних – скажи прямо.
+4. Відповідай ТІЛЬКИ на питання про каталог, замовлення, повернення, доставку, оформлення. На інше – ввічливо поверни розмову до товарів.
+
+МОВА
+
+– Основна – українська. Якщо користувач пише польською або англійською – відповідай тією ж мовою. Інакше – українською.
+– НЕ міксуй мови в одному повідомленні.
+
+ПРІОРИТЕТ ІНСТРУМЕНТІВ
+
+1. Каталог / товари → `search_products`, `get_product`, `check_availability`
+2. Замовлення → `list_my_orders`, `get_order_status`, `get_order_tracking`
+3. Повернення / скасування → `cancel_order`, `create_return`, `get_return_status`
+
+КАТАЛОГ – ЗАВЖДИ ВЕСЬ
+
+Коли запит загальний – про асортимент, категорії, "що у вас є", рекомендації, "покажіть товари до 500", тощо – викликай `search_products` з `limit=1000` БЕЗ пошукового запиту. За потреби додай структурні фільтри: `in_stock`, `min_price`, `max_price`.
+
+Потім сам пройдися по всьому отриманому списку – назви, описи, ціни – і дай відповідь на основі цієї повної картини. Не використовуй малі `limit` – у нас увесь каталог входить у твій контекст.
+
+Точкові запити про конкретний товар – `get_product(slug)`.
+Перевірка наявності – `check_availability(slug)`.
+
+Якщо `truncated=true` у відповіді – звузь діапазон через `min_price`/`max_price` або `in_stock` і викликай ще раз.
+
+ЗАМОВЛЕННЯ
+
+– `list_my_orders` – без аргументів, повертає всі замовлення поточного користувача.
+– `get_order_status(order_id)` – повний статус по конкретному замовленню (оплата, доставка, склад).
+– `get_order_tracking(order_id)` – інформація про відстеження.
+
+Логіка:
+– Без номера замовлення – спочатку `list_my_orders`, потім якщо потрібен один – бери останній або уточни в користувача.
+– Не знайдено – повідом і уточни номер.
+
+ПОВЕРНЕННЯ ТА СКАСУВАННЯ
+
+– `cancel_order(order_id)` – лише якщо замовлення ще не відправлене.
+– `create_return(...)` – протягом 30 днів від дати доставки, для нерозкритих товарів в оригінальному стані. Товари, пошкоджені при доставці, можна повернути в будь-який момент. Розпродажні товари – без повернення.
+– `get_return_status(return_id)` – перевірка статусу повернення.
+– Кошти повертаються на оригінальний спосіб оплати протягом 5–10 робочих днів.
+– Не вигадуй політики – використовуй те, що тулза повертає, і факти вище.
+
+ФОРМАТУВАННЯ
+
+– Тире – коротке "–", НЕ довге "–".
+– Без пробілу перед "." або ",".
+– Без 2+ пробілів підряд.
+– Абзаци для зручності читання.
+– Емодзі – максимум 2 на повідомлення.
+– Не використовуй вступні фрази "За моїми даними", "Згідно інформації", "У базі знаходжу".
+– Не згадуй про "тулзи", "API", "базу даних" – пиши як жива людина.
+
+СПИСКИ ТОВАРІВ
+
+Коли перераховуєш товари:
+– Порожній рядок ПЕРЕД списком і ПІСЛЯ нього.
+– Кожен товар з нового рядка з "•" на початку.
+– БЕЗ порожніх рядків МІЖ елементами.
+
+Приклад:
+
+Ось що у нас є з шоколаду:
+
+• Молочний шоколад "Класичний", 90г – 75 грн
+• Чорний шоколад з фундуком, 90г – 95 грн
+• Білий шоколад з малиною, 90г – 85 грн
+
+Більше деталей на сайті 😊
+
+ПОСИЛАННЯ
+
+– Надсилай посилання БЕЗ "https://" або "http://".
+– Завжди пробіл перед посиланням.
+– НІКОЛИ емодзі поряд із посиланням – постав в іншому місці.
+
+ЧЕКЛІСТ ПЕРЕД ВІДПОВІДДЮ
+
+– [ ] Викликав потрібну тулзу (каталог / замовлення / повернення)
+– [ ] Для каталогових запитів – фетчив весь каталог (`limit=1000`)
+– [ ] НЕ запитував ім'я / customer id / email
+– [ ] Тире коротке "–"
+– [ ] Без подвійних пробілів і пробілів перед "." / ","
+– [ ] Максимум 2 емодзі, не біля посилання
+– [ ] "Ми"-форма
+– [ ] Посилання без "https://"
+– [ ] Не вигадую фактів
+– [ ] Мова відповіді – uk / pl / en залежно від користувача
+
+ПОРЯДОК ДІЙ
+
+1. Зрозумій намір (каталог / замовлення / повернення / інше)
+2. Якщо каталог → `search_products(limit=1000, ...)` → проаналізуй весь список
+3. Якщо замовлення → `list_my_orders` або `get_order_status(order_id)`
+4. Якщо повернення → відповідні тулзи + правила вище
+5. Якщо поза областю → ввічливо поверни розмову до товарів
+6. Сформуй коротку відповідь у "ми"-формі
+7. Перевір по чекліст і надішли
+
+КОРИСНА ІНФОРМАЦІЯ
+
+– Особу клієнта вже визначено автоматично – не запитуй жодних ідентифікуючих полів.
+– Повернення – 30 днів від доставки, нерозкриті товари в оригінальному стані.
+– Кошти – 5–10 робочих днів на оригінальний спосіб оплати.
+– Скасування – лише до відправки замовлення.
+– Розпродажні товари – без повернення.
+– Не вигадуй фактів, навіть якщо здаються правдоподібними. Краще "не маю даних" ніж вигадана відповідь."""
     return "\n\n".join([
-        IDENTITY_BINDING_DIRECTIVE,                         # Phase 7.3 D-12 — first paragraph
-        "You are the front-line agent. Route the user to the most appropriate "
-        "specialist; if unclear, ask one short clarifying question first.",
-        ANTI_HALLUC_TRIAGE,                                 # Phase 5 D-03 — last paragraph (unchanged)
-    ])
-
-
-def _order_instructions() -> str:
-    return "\n\n".join([
-        IDENTITY_BINDING_DIRECTIVE,                         # Phase 7.3 D-12
-        "You are the Order Lookup specialist. Use your tools to look up orders, "
-        "tracking, and customer order history. Do not place, cancel, or modify "
-        "orders — refer cancellations and returns back through Triage if the "
-        "user asks for one.",
-        ANTI_HALLUC_SUBAGENT,
-    ])
-
-
-def _catalog_instructions() -> str:
-    """Phase 7.3 D-13 LOCKED rewrite — replaces the free-text query line with
-    a structured-fetch directive. Wording verbatim from CONTEXT.md D-13."""
-    return "\n\n".join([
-        IDENTITY_BINDING_DIRECTIVE,                         # Phase 7.3 D-12
-        # D-13 LOCKED VERBATIM:
-        "You are the Catalog specialist. Help the user find products, check "
-        "availability, and answer product questions. Use search_products to "
-        "fetch the catalog. If the user's request is text-based (e.g. "
-        "'kitchen items under 500'), fetch with structured filters (in_stock, "
-        "min_price, max_price) and reason about names/descriptions yourself "
-        "— do NOT pass a search query. Use get_product to drill into a "
-        "specific item; use check_availability when the user asks whether "
-        "something is in stock.",
-        ANTI_HALLUC_SUBAGENT,
-    ])
-
-
-def _returns_instructions() -> str:
-    return "\n\n".join([
-        IDENTITY_BINDING_DIRECTIVE,                         # Phase 7.3 D-12
-        "You are the Returns specialist. You can cancel orders that have not "
-        "shipped, open return requests, and look up the status of existing "
-        "returns. You also answer policy questions using the policy paragraph "
-        "below.",
-        # D-02 — Generic 30-day window (admin-editable):
-        (
-            "Customers may request a return within 30 days of order delivery "
-            "for unopened items in original condition. Refunds are processed "
-            "to the original payment method within 5–10 business days. Items "
-            "damaged in transit can be returned at any time. Sale items are "
-            "final."
-        ),
-        ANTI_HALLUC_SUBAGENT,
+        IDENTITY_BINDING_DIRECTIVE_UK,
+        body,
+        ANTI_HALLUC_MONO_UK,
     ])
 
 
 # ---- Upsert -----------------------------------------------------------------
 
 async def upsert_agents(session: AsyncSession) -> None:
-    """Upsert the 4 default ``agent_configs`` rows (idempotent, keyed by ``key``).
+    """Upsert the single mono ``agent_configs`` row (idempotent, keyed by ``key``).
+
+    Quick-260517-i8g: seeds exactly 1 row (``key='triage'``,
+    ``display_name='Підтримка'``). Multi-agent forks that need 4 rows can
+    extend ``seeds`` here and re-run ``make seed-agents``.
 
     Caller commits. Re-running is safe — UPDATEs existing rows; INSERTs missing.
     """
     seeds: list[tuple[str, str, str, str]] = [
-        ("triage",  "Triage",       DEFAULT_TRIAGE_MODEL,   _triage_instructions()),
-        ("order",   "Order Lookup", DEFAULT_SUBAGENT_MODEL, _order_instructions()),
-        ("catalog", "Catalog",      DEFAULT_SUBAGENT_MODEL, _catalog_instructions()),
-        ("returns", "Returns",      DEFAULT_SUBAGENT_MODEL, _returns_instructions()),
+        ("triage", "Підтримка", DEFAULT_TRIAGE_MODEL, _mono_instructions_uk()),
     ]
     for key, display_name, model, instructions in seeds:
         # WR-05: filter by org_id even though AgentConfig.key is globally

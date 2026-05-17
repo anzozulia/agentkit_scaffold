@@ -141,7 +141,7 @@ e2e: ## Run Playwright E2E suite (Phase 8)
 
 ##@ Data
 
-.PHONY: migrate seed migrate-backend migrate-backend-revision migrate-crm migrate-crm-revision seed-crm seed-admin seed-agents refresh-catalog verify-seam
+.PHONY: migrate seed migrate-backend migrate-backend-revision migrate-crm migrate-crm-revision seed-crm seed-admin seed-agents wipe-agents refresh-catalog verify-seam
 
 migrate: migrate-backend migrate-crm ## Run all migrations (Phase 2/3)
 
@@ -205,3 +205,8 @@ seed-agents: migrate-backend ## D-22 — Seed the 4 default agent_configs rows (
 	@docker compose ps -q backend 2>/dev/null | grep -q . || \
 	 (echo "ERROR: backend container is not running. Run 'make demo' or 'make dev' first." && exit 1)
 	docker compose exec -T backend uv run python -m app.seed.run agents
+
+wipe-agents: migrate-backend ## quick-260517-i8g — DELETE stale 'order'/'catalog'/'returns' rows from agent_configs (operator cutover to mono demo); then run `make seed-agents`.
+	@docker compose ps -q backend 2>/dev/null | grep -q . || \
+	 (echo "ERROR: backend container is not running. Run 'make demo' or 'make dev' first." && exit 1)
+	docker compose exec -T backend uv run python -m app.seed.run wipe-agents
