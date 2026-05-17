@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-05-02)
 Phase: 07.4 (full-agent-run-history-context-preservation-inserted) — COMPLETE (verification status: human_needed; REVIEW status: fixed)
 Plan: 4 of 4 (all merged)
 Status: Awaiting HUMAN-UAT closeout for 7.3 + 7.4; Phase 8 not yet planned
-Last activity: 2026-05-17 -- Completed quick task 260517-tmj: product_name snapshot on OrderItem + ProductAvailability.name + Ukrainian presentation rules (translate statuses, native datetime, truncate UUIDs, never show slugs)
+Last activity: 2026-05-17 -- Completed quick task 260517-wha: format dashboard chart X-axis dates via HH:mm / DD.MM ticks + HH:MM DD.MM.YYYY tooltip (no more raw ISO timestamps)
 
 Progress: [██████████] 100%
 
@@ -207,6 +207,7 @@ None yet.
 | 260517-k7a | Expose place_order + get_my_customer_info CRM tools; narrow G1 sweep to function_call.arguments only | 2026-05-17 | 0013b71 | [260517-k7a-expose-place-order-get-my-customer-info-](./quick/260517-k7a-expose-place-order-get-my-customer-info-/) |
 | fast-2026-05-17 | fix(crm): align OrderStatus enum with CRM-side values (PAID → CONFIRMED); get_order_tracking no longer crashes; 5 regression tests added | 2026-05-17 | 223e04f | — |
 | 260517-tmj | product_name snapshot on OrderItem + ProductAvailability.name + Ukrainian presentation rules (translate statuses, native datetime, truncate UUIDs, never show slugs) | 2026-05-17 | 0cff970 | [260517-tmj-product-names-in-order-responses-ukraini](./quick/260517-tmj-product-names-in-order-responses-ukraini/) |
+| 260517-wha | format dashboard chart X-axis dates: granularity-aware tick (HH:mm / DD.MM) + full HH:MM DD.MM.YYYY tooltip; no more raw ISO timestamps on the dashboard | 2026-05-17 | 9da8e1d | [260517-wha-format-dashboard-chart-dates-in-ukrainia](./quick/260517-wha-format-dashboard-chart-dates-in-ukrainia/) |
 
 ### Blockers/Concerns
 
