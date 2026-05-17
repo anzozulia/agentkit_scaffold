@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-05-02)
 Phase: 07.4 (full-agent-run-history-context-preservation-inserted) — COMPLETE (verification status: human_needed; REVIEW status: fixed)
 Plan: 4 of 4 (all merged)
 Status: Awaiting HUMAN-UAT closeout for 7.3 + 7.4; Phase 8 not yet planned
-Last activity: 2026-05-17 -- Completed quick task 260517-k7a: Expose place_order + get_my_customer_info CRM tools; narrow G1 sweep to function_call.arguments only
+Last activity: 2026-05-17 -- fast fix: CRM OrderStatus enum drift (PAID → CONFIRMED) — get_order_tracking no longer crashes
 
 Progress: [██████████] 100%
 
@@ -205,6 +205,7 @@ None yet.
 | 260507-0hl | Fix last_activity_at bump + InfoCard total messages source (Bug A + Bug C from conv-overview-totals-mismatch debug) | 2026-05-07 | 08469f9 | [260507-0hl-fix-last-activity-at-bump-infocard-total](./quick/260507-0hl-fix-last-activity-at-bump-infocard-total/) |
 | 260517-i8g | Switch demo agent to Ukrainian mono agent; keep multi-agent code intact for forks | 2026-05-17 | 08e99cc | [260517-i8g-switch-demo-agent-to-ukrainian-mono-agen](./quick/260517-i8g-switch-demo-agent-to-ukrainian-mono-agen/) |
 | 260517-k7a | Expose place_order + get_my_customer_info CRM tools; narrow G1 sweep to function_call.arguments only | 2026-05-17 | 0013b71 | [260517-k7a-expose-place-order-get-my-customer-info-](./quick/260517-k7a-expose-place-order-get-my-customer-info-/) |
+| fast-2026-05-17 | fix(crm): align OrderStatus enum with CRM-side values (PAID → CONFIRMED); get_order_tracking no longer crashes; 5 regression tests added | 2026-05-17 | 223e04f | — |
 
 ### Blockers/Concerns
 
