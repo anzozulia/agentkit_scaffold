@@ -28,6 +28,7 @@ class OrderCreate(BaseModel):
 class OrderItemRead(BaseModel):
     model_config = ConfigDict(from_attributes=True, extra="forbid")
     product_slug: str
+    product_name: str         # quick-260517-tmj snapshot (mirrors D-02 customer_name)
     quantity: int
     price_cents_snapshot: int
 

@@ -79,6 +79,7 @@ def generate_orders(
             items.append(OrderItem(
                 product_id=prod.id,
                 product_slug=prod.slug,
+                product_name=prod.name,       # quick-260517-tmj snapshot
                 quantity=qty,
                 price_cents_snapshot=snap,
                 # ADR 0001: denormalised from parent Order at insert time

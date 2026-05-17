@@ -36,9 +36,16 @@ _CATALOG_CAP: int = 1000
 
 
 class ProductAvailability(BaseModel):
-    """Phase 5 BL-02 — slim availability shape (slug + in_stock only)."""
+    """Phase 5 BL-02 — slim availability shape (slug + name + in_stock).
+
+    quick-260517-tmj: added ``name`` so the agent has a human-readable label
+    without a second ``get_product()`` round-trip — the mono-agent prompt's
+    "ВІДОБРАЖЕННЯ ДАНИХ КОРИСТУВАЧУ" rules require Ukrainian names, never
+    slugs, in user-facing responses.
+    """
     model_config = ConfigDict(extra="forbid")
     slug: str
+    name: str
     in_stock: bool
 
 
@@ -121,8 +128,10 @@ async def get_product_availability(
     composition / image_filename payload to answer 'is X in stock?').
     """
     product = (await session.execute(
-        select(Product.slug, Product.in_stock).where(Product.slug == slug),
+        select(Product.slug, Product.name, Product.in_stock).where(Product.slug == slug),
     )).one_or_none()
     if product is None:
         raise HTTPException(status_code=404, detail=f"Product '{slug}' not found")
-    return ProductAvailability(slug=product.slug, in_stock=product.in_stock)
+    return ProductAvailability(
+        slug=product.slug, name=product.name, in_stock=product.in_stock,
+    )

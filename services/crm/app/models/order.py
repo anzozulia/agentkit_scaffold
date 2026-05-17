@@ -72,6 +72,9 @@ class OrderItem(Base):
     product_slug: Mapped[str] = mapped_column(String(255), nullable=False)  # natural-key snapshot
     quantity: Mapped[int] = mapped_column(Integer, nullable=False)
     price_cents_snapshot: Mapped[int] = mapped_column(Integer, nullable=False)
+    # quick-260517-tmj snapshot — mirrors D-02 customer_name denorm: renaming a
+    # Product post-placement must not retroactively rewrite the order's display name.
+    product_name: Mapped[str] = mapped_column(String(255), nullable=False)
     order: Mapped[Order] = relationship(back_populates="items")
 
     __table_args__ = (

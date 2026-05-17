@@ -125,3 +125,21 @@ async def test_cyrillic_round_trip(client, session):
     r = await client.get("/api/products/test")
     assert r.status_code == 200
     assert r.json()["name"] == "Плиточка з матчею"
+
+
+@pytest.mark.asyncio
+async def test_product_availability_returns_name(client, session):
+    """quick-260517-tmj: availability endpoint returns name alongside slug + in_stock
+    so the agent can display product names without a second get_product() round-trip."""
+    session.add(Product(slug="matcha-tile", name="Плиточка з матчею",
+                        price_cents=8000, in_stock=True,
+                        org_id=SINGLE_TENANT_ORG_ID))
+    await session.commit()
+
+    r = await client.get("/api/products/matcha-tile/availability")
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert set(body.keys()) == {"slug", "name", "in_stock"}
+    assert body["slug"] == "matcha-tile"
+    assert body["name"] == "Плиточка з матчею"
+    assert body["in_stock"] is True
