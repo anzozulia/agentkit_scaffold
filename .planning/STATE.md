@@ -2,16 +2,16 @@
 gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
-status: human_uat
-stopped_at: Phase 7.4 complete (HUMAN-UAT outstanding for 7.3 + 7.4); 8 demo-polish quick tasks landed 2026-05-17..18
-last_updated: "2026-05-18T00:00:00.000Z"
-last_activity: 2026-05-18 -- doc-state audit + untracked-file triage; STATE.md frontmatter refresh
+status: Awaiting HUMAN-UAT closeout for 7.3 + 7.4; Phase 8 not yet planned
+stopped_at: Phase 8 context gathered
+last_updated: "2026-05-17T22:27:01.228Z"
+last_activity: "2026-05-17 -- Completed quick task 260517-wha: format dashboard chart X-axis dates via HH:mm / DD.MM ticks + HH:MM DD.MM.YYYY tooltip (no more raw ISO timestamps)"
 progress:
   total_phases: 12
   completed_phases: 11
   total_plans: 105
   completed_plans: 105
-  percent: 92
+  percent: 100
 ---
 
 # Project State
@@ -240,7 +240,7 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-05-06T23:12:11.335Z
-Stopped at: Phase 7.4 context gathered
+Last session: 2026-05-17T22:27:01.220Z
+Stopped at: Phase 8 context gathered
 Resume file: 
-.planning/phases/07.4-full-agent-run-history-context-preservation-inserted/07.4-CONTEXT.md
+.planning/phases/08-observability-tooling-containerisation-demo-hardening/08-CONTEXT.md
