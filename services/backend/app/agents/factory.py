@@ -5,7 +5,7 @@ plan 05-08). NO process-level cache — admin edits via Phase 7 AGNT-03 take
 effect on the very next user message (AI-05 SC3).
 
 Quick-260517-i8g branching: ``build_triage()`` returns a mono Ukrainian
-``SupportAgent`` (all 9 CRM tools, no handoffs) when only the ``triage``
+``SupportAgent`` (all 11 CRM tools, no handoffs) when only the ``triage``
 ``agent_configs`` row is seeded; otherwise it returns the original 4-agent
 triage graph (``TriageAgent`` + 3 specialist handoffs). The multi-agent code
 paths (``app/agents/triage.py`` + ``app/agents/subagents/*.py``) are preserved
@@ -27,19 +27,22 @@ from app.agents.subagents.returns import build_returns_agent
 from app.agents.triage import build_triage_agent
 from app.chatkit.context import AgentKitContext
 
-# Quick-260517-i8g: the 9 CRM tools that the mono ``SupportAgent`` binds
-# directly. These are the SAME tools the 3 Phase 5 subagent factories use
-# (one set per subagent) — order here does not need to match any
-# pre-existing convention.
+# Quick-260517-i8g + quick-260517-k7a: the 11 CRM tools that the mono
+# ``SupportAgent`` binds directly. The 9-tool baseline is the SAME set the
+# 3 Phase 5 subagent factories use (one per subagent); quick-260517-k7a
+# appends ``place_order`` (in ``order.py``) + ``get_my_customer_info`` (new
+# ``customer.py``).
 from app.crm_tools.catalog import (
     check_availability,
     get_product,
     search_products,
 )
+from app.crm_tools.customer import get_my_customer_info
 from app.crm_tools.order import (
     get_order_status,
     get_order_tracking,
     list_my_orders,
+    place_order,
 )
 from app.crm_tools.returns import (
     cancel_order,
@@ -81,7 +84,8 @@ class AgentFactory:
         cfgs = await AgentRepo(self._db).get_all_by_key()
         present = set(cfgs.keys())
         if present == {"triage"}:
-            # Mono path — Ukrainian SupportAgent with all 9 CRM tools.
+            # Mono path — Ukrainian SupportAgent with all 11 CRM tools
+            # (9 baseline + quick-260517-k7a's place_order + get_my_customer_info).
             # Agent.name is the structural identifier ("SupportAgent",
             # ASCII) used by the Agents SDK + admin Phase 6 observability;
             # the human-facing label is the DB ``display_name`` ("Підтримка")
@@ -102,6 +106,8 @@ class AgentFactory:
                     cancel_order,
                     create_return,
                     get_return_status,
+                    place_order,
+                    get_my_customer_info,
                 ],
             )
         missing_multi = _MULTI_AGENT_KEYS - present
