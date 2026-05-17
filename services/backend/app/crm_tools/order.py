@@ -29,6 +29,7 @@ from typing import Any
 
 from agents import RunContextWrapper, function_tool
 from chatkit.agents import AgentContext
+from pydantic import BaseModel, ConfigDict
 
 from app.chatkit.context import AgentKitContext
 
@@ -111,4 +112,42 @@ async def get_order_tracking(
     return await ctx.context.request_context.crm.get_order_tracking(
         order_id,
         expected_customer_id=ctx.context.request_context.customer_id,
+    )
+
+
+# ---- place_order (quick-260517-k7a) -----------------------------------
+
+class OrderItemInput(BaseModel):
+    """Tool-input model for ``place_order``.
+
+    Quick-260517-k7a: identity is bound via ``ctx`` (Phase 7.3 D-12 invariant);
+    this model carries ONLY the per-item shape. ``model_config =
+    ConfigDict(extra="forbid")`` lands ``additionalProperties: false`` on the
+    generated JSON schema (AI-04 / Pitfall #5; ``test_tool_schemas.py`` guard).
+    """
+    model_config = ConfigDict(extra="forbid")
+    product_slug: str
+    quantity: int
+
+
+@function_tool(failure_error_function=_failure)
+async def place_order(
+    ctx: RunContextWrapper[AgentContext[AgentKitContext]],
+    items: list[OrderItemInput],
+) -> dict[str, Any]:
+    """Place a new order for the current user.
+
+    Quick-260517-k7a: identity-bound (Phase 7.3 D-12 invariant) — ``customer_id``
+    is read from ``ctx.context.request_context.customer_id`` and is NEVER a
+    tool argument. The agent supplies only the cart shape; the wrapper
+    resolves identity from the bound session.
+
+    Returns the order details on success (id, status, total_cents, items),
+    or a structured ``{"error": "unknown_product"|"out_of_stock"|
+    "validation_error", "message": ...}`` dict on the four error classes
+    the CRM surfaces (404 / 409 / 422 / other).
+    """
+    return await ctx.context.request_context.crm.place_order(
+        customer_id=ctx.context.request_context.customer_id,
+        items=[item.model_dump() for item in items],
     )
