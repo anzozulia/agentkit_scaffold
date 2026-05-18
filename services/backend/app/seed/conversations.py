@@ -69,7 +69,6 @@ this table post-fork.
 from __future__ import annotations
 
 import random
-import time
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -313,12 +312,19 @@ async def _drive_mock_scenario(
     ``tests/integration/test_mock_llm_streamer.py``: this call produces >=1
     Turn row (and >=1 ToolCall row for scenarios with non-empty tool_calls).
     """
-    now_unix = int(time.time())
+    # WR-02 (Phase 8 gap closure): iat is bound to the conversation's
+    # backdated start time (recipe.started_at), not wall-clock now. PersistRunHooks
+    # currently does not read user_session.iat, but the seeder backdates
+    # Turn.started_at to recipe.started_at; future telemetry that reads
+    # (iat - started_at) for session-age deltas would otherwise see 30-day
+    # offsets on day-1 metrics. exp = iat + 3600 preserves the existing
+    # 1-hour TTL semantic.
+    session_iat = int(recipe.started_at.timestamp())
     user_session = UserSession(
         conversation_id=conv_id,
         user_name=recipe.user_name,
-        iat=now_unix,
-        exp=now_unix + 3600,
+        iat=session_iat,
+        exp=session_iat + 3600,
     )
     # PersistRunHooks reads only ``db_session`` / ``user_session.conversation_id`` /
     # ``bus`` (verified in app/agents/hooks.py). The ``request`` and ``crm`` fields
