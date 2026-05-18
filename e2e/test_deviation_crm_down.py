@@ -84,3 +84,19 @@ def test_user_chat_handles_crm_down_gracefully(
     # failure mode than the graceful in-chat error path above).
     body_text = page.locator("body").inner_text()
     assert len(body_text) > 0, "Page is blank — deviation crashed the UI"
+
+    # WR-01 (Phase 8 gap closure): the crm_down scenario deliberately breaks
+    # network to the CRM container, so network-shaped console errors are
+    # expected. Anything else (React runtime errors, ChatKit SDK assertions,
+    # unhandled-promise rejections from the user-FE) IS the deviation
+    # crashing the UI — fail loudly. Mirrors the assertion pattern in
+    # ``e2e/test_deviation_empty_conv_list.py``.
+    network_markers = ("Failed to fetch", "NetworkError", "net::")
+    non_network_errors = [
+        e for e in console_errors
+        if not any(m in e for m in network_markers)
+    ]
+    assert not non_network_errors, (
+        f"Unexpected non-network console errors during CRM-down: "
+        f"{non_network_errors}"
+    )

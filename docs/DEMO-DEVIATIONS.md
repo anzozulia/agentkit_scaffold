@@ -17,11 +17,17 @@ tests (`make e2e`); the rest are manual walkthroughs.
 
 ## Manual
 
-- [ ] **OpenAI 5xx during a turn** — Simulate by temporarily blocking
-      `api.openai.com` at the OS level (`sudo route add 127.0.0.1 api.openai.com`
-      or similar). Send a chat message. ChatKit's `onError` should render
+- [ ] **OpenAI 5xx during a turn** — Simulate by mapping the OpenAI API host
+      to a black hole via `/etc/hosts` (portable across macOS and Linux):
+      ```bash
+      echo "127.0.0.1 api.openai.com" | sudo tee -a /etc/hosts
+      docker compose restart backend     # so the container's DNS cache reloads
+      ```
+      Send a chat message. ChatKit's `onError` should render
       `ChatKitErrorFallback` with a retry button (POL-04). Restore network
-      after.
+      after by removing the line you added (e.g.
+      `sudo sed -i.bak '/127.0.0.1 api.openai.com/d' /etc/hosts` on macOS;
+      on Linux drop the `.bak` suffix) and restarting the backend again.
 - [ ] **WebSocket dropped mid-stream** — In the admin Conversation Detail
       with Live mode on, stop the backend container (`docker compose stop backend`).
       The Live indicator should reflect the disconnect; bringing the backend
