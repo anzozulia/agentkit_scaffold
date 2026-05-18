@@ -1209,29 +1209,36 @@ seed: seed-crm seed-admin seed-agents seed-conversations ## Seed all services wi
 
 **If this table has many high-risk rows:** Treat A1 (DOM signal), A2 (Runner return shape), and A10 (hooks-from-anywhere) as a single "foundation probe" plan-zero task — write a small introspection script that verifies all three BEFORE writing scenario / streamer code. Otherwise downstream plans rework when assumptions break.
 
-## Open Questions
+## Open Questions (RESOLVED)
+
+All five questions were answered substantively during /gsd-discuss-phase + downstream plan creation. Each carries an inline **RESOLVED:** marker citing the plan/file that closed it (Dimension 11 compliance).
 
 1. **Exact DOM signal ChatKit-React emits at message completion.**
+   - **RESOLVED:** Plan 01 Probe 1 documents the chosen DOM signal in `docs/testing/llm-mocking.md` §"Phase 8 Wave 0 Probes" §"Decisions for Plans 03 and 06" BEFORE Plan 06 writes Playwright assertions against it. Default assumption (per Plan 06 interfaces L120-122): Option B — thin attribute wrapper in `services/user-frontend/src/components/ChatKitPanel.tsx` setting `data-msg-status="complete"` on the assistant message wrapper.
    - What we know: Pitfall #20 + STACK.md recommend completion-signal assertions; existing code has no `data-status` attribute we can find in the user-frontend grep.
    - What's unclear: Whether ChatKit-React 1.5 sets a deterministic data-attribute or whether we need to add one via a wrapper component.
    - Recommendation: Plan 0 task — render a streaming message in dev, inspect Chrome DevTools, document the actual attribute. If none exists, add a thin wrapper component in `services/user-frontend/src/components/ChatKitPanel.tsx` that listens to `ChatKit`'s internal completion event and sets `data-msg-status="complete"` on the message wrapper. The wrapper is allowed by CLAUDE.md (it's a UI integration concern, not an Agents/ChatKit primitive wrapper).
 
 2. **Whether to provision a Postgres datasource alongside Prometheus in Grafana.**
+   - **RESOLVED:** Yes — per CONTEXT.md D-01 admin-mirror panels (Volume / Tool-usage / Duration) need 30d back-data, which exceeds Prometheus's 7d retention. Plan 02 Task 1 Step 4 provisions both Prometheus + Postgres datasources with stable UIDs (`prometheus-main`, `postgres-main`) and env-var pass-through to the grafana service block per BLOCKER 1 fix.
    - What we know: D-01 locks the 5 admin-mirror panels. The admin-side panels query the backend's REST `/api/admin/stats/overview`, which queries Postgres.
    - What's unclear: Whether the Grafana version of those panels queries the same backend (defeating the purpose — duplicating the admin), Prometheus custom collectors (limited to 7d retention), or directly Postgres via a Postgres datasource.
    - Recommendation: Provision the Postgres datasource. For Volume + Tool-usage + Duration panels (which need 30d-back data), point directly at Postgres. For Latency p50/p95 + KPI strip, point at Prometheus custom collectors. Document the per-panel datasource choice in the dashboard JSON's panel descriptions.
 
 3. **Whether `make sync-deps` is needed or whether bind-mounting `services/backend/` (directory, not pyproject.toml file) closes the race.**
+   - **RESOLVED:** Ship `make sync-deps` wrapper (`uv sync --extra dev && docker compose restart backend crm`) per Plan 01; directory bind-mount documented as a fallback in `docs/DOCKER-TROUBLESHOOTING.md`. Plan 01 chose the lower-risk path (wrapper does not change override.yml bind-mount semantics that other phases depend on).
    - What we know: Phase 4 plan 04-06 and Phase 6 plan 06-01 documented the race; current `docker-compose.override.yml` bind-mounts `pyproject.toml` and `uv.lock` as files (NOT the directory).
    - What's unclear: Whether changing to a directory bind-mount (`./services/backend:/app` minus exclusion of `.venv`) would resolve the inode race.
    - Recommendation: DEPL-04 plan tries the directory-bind variant first; if it works, ditch `make sync-deps`. If not (e.g., the directory mount shadows `.venv`), ship `make sync-deps` as documented in CONTEXT.md.
 
 4. **Whether faker should be promoted to backend runtime deps (matching CRM) or stay in dev.**
+   - **RESOLVED:** Yes — Plan 01 Task 2 promotes `faker` from the `dev` extra to base dependencies in `services/backend/pyproject.toml`, mirroring CRM precedent. The seed CLI (`docker compose exec -T backend uv run python -m app.seed.run conversations`) needs faker available in the production image (no `dev` extra installed in `make demo` path).
    - What we know: CRM has faker in runtime because `make seed-crm` runs the seeder inside the production image (built with `uv sync --no-dev`). Backend's seed CLI runs the same way (`docker compose exec -T backend uv run python -m app.seed.run admin`).
    - What's unclear: Is the backend seeder being run against the dev container (with `dev` extra installed by `make dev` startup command) or against the production image?
    - Recommendation: Verify by inspecting `docker-compose.override.yml`'s backend `command:` — it runs `uv sync --frozen --extra dev` at container startup. So in `make dev`, dev extras are present. In `make demo` (no override), the production image has NO dev extras → faker must be in runtime deps for `make seed-conversations` to work after `make demo`. **Recommendation: promote faker to backend runtime deps (mirrors CRM precedent).**
 
 5. **Whether the cassette tests should be a separate `pytest` mark/folder or inline with other tests.**
+   - **RESOLVED:** Separate folder `services/backend/tests/cassettes/` with `@pytest.mark.vcr` opt-in; Plan 05 Task 1 creates the directory + an autouse redaction conftest (`vcr_config` fixture session-scoped). `make test-backend` skips marked tests unless explicitly invoked with `pytest -m vcr`.
    - What we know: They need network calls (during recording) and the redaction fixture loaded at the right scope.
    - Recommendation: Separate folder `services/backend/tests/cassettes/` with its own `conftest.py` for the `vcr_config` fixture. Use a pytest marker (`@pytest.mark.vcr`) to make them opt-in (so `make test-backend` doesn't try to record without an API key).
 
