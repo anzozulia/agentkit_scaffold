@@ -48,6 +48,60 @@ sync. Idempotent + safe to run repeatedly.
 **Root cause:** Structural Docker Desktop quirk on macOS. Forks running on
 Linux (production-shaped CI/CD) don't hit this; the workaround is dev-mode-only.
 
+## Papercut #3 — Grafana admin password doesn't follow `.env`
+
+**Symptom:** You rotate `GRAFANA_ADMIN_PASSWORD` in `.env`, run
+`make demo` (or restart the grafana container), and Grafana still rejects
+the new password with `401 Invalid username or password`.
+
+**Cause:** Grafana persists the admin password into its own SQLite DB
+(`grafana_data` volume) on FIRST start. After that, the
+`GF_SECURITY_ADMIN_PASSWORD` env var is read but IGNORED — the stored
+password takes precedence (Grafana docs:
+https://grafana.com/docs/grafana/latest/setup-grafana/configure-security/configure-authentication/#default-administrator-password).
+
+**Fix:** `make grafana-reset-password` re-syncs the DB password from `.env`:
+```bash
+make grafana-reset-password
+```
+This runs `grafana-cli admin reset-admin-password` inside the container,
+overwriting whatever is in the DB with the current `.env` value.
+
+**When to run it:**
+- After rotating `GRAFANA_ADMIN_PASSWORD` in `.env`
+- After a `make seed-admin`-style fork-time bootstrap if you also reset Grafana
+- Any time `make grafana` opens the URL but the credentials it prints don't work
+
+The alternative — wiping `grafana_data` so the env var is honoured again
+on next boot — destroys query history and any manual dashboard edits, so
+the reset-password CLI is preferred.
+
+## Papercut #4 — `make demo` ships an admin-FE that can't reach the backend
+
+**Symptom:** Fresh `make demo` brings up the stack, but the admin-FE
+login at http://localhost:5174 returns "We couldn't reach the server."
+or the agent-detail page shows "Failed to load agent." Browser DevTools
+shows requests to `/undefined/api/admin/auth/login` returning 404.
+
+**Cause:** The admin-FE bundle was built without `VITE_BACKEND_URL`
+threaded through. Vite reads `VITE_*` env vars at BUILD TIME and bakes
+them into the JS; if the variable was missing during `npm run build`,
+`fetch(${VITE_BACKEND_URL}/api/...)` becomes literally
+`fetch("/undefined/api/...")`.
+
+**Fix (Phase 8 post-08 hardening):** `services/admin-frontend/Dockerfile`
+and `services/user-frontend/Dockerfile` now declare
+`ARG VITE_BACKEND_URL=""` (default empty). `docker-compose.yml` passes
+the host's `VITE_BACKEND_URL` through to the build via `build.args`.
+The default empty value makes the bundle emit relative `/api/...` paths
+which each frontend's nginx then proxies to `backend:8000` over the
+compose network.
+
+**When forks need to override:** Only when serving the frontend from a
+different origin than the backend (e.g., CDN deployment with a separate
+API gateway). Set `VITE_BACKEND_URL=https://api.example.com` in `.env`
+BEFORE running `make demo --build`.
+
 ## Other common issues
 
 - **`docker compose up -d` returns but services aren't ready** —
@@ -57,6 +111,10 @@ Linux (production-shaped CI/CD) don't hit this; the workaround is dev-mode-only.
 - **`make demo` exceeds 30s** — Phase 8 SC#1 budgets a 30s cold-start.
   Slow networks (image pulls) or first-time Postgres init may push it
   to 45-60s. Subsequent `make demo` runs reuse cached images.
+- **Backend port 8000 stops responding after `docker compose up -d --force-recreate backend`** —
+  Docker Desktop's port-forwarder sometimes fails to rebind after a
+  recreate (issue docker/for-mac#7458, also noted in plan 08-08
+  deviations). Recover with `docker compose stop backend && docker compose start backend`.
 
 ---
-*Last updated: Phase 8 — 2026-05-18*
+*Last updated: Phase 8 post-hardening — 2026-05-18*

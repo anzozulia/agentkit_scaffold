@@ -81,6 +81,14 @@ services:
     build:
       context: ./services/user-frontend
       dockerfile: Dockerfile
+      # Vite bakes VITE_* env vars into the JS bundle at build time. Empty
+      # VITE_BACKEND_URL → bundle emits relative `/api/...` paths which the
+      # runtime nginx (services/user-frontend/nginx.conf) proxies to the
+      # backend service. Forks point at an external backend by setting
+      # VITE_BACKEND_URL in .env before `make demo`.
+      args:
+        VITE_BACKEND_URL: ${VITE_BACKEND_URL:-}
+        VITE_CHATKIT_DOMAIN_KEY: ${CHATKIT_DOMAIN_KEY:-}
     depends_on:
       backend: { condition: service_started }
     ports:
@@ -92,6 +100,11 @@ services:
     build:
       context: ./services/admin-frontend
       dockerfile: Dockerfile
+      # Vite bakes VITE_BACKEND_URL into the JS bundle at build time. Empty
+      # default → relative `/api/...` paths proxied through the runtime nginx
+      # (services/admin-frontend/nginx.conf).
+      args:
+        VITE_BACKEND_URL: ${VITE_BACKEND_URL:-}
     depends_on:
       backend: { condition: service_started }
     ports:

@@ -167,7 +167,7 @@ sync-deps: ## D-04 papercut #2 — restart backend then re-sync dev extras (macO
 
 ##@ Observability
 
-.PHONY: grafana
+.PHONY: grafana grafana-reset-password
 
 grafana: ## TOOL-05 — Open Grafana dashboard in default browser
 	@docker compose ps -q grafana 2>/dev/null | grep -q . || \
@@ -180,6 +180,21 @@ grafana: ## TOOL-05 — Open Grafana dashboard in default browser
 	else \
 		echo "No 'open' or 'xdg-open' found; visit http://localhost:3000/dashboards manually"; \
 	fi
+
+# Grafana persists the admin password into its own SQLite DB on FIRST start.
+# After first start, the GF_SECURITY_ADMIN_PASSWORD env var is IGNORED — the
+# stored password takes precedence. Anyone who rotates GRAFANA_ADMIN_PASSWORD
+# in .env after the volume was initialised will get a 401 with the new value.
+# This target re-syncs the DB password to whatever .env currently declares.
+grafana-reset-password: ## Sync Grafana admin password from .env to Grafana DB (run after rotating GRAFANA_ADMIN_PASSWORD)
+	@docker compose ps -q grafana 2>/dev/null | grep -q . || \
+	 (echo "ERROR: grafana container is not running. Run 'make demo' first." && exit 1)
+	@pw=$$(grep -E '^GRAFANA_ADMIN_PASSWORD=' .env | sed 's/^GRAFANA_ADMIN_PASSWORD=//' | sed 's/[[:space:]]*#.*//' | tr -d ' '); \
+	 if [ -z "$$pw" ]; then \
+	   echo "ERROR: GRAFANA_ADMIN_PASSWORD not set in .env"; exit 1; \
+	 fi; \
+	 docker compose exec -T grafana grafana-cli admin reset-admin-password "$$pw" && \
+	 echo "✓ Grafana admin password synced from .env"
 
 ##@ Data
 

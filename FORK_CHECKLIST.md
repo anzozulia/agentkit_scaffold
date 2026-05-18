@@ -132,7 +132,10 @@ dashboard JSON at `infra/grafana/dashboards/agentkit-overview.json` is read-only
 
 - [ ] **Rotate `GRAFANA_ADMIN_PASSWORD`** in `.env` (already covered in §2 — call
       out separately because ops teams may rotate on a different cadence than
-      application secrets).
+      application secrets). **Important:** Grafana persists the admin password
+      to its own DB on first start; the env var is ignored thereafter. After
+      rotating the value, run `make grafana-reset-password` to re-sync the DB
+      with `.env`. See `docs/DOCKER-TROUBLESHOOTING.md` §"Papercut #3".
 - [ ] **Decide dashboard scope:** the existing dashboard's by-agent panels
       (Latency, Tool-usage, Volume) automatically populate when a fork
       re-enables multi-agent handoff via seeded `agent_configs`. No JSON
@@ -145,9 +148,27 @@ dashboard JSON at `infra/grafana/dashboards/agentkit-overview.json` is read-only
       remain accessible inside the compose network) and route external Grafana
       access via a reverse proxy or internal-only network.
 - [ ] **Retention adjustment:** Prometheus is configured with
-      `--storage.tsdb.retention.time=7d` to match the dashboard's default time
-      range. Forks needing longer history adjust the command line in
-      `docker-compose.yml` and set a matching `PROMETHEUS_RETENTION` in `.env`.
+      `--storage.tsdb.retention.time=${PROMETHEUS_RETENTION:-7d}` (Phase 8 plan
+      08-09 fix). To change retention, set `PROMETHEUS_RETENTION=30d` in `.env`
+      and re-run `make demo` — Compose env-interpolates the value at start time;
+      no `docker-compose.yml` edit needed.
+
+## 6b. Frontend build-time configuration
+
+The user-FE and admin-FE are Vite apps; their build process bakes `VITE_*`
+env vars directly into the JS bundle. The default ships an EMPTY
+`VITE_BACKEND_URL`, which makes the bundle emit relative `/api/...` paths
+that each frontend's nginx proxies to `backend:8000` on the compose network.
+This works for the demo and for any fork that serves the FE + backend from
+the same origin.
+
+- [ ] **Custom backend origin?** Set `VITE_BACKEND_URL=https://api.example.com`
+      in `.env` BEFORE `make demo --build`. The value is consumed via
+      `docker-compose.yml` `build.args` → Dockerfile `ARG`. Changing it
+      after the image is built has no effect — you must rebuild.
+- [ ] **ChatKit domain key:** `VITE_CHATKIT_DOMAIN_KEY` is baked into the
+      user-FE bundle the same way. Set it via `CHATKIT_DOMAIN_KEY` in `.env`
+      (the user-FE expands `${CHATKIT_DOMAIN_KEY}`) before `make demo --build`.
 
 ---
 

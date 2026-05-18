@@ -6,6 +6,15 @@
 # (nginx:1.27-alpine) already drops to its `nginx` user for worker
 # processes, so this completes the non-root posture across both stages.
 FROM node:22-alpine AS builder
+
+# Vite reads VITE_* env vars at BUILD time and bakes them into the bundle.
+# Without this ARG declaration the build silently produces a bundle that
+# emits `${undefined}/api/...` for every backend call. Default to empty
+# string so the bundle emits relative paths (`/api/...`) that the
+# runtime nginx then proxies to the backend service.
+ARG VITE_BACKEND_URL=""
+ENV VITE_BACKEND_URL=$VITE_BACKEND_URL
+
 RUN mkdir -p /app && chown node:node /app
 USER node
 WORKDIR /app
