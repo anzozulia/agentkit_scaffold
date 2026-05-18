@@ -81,6 +81,11 @@ services:
     build:
       context: ./services/user-frontend
       dockerfile: Dockerfile
+      # Vite bakes VITE_* into the JS bundle at build time. Threading them
+      # via build.args ensures the values from .env reach the build.
+      args:
+        VITE_BACKEND_URL: ${VITE_BACKEND_URL:-}
+        VITE_CHATKIT_DOMAIN_KEY: ${CHATKIT_DOMAIN_KEY:-}
     depends_on:
       backend: { condition: service_started }
     ports:
@@ -92,6 +97,8 @@ services:
     build:
       context: ./services/admin-frontend
       dockerfile: Dockerfile
+      args:
+        VITE_BACKEND_URL: ${VITE_BACKEND_URL:-}
     depends_on:
       backend: { condition: service_started }
     ports:

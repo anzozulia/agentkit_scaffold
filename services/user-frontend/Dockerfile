@@ -6,6 +6,16 @@
 # (nginx:1.27-alpine) already drops to its `nginx` user for worker
 # processes, so this completes the non-root posture across both stages.
 FROM node:22-alpine AS builder
+
+# Vite reads VITE_* env vars at BUILD time and bakes them into the bundle.
+# Empty VITE_BACKEND_URL → bundle emits relative `/api/...` paths that the
+# runtime nginx proxies to backend:8000. VITE_CHATKIT_DOMAIN_KEY is the
+# public ChatKit JS-SDK domain key; needed at build time for the widget.
+ARG VITE_BACKEND_URL=""
+ARG VITE_CHATKIT_DOMAIN_KEY=""
+ENV VITE_BACKEND_URL=$VITE_BACKEND_URL
+ENV VITE_CHATKIT_DOMAIN_KEY=$VITE_CHATKIT_DOMAIN_KEY
+
 RUN mkdir -p /app && chown node:node /app
 USER node
 WORKDIR /app
