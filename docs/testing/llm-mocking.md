@@ -90,6 +90,83 @@ test posture decision propagates through every later phase's plan: "you have thr
 mocking layers available, pick the right one per test" is a constraint the planner
 needs to know about from Phase 5 onwards.
 
+## §5 — The MOCK_LLM=1 env-mode (Phase 8 TEST-04 + POL-01)
+
+A deterministic-pacing fake of `Runner.run_streamed` lives in
+`services/backend/app/mock_llm/`. Enabled by `MOCK_LLM=1` in `.env`; the swap
+point is a single conditional at `services/backend/app/chatkit/server.py`
+(the only call site to `Runner.run_streamed`).
+
+**Dual purpose:**
+- Playwright E2E (`make e2e`) — deterministic 50ms delta intervals make
+  streaming tests pass without `wait_for_timeout` (Pitfall #20).
+- Demo conversation seed (`make seed-conversations`) — runs through the
+  same PersistRunHooks pipeline so seeded conversations have realistic
+  turn/tool_call shapes.
+
+**Production safety:** the BEND-08 prod-secret guard in `app/settings.py::_refuse_dev_defaults_in_production`
+refuses to boot when `MOCK_LLM=1 AND ENVIRONMENT=production` (Phase 8 plan 08-01).
+
+**Scenarios:** `services/backend/app/mock_llm/scenarios.py` exposes 7 named
+`MockScenario` constants for the seed + Playwright keyword routing.
+
+## §6 — Cassette layer (Phase 8 TEST-05 L2)
+
+Surgical cassette tests under `services/backend/tests/cassettes/` cover exactly
+three places where schema drift would silently break the demo:
+
+1. `test_runner_run_streamed_shape.py` — Runner.run_streamed event-stream shape
+2. `test_models_discovery.py` — OpenAI /v1/models response shape
+3. `test_chatkit_attachment_create.py` — ChatKit attachment-create multipart shape
+
+Cassettes use `pytest-recording` + `vcrpy` with `vcr_config.filter_headers`
+redacting `Authorization` before write. The `_enforce_redaction_on_commit`
+autouse fixture asserts the filter is in place. Cassette YAML payloads are
+in `.gitignore`; the conftest + test source files are committed.
+
+**Re-recording:**
+```bash
+# Delete the cassette + set OPENAI_API_KEY (will be REDACTED in the new file)
+rm services/backend/tests/cassettes/cassettes/<test_name>.yaml
+docker compose exec -T -e OPENAI_API_KEY="$OPENAI_API_KEY" backend uv run pytest tests/cassettes/<test_file>.py -v
+# ALWAYS verify redaction before commit:
+grep -i 'authorization' services/backend/tests/cassettes/cassettes/*.yaml | grep -v REDACTED
+# Output must be empty — if any unredacted bearer appears, DELETE and investigate.
+```
+
+The `gitleaks` pre-commit hook (FOUND-05) is the second line of defence.
+
+## §7 — Playwright E2E (Phase 8 TEST-04)
+
+`e2e/` is a separate Python project (own pyproject + uv.lock so Chromium
+doesn't bloat `make test-backend`). Three tests:
+
+- `e2e/test_happy_path.py` — pre-chat name → ChatKit ready → user message →
+  completion-signal assertion → admin sees conversation
+- `e2e/test_deviation_empty_conv_list.py` — empty admin list doesn't crash
+- `e2e/test_deviation_crm_down.py` — CRM stopped mid-tool-call recovers
+
+**One-time install** (operator action; not part of `make demo`):
+```bash
+cd e2e && uv sync && uv run playwright install --with-deps chromium
+```
+
+After that, `make e2e` does the rest: `docker compose up -d --wait`
+(blocks on healthchecks per Pitfall #7) then `pytest -x` against the
+MOCK_LLM=1 backend.
+
+## §8 — Layered strategy summary
+
+| Layer | Where | When | Why |
+|-------|-------|------|-----|
+| L1 Unit-mock | tests/test_*.py mocking openai.AsyncOpenAI at the SDK boundary | every `make test-backend` | Fast; 90% of coverage |
+| L2 Cassettes | tests/cassettes/*.py with `@pytest.mark.vcr` | opt-in (after intentional model upgrade); replay-only by default | Schema-drift sentinel |
+| L3 MOCK_LLM=1 | mock_llm/streamer.py via env switch | `make seed-conversations`, `make e2e` | Deterministic streaming pacing; realistic turn shapes |
+| L4 Manual smoke | docs/DEMO.md + docs/DEMO-DEVIATIONS.md | before each demo | Human judgment for "polished" |
+
+`make test` runs L1 + L2 (cassettes replay only) entirely offline. L3 + L4
+require the compose stack running.
+
 ## Phase 8 Wave 0 Probes
 
 Recorded 2026-05-18 during Plan 08-01 Task 3 (Wave 0 foundation). Three open
