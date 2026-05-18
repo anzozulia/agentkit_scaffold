@@ -10,6 +10,7 @@ services:
       - ./services/backend/tests:/app/tests
       - ./services/backend/pyproject.toml:/app/pyproject.toml
       - ./services/backend/uv.lock:/app/uv.lock
+      - ./services/backend/alembic:/app/alembic    # Phase 8 D-04 papercut #1 — autogen migrations land on host
       - backend_attachments:/app/runtime_attachments    # Phase 4 D-05 — named volume; persists between `make dev` runs and `make clean` removes via `docker compose down -v`
     # CR-01 fix: install the `dev` extra into the runtime venv at container
     # start so `pytest`, `ruff`, `mypy`, and `httpx` are available for
@@ -24,6 +25,7 @@ services:
       - ./services/crm/tests:/app/tests
       - ./services/crm/pyproject.toml:/app/pyproject.toml
       - ./services/crm/uv.lock:/app/uv.lock
+      - ./services/crm/alembic:/app/alembic        # Phase 8 D-04 papercut #1 — symmetric with backend
     # CR-01 fix: see backend block above.
     command: ["sh", "-c", "uv sync --frozen --extra dev && uv run uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload --reload-dir /app/app"]
 

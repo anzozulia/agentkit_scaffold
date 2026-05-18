@@ -73,7 +73,7 @@ backend-up: ## Bring up only the backend service (build if needed) — Phase 3 S
         lint-backend lint-crm lint-user-frontend lint-admin-frontend \
         fmt-backend  fmt-crm  fmt-user-frontend  fmt-admin-frontend \
         test-backend test-crm test-user-frontend test-admin-frontend test-frontends \
-        test-tool-schemas
+        test-tool-schemas sync-deps
 
 lint: lint-backend lint-crm lint-user-frontend lint-admin-frontend ## Lint all services
 
@@ -138,6 +138,12 @@ test-integration: ## Run integration tests (Phase 8)
 
 e2e: ## Run Playwright E2E suite (Phase 8)
 	@echo "[Phase 1] Placeholder — implementation lands in Phase 8 (TEST-04)"
+
+sync-deps: ## D-04 papercut #2 — restart backend then re-sync dev extras (macOS overlay-fs workaround per Pitfall #4)
+	docker compose restart backend
+	@sleep 2
+	docker compose exec -T backend uv sync --frozen --extra dev
+	@echo "Dev deps re-synced. Continue with your edits."
 
 ##@ Data
 
