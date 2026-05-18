@@ -105,7 +105,12 @@ fmt-user-frontend: ## Run Prettier in the user-frontend container
 fmt-admin-frontend: ## Run Prettier in the admin-frontend container
 	docker compose exec -T admin-frontend npm run fmt
 
-test: test-backend test-crm test-user-frontend test-admin-frontend ## Run all tests
+test: test-backend test-crm test-user-frontend test-admin-frontend test-integration ## Run all OFFLINE tests (backend + crm + frontends + integration; offline = no external network)
+	@echo ""
+	@echo "[make test] All offline suites green."
+	@echo "[make test] For E2E + cold-start smoke, run:"
+	@echo "[make test]   make e2e                                                                # Playwright (requires compose up + MOCK_LLM=1)"
+	@echo "[make test]   bash services/backend/tests/foundation/test_demo_cold_start.sh          # Phase 8 SC#1 smoke (DESTRUCTIVE: runs make clean first)"
 
 test-backend: ## Run pytest in the backend container
 	docker compose exec -T backend uv run pytest
