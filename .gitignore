@@ -52,6 +52,11 @@ logs/
 # OS
 Thumbs.db
 
+# Phase 8 TEST-05 — cassette payloads are NOT committed (Pitfall #19 mitigation;
+# cassettes are operator-recorded against the live API on demand). The conftest
+# + test source files ARE committed (the redaction config is repo-public infra).
+services/backend/tests/cassettes/cassettes/*.yaml
+
 # Allow .env.example explicitly (negation must come AFTER .env rules)
 !.env.example
 !services/*/.env.example

@@ -94,3 +94,6 @@ ignore_missing_imports = true
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 testpaths = ["tests"]
+markers = [
+  "vcr: cassette-driven test (Phase 8 TEST-05 L2 layer; opt-in, requires OPENAI_API_KEY only when re-recording)",
+]
