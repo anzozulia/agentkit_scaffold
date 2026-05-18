@@ -21,20 +21,41 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
 
-def _find_repo_root() -> Path:
+
+def _try_find_repo_root() -> Path | None:
     """Walk up from this test file until we find a directory containing Makefile + docs/.
 
-    Mirrors the upward-walk pattern in ``test_compose_override_alembic_mount.py``.
+    Returns None when the repo root cannot be located. Callers (and the
+    module-level skipif) treat that as "test not runnable in this context"
+    — specifically, inside the backend container `make test-backend` runs in
+    where only ./services/backend:/app is bind-mounted (Makefile + docs/ are
+    not visible).
     """
     here = Path(__file__).resolve()
     for ancestor in (here, *here.parents):
         if (ancestor / "Makefile").is_file() and (ancestor / "docs").is_dir():
             return ancestor
     for candidate in (Path("/workspace"), Path("/repo"), Path.cwd()):
-        if (candidate / "Makefile").is_file():
+        if (candidate / "Makefile").is_file() and (candidate / "docs").is_dir():
             return candidate
-    raise FileNotFoundError("repo root not found (no Makefile in any ancestor)")
+    return None
+
+
+pytestmark = pytest.mark.skipif(
+    _try_find_repo_root() is None,
+    reason=(
+        "Repo-root Makefile + docs/ not bind-mounted into this container. "
+        "Run host-side: cd services/backend && uv run pytest tests/foundation/test_make_targets_contract.py"
+    ),
+)
+
+
+def _find_repo_root() -> Path:
+    root = _try_find_repo_root()
+    assert root is not None, "skipif should have prevented entry"
+    return root
 
 
 def _read(name: str) -> str:
