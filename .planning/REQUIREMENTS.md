@@ -156,7 +156,7 @@ Requirements for initial release. Each maps to roadmap phases.
 - [ ] **DEPL-01**: Every service has a Dockerfile (Python services use multi-stage `python:3.13-slim` + uv; FE services use a `node:22-alpine` build stage piped into `nginx:1.27-alpine` runtime)
 - [ ] **DEPL-02**: Compose has separate dev (with hot-reload + bind mounts) and demo (no bind mounts, optimised image builds) profiles
 - [ ] **DEPL-03**: A single `make demo` target builds + starts the entire stack ready for a client walkthrough; logs are inspectable
-- [ ] **DEPL-04**: Local-dev workflow has its own Make target with hot reload across services
+- [x] **DEPL-04**: Local-dev workflow has its own Make target with hot reload across services
 
 ### Testing
 
@@ -339,7 +339,7 @@ Which phases cover which requirements. Updated during roadmap creation.
 | DEPL-01 | Phase 8 | Pending |
 | DEPL-02 | Phase 8 | Pending |
 | DEPL-03 | Phase 8 | Pending |
-| DEPL-04 | Phase 8 | Pending |
+| DEPL-04 | Phase 8 | Complete |
 | TEST-01 | Phase 8 | Pending |
 | TEST-02 | Phase 8 | Pending |
 | TEST-03 | Phase 8 | Pending |

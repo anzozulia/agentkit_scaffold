@@ -3,15 +3,15 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: executing
-stopped_at: Phase 8 context gathered
-last_updated: "2026-05-18T06:14:49.255Z"
-last_activity: 2026-05-18 -- Phase 08 execution started
+stopped_at: Completed 08-01 plan
+last_updated: "2026-05-18T06:31:31.135Z"
+last_activity: 2026-05-18
 progress:
   total_phases: 12
   completed_phases: 11
   total_plans: 113
-  completed_plans: 105
-  percent: 93
+  completed_plans: 106
+  percent: 94
 ---
 
 # Project State
@@ -26,11 +26,11 @@ See: .planning/PROJECT.md (updated 2026-05-02)
 ## Current Position
 
 Phase: 08 (observability-tooling-containerisation-demo-hardening) — EXECUTING
-Plan: 1 of 8
-Status: Executing Phase 08
-Last activity: 2026-05-18 -- Phase 08 execution started
+Plan: 2 of 8
+Status: Ready to execute
+Last activity: 2026-05-18
 
-Progress: [██████████] 100%
+Progress: [█████████░] 94%
 
 ## Performance Metrics
 
@@ -88,6 +88,7 @@ Progress: [██████████] 100%
 | Phase 06 P05 | 12min | 3 tasks | 5 files |
 | Phase 06 P06 | 37min | 3 tasks | 5 files |
 | Phase 06 review-fix | 12 commits | 12 findings | 8 files (4 BLOCKER + 8 WARNING resolved) |
+| Phase 08 P01 | 9min | 3 tasks | 9 files |
 
 ## Accumulated Context
 
@@ -190,6 +191,13 @@ Recent decisions affecting current work:
 - [Phase ?]: [Phase 06]: Plan 06-06 Rule 1 fix: BLE001 broad except was swallowing asyncio.CancelledError — broke shutdown + false 'pump error' logs on test transport teardown. Added explicit except asyncio.CancelledError: raise BEFORE broad catch; finally still runs on raise.
 - [Phase ?]: [Phase 06]: Plan 06-06 Rule 1 fix: httpx-ws 0.9.0 narrow EndOfStream catch only catches httpx_ws._api.EndOfStream not anyio.EndOfStream — ASGIWebSocketTransport teardown raises anyio.EndOfStream. _ws_test_client() helper suppresses via BaseExceptionGroup leaf check. Production unchanged.
 - [Phase ?]: [Phase 06]: Plan 06-06 Rule 3: pytest fixture-graph leaves resolve left-to-right; conftest's client fixture TRUNCATEs DB. WS tests order client BEFORE seed/jwt fixtures so seeds aren't wiped. Phase 7+ tests with both client + seed must follow this — mirrors test_admin_conversations_list.py + test_auth_me.py.
+- [Phase ?]: [Phase 08]: Plan 08-01: BEND-08 guard extension landed for non-SecretStr fields: mock_llm uses an independent boolean check inside _refuse_dev_defaults_in_production rather than _DEV_DEFAULTS membership (SecretStr-only). Pattern reusable for any future env-var-toggled feature that must be production-refused but is not a secret.
+- [Phase ?]: [Phase 08]: Plan 08-01: faker promoted to backend RUNTIME dependencies (not dev) so 'make seed-conversations' works post-'make demo' (production image runs uv sync --no-dev). Matches CRM precedent from Phase 2 plan 09. Future seed CLIs that depend on faker must remain in runtime; do not regress.
+- [Phase ?]: [Phase 08]: Plan 08-01: D-04 papercut #1 (alembic-versions-out-of-sync between container and host) is RETIRED by docker-compose.override.yml bind-mounting services/{backend,crm}/alembic to /app/alembic. Plans 04-04 / 04-06 / 06-01 / 06-03 'docker compose cp' workaround is no longer needed.
+- [Phase ?]: [Phase 08]: Plan 08-01: D-04 papercut #2 (macOS overlay-fs pyproject.toml inode race) MITIGATED (not fixed) by Make target 'sync-deps' that wraps 'docker compose restart backend + sleep 2 + uv sync --frozen --extra dev'. Phase 8 plans editing pyproject.toml should use 'make sync-deps' instead of bare 'uv sync'.
+- [Phase ?]: [Phase 08]: Plan 08-01 Probe 1: @openai/chatkit-react 1.5.x exposes onResponseEnd as a first-class callback via its DotToCamelCase event-name mapping (chatkit.response.end → onResponseEnd). Plan 06 will set data-msg-status=complete on ChatKitPanel root from this callback; Playwright asserts on [data-msg-status='complete'].
+- [Phase ?]: [Phase 08]: Plan 08-01 Probe 2: MockRunResultStreaming is a structural duck-type (new_items, context_wrapper, stream_events, is_complete — 4 attributes) rather than a subclass of RunResultStreaming. Subclassing would couple Plan 03 to ~30 private SDK fields that drift between minor versions.
+- [Phase ?]: [Phase 08]: Plan 08-01 Probe 3: PersistRunHooks exposes seven async callbacks (on_agent_start, on_llm_start, on_llm_end, on_tool_start, on_tool_end, on_handoff, on_agent_end) with no Runner-internal context dependency. Plan 03's mock streamer invokes them directly in scenario order. on_llm_start is inherited no-op; on_handoff is mono-agent skip.
 
 ### Pending Todos
 
@@ -240,7 +248,7 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-05-17T22:27:01.220Z
-Stopped at: Phase 8 context gathered
+Last session: 2026-05-18T06:30:55.204Z
+Stopped at: Completed 08-01 plan
 Resume file: 
-.planning/phases/08-observability-tooling-containerisation-demo-hardening/08-CONTEXT.md
+None

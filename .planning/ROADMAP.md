@@ -425,11 +425,11 @@ Plans:
   3. Every async surface in both frontends has a loading skeleton, a timeout, and a recovery action; ChatKit's `onError` is handled with a polished UI fallback rather than a console error; a deviation test (someone other than the builder running through 3-5 deliberate deviations from the happy path) does not crash the demo
   4. `make test` runs the full suite locally without external network calls — backend unit tests (mocked OpenAI clients), backend integration tests (real Postgres + dummy CRM via testcontainers/compose) asserting the end-to-end turn → tool call → persistence path, frontend Vitest + RTL component tests, and Playwright E2E covering the happy path with mocked-LLM streaming and completion-signal assertions (no `waitForTimeout`)
   5. `docs/DEMO.md` walks a presenter through a 3-5 minute end-to-end story; `FORK_CHECKLIST.md` enumerates every change a commercial fork must make (CRM swap, JWT secret rotation, domain key, seed wipe, rate limits); the backend refuses to start with `ENVIRONMENT=production` if any dev default (JWT secret, ChatKit domain key, seeded admin password) remains
-**Plans:** 8 plans across 4 waves (Wave 0: 08-01 foundation/probes/papercuts → Wave 1: 08-02 Prometheus+Grafana || 08-03 MOCK_LLM core || 08-05 cassettes → Wave 2: 08-04 conversation seeder → Wave 3: 08-06 Playwright+FE polish || 08-07 docs+FORK_CHECKLIST → Wave 4: 08-08 cold-start smoke + make test aggregation).
+**Plans:** 1/8 plans executed
 
 Plans:
 **Wave 1**
-- [ ] 08-01-PLAN.md — Wave 0 foundation: probes (DOM signal, Runner shape, hook protocol) + deps (polyfactory/pytest-recording/vcrpy/faker/Instrumentator) + D-04 papercut fixes (alembic bind-mounts + make sync-deps) + BEND-08 MOCK_LLM guard extension
+- [x] 08-01-PLAN.md — Wave 0 foundation: probes (DOM signal, Runner shape, hook protocol) + deps (polyfactory/pytest-recording/vcrpy/faker/Instrumentator) + D-04 papercut fixes (alembic bind-mounts + make sync-deps) + BEND-08 MOCK_LLM guard extension
 - [ ] 08-02-PLAN.md — Prometheus + Grafana provisioning (compose services, scrape config, datasource + dashboard provisioning YAML, 10-panel dashboard JSON per D-01/D-02/D-03) + CRM `/metrics` mount + `make grafana`
 - [ ] 08-03-PLAN.md — MOCK_LLM=1 deterministic-pacing fake (`app.mock_llm.streamer.mock_run_streamed` free function + 7 named scenarios) + chatkit/server.py swap conditional + integration test asserting all PersistRunHooks callbacks fire
 - [ ] 08-05-PLAN.md — Cassette layer (3 surgical cassettes: Runner.run_streamed shape / /v1/models / ChatKit attachment-create) + vcr_config redaction fixture + _enforce_redaction_on_commit autouse safety belt
@@ -470,4 +470,4 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8
 | 7.2. Admin Polish + Backend Bug Fixes (INSERTED) | 14/14 | Complete | 2026-05-06 |
 | 7.3. User Identity Architecture + Search-Products Spec Change (INSERTED) | 5/5 | Complete (HUMAN-UAT pending) | 2026-05-06 |
 | 7.4. Full Agent Run-History Context Preservation (INSERTED) | 4/4 | Complete (REVIEW fixed; HUMAN-UAT pending) | 2026-05-07 |
-| 8. Observability Tooling, Containerisation & Demo Hardening | 0/TBD | Not started | - |
+| 8. Observability Tooling, Containerisation & Demo Hardening | 1/8 | In Progress|  |
