@@ -428,13 +428,20 @@ Plans:
 **Plans:** 8 plans across 4 waves (Wave 0: 08-01 foundation/probes/papercuts → Wave 1: 08-02 Prometheus+Grafana || 08-03 MOCK_LLM core || 08-05 cassettes → Wave 2: 08-04 conversation seeder → Wave 3: 08-06 Playwright+FE polish || 08-07 docs+FORK_CHECKLIST → Wave 4: 08-08 cold-start smoke + make test aggregation).
 
 Plans:
+**Wave 1**
 - [ ] 08-01-PLAN.md — Wave 0 foundation: probes (DOM signal, Runner shape, hook protocol) + deps (polyfactory/pytest-recording/vcrpy/faker/Instrumentator) + D-04 papercut fixes (alembic bind-mounts + make sync-deps) + BEND-08 MOCK_LLM guard extension
 - [ ] 08-02-PLAN.md — Prometheus + Grafana provisioning (compose services, scrape config, datasource + dashboard provisioning YAML, 10-panel dashboard JSON per D-01/D-02/D-03) + CRM `/metrics` mount + `make grafana`
 - [ ] 08-03-PLAN.md — MOCK_LLM=1 deterministic-pacing fake (`app.mock_llm.streamer.mock_run_streamed` free function + 7 named scenarios) + chatkit/server.py swap conditional + integration test asserting all PersistRunHooks callbacks fire
-- [ ] 08-04-PLAN.md — Demo conversation seeder (`app/seed/conversations.py` via MOCK_LLM=1 pipeline, 55 uk_UA conversations across 30d, deterministic UUID5 + THREE-source faker seed, outliers planted) + `make seed-conversations` + idempotency integration tests
 - [ ] 08-05-PLAN.md — Cassette layer (3 surgical cassettes: Runner.run_streamed shape / /v1/models / ChatKit attachment-create) + vcr_config redaction fixture + _enforce_redaction_on_commit autouse safety belt
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 08-04-PLAN.md — Demo conversation seeder (`app/seed/conversations.py` via MOCK_LLM=1 pipeline, 55 uk_UA conversations across 30d, deterministic UUID5 + THREE-source faker seed, outliers planted) + `make seed-conversations` + idempotency integration tests
+
+**Wave 3** *(blocked on Wave 2 completion)*
 - [ ] 08-06-PLAN.md — Playwright E2E suite (`e2e/` separate uv project + happy path + 2 deviation tests) + user-FE skeleton polish (PreChatNameScreen + Home + ChatKitErrorFallback Vitest) + `make e2e` / `make test-integration` filled in
 - [ ] 08-07-PLAN.md — Docs polish: DEMO.md (5-scene walkthrough) + FORK_CHECKLIST §6 Grafana ops + TODO markers replaced + DOCKER-TROUBLESHOOTING.md + DEMO-DEVIATIONS.md + docs/testing/llm-mocking.md expansion
+
+**Wave 4** *(blocked on Wave 3 completion)*
 - [ ] 08-08-PLAN.md — Final verification: `test_demo_cold_start.sh` (SC#1 smoke) + `test_compose_override_alembic_mount.py` (DEPL-04 YAML) + `make test` aggregate updated + VALIDATION.md → green + Phase-end SC#1..SC#5 evidence
 **Guardrails (from PITFALLS.md)**:
   - Pitfall #16 (fragile demo features) — every loading/error state has timeout + recovery; deviation test required before declaring demo-ready
