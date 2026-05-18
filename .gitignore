@@ -55,6 +55,9 @@ Thumbs.db
 # Phase 8 TEST-05 — cassette payloads are NOT committed (Pitfall #19 mitigation;
 # cassettes are operator-recorded against the live API on demand). The conftest
 # + test source files ARE committed (the redaction config is repo-public infra).
+# pytest-recording writes YAML payloads under per-test-module subdirs
+# (cassettes/<test_module>/<test_name>.yaml), so the pattern uses ** recursion.
+services/backend/tests/cassettes/cassettes/**/*.yaml
 services/backend/tests/cassettes/cassettes/*.yaml
 
 # Allow .env.example explicitly (negation must come AFTER .env rules)
