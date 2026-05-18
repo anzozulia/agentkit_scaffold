@@ -4,14 +4,14 @@ milestone: v1.0
 milestone_name: milestone
 status: executing
 stopped_at: Completed 08-01 plan
-last_updated: "2026-05-18T07:26:17.798Z"
+last_updated: "2026-05-18T07:38:36.153Z"
 last_activity: 2026-05-18
 progress:
   total_phases: 12
   completed_phases: 11
   total_plans: 113
-  completed_plans: 107
-  percent: 95
+  completed_plans: 108
+  percent: 96
 ---
 
 # Project State
@@ -26,11 +26,11 @@ See: .planning/PROJECT.md (updated 2026-05-02)
 ## Current Position
 
 Phase: 08 (observability-tooling-containerisation-demo-hardening) — EXECUTING
-Plan: 3 of 8
+Plan: 4 of 8
 Status: Ready to execute
 Last activity: 2026-05-18
 
-Progress: [██████████] 95%
+Progress: [██████████] 96%
 
 ## Performance Metrics
 
@@ -90,6 +90,7 @@ Progress: [██████████] 95%
 | Phase 06 review-fix | 12 commits | 12 findings | 8 files (4 BLOCKER + 8 WARNING resolved) |
 | Phase 08 P01 | 9min | 3 tasks | 9 files |
 | Phase 08 P02 | 49min | 3 tasks | 11 files |
+| Phase 08 P03 | 5min | 2 tasks | 8 files |
 
 ## Accumulated Context
 
@@ -203,6 +204,10 @@ Recent decisions affecting current work:
 - [Phase ?]: [Phase 08]: Plan 08-02: Foundation tests reading repo-root artifacts (e.g., infra/grafana/) require a bind-mount in docker-compose.override.yml because the backend container's /app/ does not include infra/. Used a read-only mount ./infra/grafana:/app/infra/grafana:ro plus an upward-walking _find_infra_root() lookup so the test works both in-container and on-host.
 - [Phase ?]: [Phase 08]: Plan 08-02: Grafana 11.x reports Postgres datasource type as 'grafana-postgresql-datasource' (not 'postgres') from /api/datasources, even when YAML declares type: postgres. The functional contract is the /api/datasources/uid/<uid>/health smoke returning status: OK; future plans should not rely on the surface-level type string.
 - [Phase ?]: [Phase 08]: Plan 08-02: Dashboard JSON build pattern — generate via one-shot Python script with self-validating asserts (panel-count, noValue, by-agent PromQL), commit the JSON, discard the script. Foundation test then re-asserts the same invariants at test time, so any future hand-edit of the JSON gets caught.
+- [Phase ?]: [Phase 08]: Plan 08-03: MOCK_LLM swap pattern — if/else at the single call site with local import inside the True arm; both branches share an extracted _run_config so kwarg surface is identical (verified by test_swap_preserves_run_config_kwargs). Future MOCK_LLM consumers import scenarios from app.mock_llm.scenarios — they do NOT touch the streamer.
+- [Phase ?]: [Phase 08]: Plan 08-03: mock_run_streamed is a FREE FUNCTION (NOT a Runner subclass) returning MockRunResultStreaming — four-attribute structural duck-type for RunResultStreaming. Verified at grep-gate level: grep -cE 'class .*\(Runner\)' streamer.py == 0. Probe 2 from Plan 08-01 documented the surface as sufficient.
+- [Phase ?]: [Phase 08]: Plan 08-03: Pitfall #3 contract test pattern — SpyHooks wrapper records every callback while delegating to a real PersistRunHooks bound to the test session; assertions cover call log + persisted state (turns + tool_calls counts under expected conversation_id). Reusable for any future Hook-protocol contract test.
+- [Phase ?]: [Phase 08]: Plan 08-03: tests/integration/ established as the integration-test layer. Parent tests/conftest.py fixtures (session, seed_conversation) auto-discover via pytest nested-conftest; integration/conftest.py is minimal (docstring only). Plans 04-06 add more integration tests in the same folder.
 
 ### Pending Todos
 
@@ -253,7 +258,7 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-05-18T07:26:02.499Z
+Last session: 2026-05-18T07:37:57.271Z
 Stopped at: Completed 08-01 plan
 Resume file: 
 None
