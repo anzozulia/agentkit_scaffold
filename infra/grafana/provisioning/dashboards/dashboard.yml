@@ -1,0 +1,15 @@
+# Phase 8 TOOL-02 — dashboard provisioning (read at startup; rescans /etc/grafana/dashboards every 30s).
+# D-02 LOCKED: allowUiUpdates: false + editable: false → UI edits don't overwrite the committed JSON.
+apiVersion: 1
+providers:
+  - name: agentkit-default
+    orgId: 1
+    folder: ''
+    type: file
+    disableDeletion: true
+    allowUiUpdates: false
+    editable: false
+    updateIntervalSeconds: 30
+    options:
+      path: /etc/grafana/dashboards
+      foldersFromFilesStructure: false

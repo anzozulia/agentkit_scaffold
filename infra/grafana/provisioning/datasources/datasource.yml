@@ -1,0 +1,26 @@
+# Phase 8 TOOL-02 — Grafana datasource provisioning (read at startup).
+# Per RESEARCH §Open Q#2: provision both Prometheus (7d retention, ops metrics) AND
+# Postgres (30d back-data for admin-mirror panels: Volume/Tool-usage/Duration).
+apiVersion: 1
+datasources:
+  - name: Prometheus
+    uid: prometheus-main           # stable UID for /api/datasources/uid/<uid>/health smoke
+    type: prometheus
+    access: proxy
+    url: http://prometheus:9090
+    isDefault: true
+    editable: false
+
+  - name: Postgres
+    uid: postgres-main             # stable UID for BLOCKER 1 smoke check
+    type: postgres
+    access: proxy
+    url: postgres:5432
+    database: ${POSTGRES_DB}
+    user: ${POSTGRES_USER}
+    secureJsonData:
+      password: ${POSTGRES_PASSWORD}
+    jsonData:
+      sslmode: disable
+      postgresVersion: 1700
+    editable: false

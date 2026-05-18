@@ -11,6 +11,7 @@ services:
       - ./services/backend/pyproject.toml:/app/pyproject.toml
       - ./services/backend/uv.lock:/app/uv.lock
       - ./services/backend/alembic:/app/alembic    # Phase 8 D-04 papercut #1 — autogen migrations land on host
+      - ./infra/grafana:/app/infra/grafana:ro      # Phase 8 plan 08-02 — foundation test_grafana_dashboard_panels.py parses the committed dashboard JSON + provisioning YAML from inside the test container (read-only)
       - backend_attachments:/app/runtime_attachments    # Phase 4 D-05 — named volume; persists between `make dev` runs and `make clean` removes via `docker compose down -v`
     # CR-01 fix: install the `dev` extra into the runtime venv at container
     # start so `pytest`, `ruff`, `mypy`, and `httpx` are available for
