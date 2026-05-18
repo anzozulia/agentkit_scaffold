@@ -442,7 +442,7 @@ Plans:
 - [x] 08-07-PLAN.md — Docs polish: DEMO.md (5-scene walkthrough) + FORK_CHECKLIST §6 Grafana ops + TODO markers replaced + DOCKER-TROUBLESHOOTING.md + DEMO-DEVIATIONS.md + docs/testing/llm-mocking.md expansion
 
 **Wave 4** *(blocked on Wave 3 completion)*
-- [ ] 08-08-PLAN.md — Final verification: `test_demo_cold_start.sh` (SC#1 smoke) + `test_compose_override_alembic_mount.py` (DEPL-04 YAML) + `make test` aggregate updated + VALIDATION.md → green + Phase-end SC#1..SC#5 evidence
+- [x] 08-08-PLAN.md — Final verification: `test_demo_cold_start.sh` (SC#1 smoke) + `test_compose_override_alembic_mount.py` (DEPL-04 YAML) + `make test` aggregate updated + VALIDATION.md → green + Phase-end SC#1..SC#5 evidence
 **Guardrails (from PITFALLS.md)**:
   - Pitfall #16 (fragile demo features) — every loading/error state has timeout + recovery; deviation test required before declaring demo-ready
   - Pitfall #17 (fake-looking seed) — varied distributions, faker names, curated parser-shape catalog, jittered timings, deliberate slow outlier

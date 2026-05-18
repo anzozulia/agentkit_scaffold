@@ -3,15 +3,15 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: executing
-stopped_at: Completed 08-01 plan
-last_updated: "2026-05-18T08:19:39.522Z"
+stopped_at: Completed 08-08 plan (Phase 8 final plan)
+last_updated: "2026-05-18T10:22:48.028Z"
 last_activity: 2026-05-18
 progress:
   total_phases: 12
-  completed_phases: 11
+  completed_phases: 12
   total_plans: 113
-  completed_plans: 110
-  percent: 97
+  completed_plans: 113
+  percent: 100
 ---
 
 # Project State
@@ -26,11 +26,11 @@ See: .planning/PROJECT.md (updated 2026-05-02)
 ## Current Position
 
 Phase: 08 (observability-tooling-containerisation-demo-hardening) — EXECUTING
-Plan: 6 of 8
+Plan: 8 of 8
 Status: Ready to execute
 Last activity: 2026-05-18
 
-Progress: [██████████] 97%
+Progress: [██████████] 100%
 
 ## Performance Metrics
 
@@ -93,6 +93,7 @@ Progress: [██████████] 97%
 | Phase 08 P03 | 5min | 2 tasks | 8 files |
 | Phase Phase 08 PP05 | 7min | 2 tasks tasks | 7 files files |
 | Phase 08 P04 | 22min | 2 tasks | 4 files |
+| Phase 08 P08 | 92min | 3 tasks | 5 files |
 
 ## Accumulated Context
 
@@ -217,6 +218,10 @@ Recent decisions affecting current work:
 - [Phase ?]: [Phase 08]: Plan 08-04: uuid5(DEMO_NAMESPACE, 'demo-conv-{i}') + per-id delete-then-insert (NOT TRUNCATE) — coexists with non-seed dev data; commercial forks can seed against populated DBs without nuking real conversations. POL-02 idempotency is per-id, not per-table.
 - [Phase ?]: [Phase 08]: Plan 08-04: AgentKitContext.request and .crm have strict types but PersistRunHooks never reads them — seed-path stubs with SimpleNamespace() + per-field # type: ignore[arg-type]. Load-bearing fields (db_session, user_session, bus) remain strictly checked.
 - [Phase ?]: [Phase 08]: Plan 08-04: THREE-source Faker seed reused verbatim from CRM (Faker.seed + fake.seed_instance + random.seed). test_idempotent_first_user_name catches drift by calling build_recipes(now) with two different now values and asserting recipes[0].user_name matches.
+- [Phase 8]: Plan 08-08: _ComposeLoader pattern — PyYAML SafeLoader subclass with multi-constructor on '!' tag strips Compose v2.24+ '!override' tags during test-time YAML parse. Reusable for any future foundation test that parses compose YAML.
+- [Phase 8]: Plan 08-08: Foundation-test bind-mount pattern codified — ./docker-compose.override.yml mounted read-only into /app so tests/foundation/ can parse repo-root artifacts from inside the backend container. Symmetric with plan 08-02's ./infra/grafana mount.
+- [Phase 8]: Plan 08-08: 'make test' aggregate uses footer echo (not dependency) to surface manual paths — destructive/slow targets (make e2e, cold-start smoke) are discoverable via 'make test' output but NEVER triggered as test: deps. T-08-08-01 mitigation.
+- [Phase 8]: Plan 08-08 acceptance discovery: SC#1 30s ceiling intermittently violated on M-series Mac due to Docker Desktop port-binding stickiness (prometheus/crm hang at HTTP layer despite TCP accept + container (healthy)). Smoke script + 30s gate functional — runtime hit is docker/for-mac#7458. Recommendation: DOCKER-TROUBLESHOOTING.md extension. WARNING 4: ceiling NOT relaxed without ROADMAP edit.
 
 ### Pending Todos
 
@@ -267,7 +272,7 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-05-18T08:19:39.515Z
-Stopped at: Completed 08-01 plan
+Last session: 2026-05-18T10:22:48.020Z
+Stopped at: Completed 08-08 plan (Phase 8 final plan)
 Resume file: 
 None

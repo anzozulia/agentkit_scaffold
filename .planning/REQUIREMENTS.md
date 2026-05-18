@@ -153,16 +153,16 @@ Requirements for initial release. Each maps to roadmap phases.
 
 ### Containerisation & Demo Deploy
 
-- [ ] **DEPL-01**: Every service has a Dockerfile (Python services use multi-stage `python:3.13-slim` + uv; FE services use a `node:22-alpine` build stage piped into `nginx:1.27-alpine` runtime)
-- [ ] **DEPL-02**: Compose has separate dev (with hot-reload + bind mounts) and demo (no bind mounts, optimised image builds) profiles
-- [ ] **DEPL-03**: A single `make demo` target builds + starts the entire stack ready for a client walkthrough; logs are inspectable
+- [x] **DEPL-01**: Every service has a Dockerfile (Python services use multi-stage `python:3.13-slim` + uv; FE services use a `node:22-alpine` build stage piped into `nginx:1.27-alpine` runtime)
+- [x] **DEPL-02**: Compose has separate dev (with hot-reload + bind mounts) and demo (no bind mounts, optimised image builds) profiles
+- [x] **DEPL-03**: A single `make demo` target builds + starts the entire stack ready for a client walkthrough; logs are inspectable
 - [x] **DEPL-04**: Local-dev workflow has its own Make target with hot reload across services
 
 ### Testing
 
 - [x] **TEST-01**: Backend unit tests cover persistence models, agent factory, tool schemas, and `PersistRunHooks` behaviour with mocked OpenAI clients
 - [x] **TEST-02**: Backend integration tests run against a real Postgres + dummy CRM (via testcontainers or compose) and assert end-to-end turn → tool call → persistence path
-- [ ] **TEST-03**: Frontend (admin + user) has Vitest + React Testing Library unit tests for critical components (auth flow, conversations list, conversation detail, agent edit, name screen)
+- [x] **TEST-03**: Frontend (admin + user) has Vitest + React Testing Library unit tests for critical components (auth flow, conversations list, conversation detail, agent edit, name screen)
 - [x] **TEST-04**: Playwright E2E covers the demo happy path: user types name → asks an order question → AI calls CRM tool → returns answer; admin sees the conversation appear and expands turn metadata
 - [x] **TEST-05**: A layered LLM-mocking strategy is documented and enforced (unit-mocks + cassettes + manual smoke); a `make test` target runs the entire suite locally without external network calls
 
@@ -170,9 +170,9 @@ Requirements for initial release. Each maps to roadmap phases.
 
 - [x] **POL-01**: Backend ships with a realistic demo seed: 50+ conversations distributed across the last 30 days with varied lengths, outcomes, agent involvements, and tool-call counts
 - [x] **POL-02**: Demo seed is deterministic and idempotent (same `make seed` run → same data); names are faker-generated, products curated from the parser-derived dataset
-- [ ] **POL-03**: Every loading state has a timeout + error handler; every error state has a recovery action (retry / contact-admin / etc.)
-- [ ] **POL-04**: ChatKit `onError` is handled with a polished UI fallback rather than a console error
-- [ ] **POL-05**: A documented "demo walkthrough" script (`docs/DEMO.md`) walks a presenter through the 3-5 minute story end-to-end
+- [x] **POL-03**: Every loading state has a timeout + error handler; every error state has a recovery action (retry / contact-admin / etc.)
+- [x] **POL-04**: ChatKit `onError` is handled with a polished UI fallback rather than a console error
+- [x] **POL-05**: A documented "demo walkthrough" script (`docs/DEMO.md`) walks a presenter through the 3-5 minute story end-to-end
 
 ## v2 Requirements
 
@@ -336,20 +336,20 @@ Which phases cover which requirements. Updated during roadmap creation.
 | TOOL-03 | Phase 8 | Complete |
 | TOOL-04 | Phase 8 | Complete |
 | TOOL-05 | Phase 8 | Complete |
-| DEPL-01 | Phase 8 | Pending |
-| DEPL-02 | Phase 8 | Pending |
-| DEPL-03 | Phase 8 | Pending |
+| DEPL-01 | Phase 8 | Complete |
+| DEPL-02 | Phase 8 | Complete |
+| DEPL-03 | Phase 8 | Complete |
 | DEPL-04 | Phase 8 | Complete |
 | TEST-01 | Phase 8 | Complete |
 | TEST-02 | Phase 8 | Complete |
-| TEST-03 | Phase 8 | Pending |
+| TEST-03 | Phase 8 | Complete |
 | TEST-04 | Phase 8 | Complete |
 | TEST-05 | Phase 8 | Complete |
 | POL-01 | Phase 8 | Complete |
 | POL-02 | Phase 8 | Complete |
-| POL-03 | Phase 8 | Pending |
-| POL-04 | Phase 8 | Pending |
-| POL-05 | Phase 8 | Pending |
+| POL-03 | Phase 8 | Complete |
+| POL-04 | Phase 8 | Complete |
+| POL-05 | Phase 8 | Complete |
 
 **Coverage:**
 - v1 requirements: 113 total
