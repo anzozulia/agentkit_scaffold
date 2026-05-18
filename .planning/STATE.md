@@ -4,14 +4,14 @@ milestone: v1.0
 milestone_name: milestone
 status: executing
 stopped_at: Completed 08-01 plan
-last_updated: "2026-05-18T06:31:31.135Z"
+last_updated: "2026-05-18T07:26:17.798Z"
 last_activity: 2026-05-18
 progress:
   total_phases: 12
   completed_phases: 11
   total_plans: 113
-  completed_plans: 106
-  percent: 94
+  completed_plans: 107
+  percent: 95
 ---
 
 # Project State
@@ -26,11 +26,11 @@ See: .planning/PROJECT.md (updated 2026-05-02)
 ## Current Position
 
 Phase: 08 (observability-tooling-containerisation-demo-hardening) — EXECUTING
-Plan: 2 of 8
+Plan: 3 of 8
 Status: Ready to execute
 Last activity: 2026-05-18
 
-Progress: [█████████░] 94%
+Progress: [██████████] 95%
 
 ## Performance Metrics
 
@@ -89,6 +89,7 @@ Progress: [█████████░] 94%
 | Phase 06 P06 | 37min | 3 tasks | 5 files |
 | Phase 06 review-fix | 12 commits | 12 findings | 8 files (4 BLOCKER + 8 WARNING resolved) |
 | Phase 08 P01 | 9min | 3 tasks | 9 files |
+| Phase 08 P02 | 49min | 3 tasks | 11 files |
 
 ## Accumulated Context
 
@@ -198,6 +199,10 @@ Recent decisions affecting current work:
 - [Phase ?]: [Phase 08]: Plan 08-01 Probe 1: @openai/chatkit-react 1.5.x exposes onResponseEnd as a first-class callback via its DotToCamelCase event-name mapping (chatkit.response.end → onResponseEnd). Plan 06 will set data-msg-status=complete on ChatKitPanel root from this callback; Playwright asserts on [data-msg-status='complete'].
 - [Phase ?]: [Phase 08]: Plan 08-01 Probe 2: MockRunResultStreaming is a structural duck-type (new_items, context_wrapper, stream_events, is_complete — 4 attributes) rather than a subclass of RunResultStreaming. Subclassing would couple Plan 03 to ~30 private SDK fields that drift between minor versions.
 - [Phase ?]: [Phase 08]: Plan 08-01 Probe 3: PersistRunHooks exposes seven async callbacks (on_agent_start, on_llm_start, on_llm_end, on_tool_start, on_tool_end, on_handoff, on_agent_end) with no Runner-internal context dependency. Plan 03's mock streamer invokes them directly in scenario order. on_llm_start is inherited no-op; on_handoff is mono-agent skip.
+- [Phase ?]: [Phase 08]: Plan 08-02: Grafana service block carries env_file: .env AND explicit POSTGRES_USER/PASSWORD/DB entries in environment: — belt-and-braces BLOCKER 1 mitigation so datasource.yml ${...} interpolation resolves at startup.
+- [Phase ?]: [Phase 08]: Plan 08-02: Foundation tests reading repo-root artifacts (e.g., infra/grafana/) require a bind-mount in docker-compose.override.yml because the backend container's /app/ does not include infra/. Used a read-only mount ./infra/grafana:/app/infra/grafana:ro plus an upward-walking _find_infra_root() lookup so the test works both in-container and on-host.
+- [Phase ?]: [Phase 08]: Plan 08-02: Grafana 11.x reports Postgres datasource type as 'grafana-postgresql-datasource' (not 'postgres') from /api/datasources, even when YAML declares type: postgres. The functional contract is the /api/datasources/uid/<uid>/health smoke returning status: OK; future plans should not rely on the surface-level type string.
+- [Phase ?]: [Phase 08]: Plan 08-02: Dashboard JSON build pattern — generate via one-shot Python script with self-validating asserts (panel-count, noValue, by-agent PromQL), commit the JSON, discard the script. Foundation test then re-asserts the same invariants at test time, so any future hand-edit of the JSON gets caught.
 
 ### Pending Todos
 
@@ -248,7 +253,7 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-05-18T06:30:55.204Z
+Last session: 2026-05-18T07:26:02.499Z
 Stopped at: Completed 08-01 plan
 Resume file: 
 None

@@ -11,7 +11,7 @@ Requirements for initial release. Each maps to roadmap phases.
 
 - [x] **FOUND-01**: Repo is a monorepo with `services/{backend,crm,user-frontend,admin-frontend}/` directory layout
 - [x] **FOUND-02**: Root `Makefile` exposes every common dev/ops action as a target (run, build, test, migrate, seed, lint, demo, clean)
-- [ ] **FOUND-03**: `docker-compose.yml` orchestrates all services + Postgres + Redis + Prometheus + Grafana, runnable with one Make target for both local-dev and demo profiles
+- [x] **FOUND-03**: `docker-compose.yml` orchestrates all services + Postgres + Redis + Prometheus + Grafana, runnable with one Make target for both local-dev and demo profiles
 - [x] **FOUND-04**: All configuration sourced from `.env` files; `.env.example` documents every variable; no other config sources
 - [x] **FOUND-05**: Pre-commit hooks enforce Ruff (Python) + Prettier/ESLint (TS) + secret scan
 - [x] **FOUND-06**: Every persistence model includes an `org_id` column (single-tenant default value) so commercial forks don't require a rip-and-replace migration
@@ -145,11 +145,11 @@ Requirements for initial release. Each maps to roadmap phases.
 
 ### Observability Tooling
 
-- [ ] **TOOL-01**: Prometheus is provisioned in docker-compose with a scrape config covering the backend `/metrics` and CRM `/metrics`
-- [ ] **TOOL-02**: Grafana is provisioned in docker-compose with the Prometheus datasource + a dashboard JSON committed to `infra/grafana/`
-- [ ] **TOOL-03**: The Grafana dashboard mirrors the v1 admin metric set (volume, latency p50/p95, tool usage, durations + avg messages per chat) and adds per-service uptime + error rate
-- [ ] **TOOL-04**: Every Grafana panel sets a `noValue` configuration so cold-start with no data shows useful messaging instead of blank
-- [ ] **TOOL-05**: A Make target opens the Grafana dashboard in the browser
+- [x] **TOOL-01**: Prometheus is provisioned in docker-compose with a scrape config covering the backend `/metrics` and CRM `/metrics`
+- [x] **TOOL-02**: Grafana is provisioned in docker-compose with the Prometheus datasource + a dashboard JSON committed to `infra/grafana/`
+- [x] **TOOL-03**: The Grafana dashboard mirrors the v1 admin metric set (volume, latency p50/p95, tool usage, durations + avg messages per chat) and adds per-service uptime + error rate
+- [x] **TOOL-04**: Every Grafana panel sets a `noValue` configuration so cold-start with no data shows useful messaging instead of blank
+- [x] **TOOL-05**: A Make target opens the Grafana dashboard in the browser
 
 ### Containerisation & Demo Deploy
 
@@ -239,7 +239,7 @@ Which phases cover which requirements. Updated during roadmap creation.
 |-------------|-------|--------|
 | FOUND-01 | Phase 1 | Complete |
 | FOUND-02 | Phase 1 | Complete |
-| FOUND-03 | Phase 8 | Pending |
+| FOUND-03 | Phase 8 | Complete |
 | FOUND-04 | Phase 1 | Complete |
 | FOUND-05 | Phase 1 | Complete |
 | FOUND-06 | Phase 1 | Complete |
@@ -331,11 +331,11 @@ Which phases cover which requirements. Updated during roadmap creation.
 | AGNT-03 | Phase 7 | Pending |
 | AGNT-04 | Phase 7 | Pending |
 | AGNT-05 | Phase 7 | Pending |
-| TOOL-01 | Phase 8 | Pending |
-| TOOL-02 | Phase 8 | Pending |
-| TOOL-03 | Phase 8 | Pending |
-| TOOL-04 | Phase 8 | Pending |
-| TOOL-05 | Phase 8 | Pending |
+| TOOL-01 | Phase 8 | Complete |
+| TOOL-02 | Phase 8 | Complete |
+| TOOL-03 | Phase 8 | Complete |
+| TOOL-04 | Phase 8 | Complete |
+| TOOL-05 | Phase 8 | Complete |
 | DEPL-01 | Phase 8 | Pending |
 | DEPL-02 | Phase 8 | Pending |
 | DEPL-03 | Phase 8 | Pending |
