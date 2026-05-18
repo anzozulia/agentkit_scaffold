@@ -438,8 +438,8 @@ Plans:
 - [x] 08-04-PLAN.md — Demo conversation seeder (`app/seed/conversations.py` via MOCK_LLM=1 pipeline, 55 uk_UA conversations across 30d, deterministic UUID5 + THREE-source faker seed, outliers planted) + `make seed-conversations` + idempotency integration tests
 
 **Wave 3** *(blocked on Wave 2 completion)*
-- [ ] 08-06-PLAN.md — Playwright E2E suite (`e2e/` separate uv project + happy path + 2 deviation tests) + user-FE skeleton polish (PreChatNameScreen + Home + ChatKitErrorFallback Vitest) + `make e2e` / `make test-integration` filled in
-- [ ] 08-07-PLAN.md — Docs polish: DEMO.md (5-scene walkthrough) + FORK_CHECKLIST §6 Grafana ops + TODO markers replaced + DOCKER-TROUBLESHOOTING.md + DEMO-DEVIATIONS.md + docs/testing/llm-mocking.md expansion
+- [x] 08-06-PLAN.md — Playwright E2E suite (`e2e/` separate uv project + happy path + 2 deviation tests) + user-FE skeleton polish (PreChatNameScreen + Home + ChatKitErrorFallback Vitest) + `make e2e` / `make test-integration` filled in
+- [x] 08-07-PLAN.md — Docs polish: DEMO.md (5-scene walkthrough) + FORK_CHECKLIST §6 Grafana ops + TODO markers replaced + DOCKER-TROUBLESHOOTING.md + DEMO-DEVIATIONS.md + docs/testing/llm-mocking.md expansion
 
 **Wave 4** *(blocked on Wave 3 completion)*
 - [ ] 08-08-PLAN.md — Final verification: `test_demo_cold_start.sh` (SC#1 smoke) + `test_compose_override_alembic_mount.py` (DEPL-04 YAML) + `make test` aggregate updated + VALIDATION.md → green + Phase-end SC#1..SC#5 evidence
