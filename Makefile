@@ -145,15 +145,19 @@ test-integration: ## TEST-02 — Backend integration tests against real Postgres
 	 (echo "ERROR: crm container is not running. Run 'make demo' or 'make dev' first." && exit 1)
 	docker compose exec -T backend uv run pytest tests/integration -x
 
-e2e: ## TEST-04 — Playwright E2E suite (Chromium; MOCK_LLM=1 backend for streaming pacing)
-	# NOTE: backend container must be running with MOCK_LLM=1 in env. Set
-	# MOCK_LLM=1 in .env then `make demo` before `make e2e`. Plan 07's DEMO.md
-	# documents the end-to-end operator flow. The --wait flag (Compose v2.18+)
-	# blocks on container healthchecks before pytest starts (Pitfall #7).
-	docker compose up -d --wait
+e2e: ## TEST-04 — Playwright E2E suite (Chromium; requires MOCK_LLM=1 backend; demo-shape)
+	# Pre-check: .env must declare MOCK_LLM=1 so the backend container reads it
+	# at startup (env-file is read at compose-up, not by shell prefix on pytest).
+	# The dev override would replace the nginx frontends with Vite dev-server —
+	# the E2E tests target the production-shape nginx build, so use -f
+	# docker-compose.yml explicitly (skip override). --wait blocks on
+	# healthchecks (Compose v2.18+ / Pitfall #7).
+	@grep -E '^MOCK_LLM=1$$' .env >/dev/null 2>&1 || \
+	  (echo "ERROR: .env must declare MOCK_LLM=1 before make e2e (see docs/testing/llm-mocking.md §7)" && exit 1)
+	docker compose -f docker-compose.yml up -d --wait
 	@cd e2e && uv sync >/dev/null
 	@cd e2e && uv run playwright install --with-deps chromium 2>&1 | tail -3
-	cd e2e && MOCK_LLM=1 uv run pytest -x
+	cd e2e && uv run pytest -x
 
 sync-deps: ## D-04 papercut #2 — restart backend then re-sync dev extras (macOS overlay-fs workaround per Pitfall #4)
 	docker compose restart backend
@@ -221,6 +225,8 @@ verify-seam: ## Verify deleting services/crm/ leaves the rest buildable (Pitfall
 	  sed -i.bak -E '/^[[:space:]]{2}crm:[[:space:]]*$$/,/^[[:space:]]{0,2}[a-zA-Z]/{ /^[[:space:]]{0,2}[a-zA-Z]/!d; /^[[:space:]]{2}crm:[[:space:]]*$$/d; }' docker-compose.yml && \
 	  sed -i.bak -E '/^[[:space:]]{2}crm:[[:space:]]*$$/,/^[[:space:]]{0,2}[a-zA-Z]/{ /^[[:space:]]{0,2}[a-zA-Z]/!d; /^[[:space:]]{2}crm:[[:space:]]*$$/d; }' docker-compose.override.yml && \
 	  rm -f docker-compose.yml.bak docker-compose.override.yml.bak && \
+	  ( ! grep -qE '^[[:space:]]+crm:[[:space:]]*$$' docker-compose.yml ) || (echo "FAIL: crm: still present in docker-compose.yml after sed strip (BL-03 false-green)" && exit 1) && \
+	  ( ! grep -qE '^[[:space:]]+crm:[[:space:]]*$$' docker-compose.override.yml ) || (echo "FAIL: crm: still present in docker-compose.override.yml after sed strip (BL-03 false-green)" && exit 1) && \
 	  docker compose -f docker-compose.yml config --quiet
 	@echo "PASS: docker-compose.yml is valid without services/crm/"
 	@rm -rf /tmp/agentkit_seam_test
