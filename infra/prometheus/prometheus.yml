@@ -1,0 +1,21 @@
+# Phase 8 TOOL-01 — Prometheus scrape config (mounted into prometheus container at /etc/prometheus/prometheus.yml)
+# CRITICAL: ports are container-internal (service-DNS), NOT host-published.
+# backend container listens on 8000; crm container listens on 8000 (host-published 8001).
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: backend
+    metrics_path: /metrics
+    static_configs:
+      - targets: ['backend:8000']
+        labels:
+          service: backend
+
+  - job_name: crm
+    metrics_path: /metrics
+    static_configs:
+      - targets: ['crm:8000']
+        labels:
+          service: crm

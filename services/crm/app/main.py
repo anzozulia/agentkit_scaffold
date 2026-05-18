@@ -18,6 +18,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
+from prometheus_fastapi_instrumentator import Instrumentator
 from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker, create_async_engine
 
 from app.config import settings
@@ -50,6 +51,12 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 
 app = FastAPI(title="AgentKit CRM", lifespan=lifespan)
+
+# TOOL-01 (Phase 8) — stock HTTP collectors (request count, duration, in-progress).
+# Custom CRM collectors out of scope (CONTEXT.md "Claude's Discretion" §"CRM /metrics").
+# MUST run at module level — same Starlette constraint as services/backend/app/main.py:198
+# (Phase 4 plan 04-09: Starlette refuses add_middleware() after lifespan startup).
+Instrumentator().instrument(app).expose(app, include_in_schema=False)
 
 # Routers — health at root (no /api prefix; Dockerfile HEALTHCHECK probes /health);
 # every other router is mounted under /api per D-01.
