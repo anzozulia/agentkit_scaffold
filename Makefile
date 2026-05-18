@@ -17,7 +17,7 @@ SHELL := /bin/bash
 
 .PHONY: help
 help: ## Show this help message
-	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | \
+	@grep -E '^[a-zA-Z0-9_-]+:.*?## .*$$' $(MAKEFILE_LIST) | \
 		sort | \
 		awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-22s\033[0m %s\n", $$1, $$2}'
 
@@ -133,11 +133,22 @@ test-frontends: test-user-frontend test-admin-frontend ## Run vitest suites for 
 test-unit: ## Run unit tests across services
 	@$(MAKE) test-backend test-crm
 
-test-integration: ## Run integration tests (Phase 8)
-	@echo "[Phase 1] Placeholder — implementation lands in Phase 8 (TEST-02)"
+test-integration: ## TEST-02 — Backend integration tests against real Postgres + CRM (compose-spun-up)
+	@docker compose ps -q backend 2>/dev/null | grep -q . || \
+	 (echo "ERROR: backend container is not running. Run 'make demo' or 'make dev' first." && exit 1)
+	@docker compose ps -q crm 2>/dev/null | grep -q . || \
+	 (echo "ERROR: crm container is not running. Run 'make demo' or 'make dev' first." && exit 1)
+	docker compose exec -T backend uv run pytest tests/integration -x
 
-e2e: ## Run Playwright E2E suite (Phase 8)
-	@echo "[Phase 1] Placeholder — implementation lands in Phase 8 (TEST-04)"
+e2e: ## TEST-04 — Playwright E2E suite (Chromium; MOCK_LLM=1 backend for streaming pacing)
+	# NOTE: backend container must be running with MOCK_LLM=1 in env. Set
+	# MOCK_LLM=1 in .env then `make demo` before `make e2e`. Plan 07's DEMO.md
+	# documents the end-to-end operator flow. The --wait flag (Compose v2.18+)
+	# blocks on container healthchecks before pytest starts (Pitfall #7).
+	docker compose up -d --wait
+	@cd e2e && uv sync >/dev/null
+	@cd e2e && uv run playwright install --with-deps chromium 2>&1 | tail -3
+	cd e2e && MOCK_LLM=1 uv run pytest -x
 
 sync-deps: ## D-04 papercut #2 — restart backend then re-sync dev extras (macOS overlay-fs workaround per Pitfall #4)
 	docker compose restart backend
