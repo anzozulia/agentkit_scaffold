@@ -145,6 +145,22 @@ sync-deps: ## D-04 papercut #2 — restart backend then re-sync dev extras (macO
 	docker compose exec -T backend uv sync --frozen --extra dev
 	@echo "Dev deps re-synced. Continue with your edits."
 
+##@ Observability
+
+.PHONY: grafana
+
+grafana: ## TOOL-05 — Open Grafana dashboard in default browser
+	@docker compose ps -q grafana 2>/dev/null | grep -q . || \
+	 (echo "ERROR: grafana container is not running. Run 'make demo' first." && exit 1)
+	@echo "Opening Grafana at http://localhost:3000 (admin / $${GRAFANA_ADMIN_PASSWORD:-admin-change-me})"
+	@if command -v open >/dev/null 2>&1; then \
+		open http://localhost:3000/dashboards; \
+	elif command -v xdg-open >/dev/null 2>&1; then \
+		xdg-open http://localhost:3000/dashboards; \
+	else \
+		echo "No 'open' or 'xdg-open' found; visit http://localhost:3000/dashboards manually"; \
+	fi
+
 ##@ Data
 
 .PHONY: migrate seed migrate-backend migrate-backend-revision migrate-crm migrate-crm-revision seed-crm seed-admin seed-agents wipe-agents refresh-catalog verify-seam
