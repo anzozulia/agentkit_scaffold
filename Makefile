@@ -163,7 +163,7 @@ grafana: ## TOOL-05 — Open Grafana dashboard in default browser
 
 ##@ Data
 
-.PHONY: migrate seed migrate-backend migrate-backend-revision migrate-crm migrate-crm-revision seed-crm seed-admin seed-agents wipe-agents refresh-catalog verify-seam
+.PHONY: migrate seed migrate-backend migrate-backend-revision migrate-crm migrate-crm-revision seed-crm seed-admin seed-agents seed-conversations wipe-agents refresh-catalog verify-seam
 
 migrate: migrate-backend migrate-crm ## Run all migrations (Phase 2/3)
 
@@ -185,7 +185,7 @@ migrate-crm-revision: ## Generate a new Alembic revision in the crm container; u
 	@test -n "$(MSG)" || (echo "Usage: make migrate-crm-revision MSG=\"description\"" && exit 1)
 	docker compose exec -T crm uv run alembic revision --autogenerate -m "$(MSG)"
 
-seed: seed-crm seed-admin seed-agents ## Seed all services with demo data
+seed: seed-crm seed-admin seed-agents seed-conversations ## Seed all services with demo data
 
 seed-crm: migrate-crm ## Wipe-and-reseed the CRM database from seed/products.json + faker
 	@docker compose ps -q crm 2>/dev/null | grep -q . || \
@@ -232,3 +232,8 @@ wipe-agents: migrate-backend ## quick-260517-i8g — DELETE stale 'order'/'catal
 	@docker compose ps -q backend 2>/dev/null | grep -q . || \
 	 (echo "ERROR: backend container is not running. Run 'make demo' or 'make dev' first." && exit 1)
 	docker compose exec -T backend uv run python -m app.seed.run wipe-agents
+
+seed-conversations: migrate-backend ## POL-01/POL-02 — seed 55 demo conversations via MOCK_LLM=1 (idempotent)
+	@docker compose ps -q backend 2>/dev/null | grep -q . || \
+	 (echo "ERROR: backend container is not running. Run 'make demo' or 'make dev' first." && exit 1)
+	docker compose exec -T -e MOCK_LLM=1 backend uv run python -m app.seed.run conversations
