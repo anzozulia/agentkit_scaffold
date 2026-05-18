@@ -4,14 +4,14 @@ milestone: v1.0
 milestone_name: milestone
 status: executing
 stopped_at: Completed 08-01 plan
-last_updated: "2026-05-18T07:51:28.631Z"
+last_updated: "2026-05-18T08:19:39.522Z"
 last_activity: 2026-05-18
 progress:
   total_phases: 12
   completed_phases: 11
   total_plans: 113
-  completed_plans: 109
-  percent: 96
+  completed_plans: 110
+  percent: 97
 ---
 
 # Project State
@@ -26,11 +26,11 @@ See: .planning/PROJECT.md (updated 2026-05-02)
 ## Current Position
 
 Phase: 08 (observability-tooling-containerisation-demo-hardening) — EXECUTING
-Plan: 5 of 8
+Plan: 6 of 8
 Status: Ready to execute
 Last activity: 2026-05-18
 
-Progress: [██████████] 96%
+Progress: [██████████] 97%
 
 ## Performance Metrics
 
@@ -92,6 +92,7 @@ Progress: [██████████] 96%
 | Phase 08 P02 | 49min | 3 tasks | 11 files |
 | Phase 08 P03 | 5min | 2 tasks | 8 files |
 | Phase Phase 08 PP05 | 7min | 2 tasks tasks | 7 files files |
+| Phase 08 P04 | 22min | 2 tasks | 4 files |
 
 ## Accumulated Context
 
@@ -212,6 +213,10 @@ Recent decisions affecting current work:
 - [Phase ?]: [Phase 08]: Plan 08-05: pytest-recording writes cassettes to per-test-module subdirs (cassettes/<test_module>/<test_name>.yaml), NOT flat under cassettes/. The .gitignore glob MUST use **/*.yaml recursion (single-* glob silently fails to exclude them). Verified via git check-ignore -v. Future cassette-adding plans MUST reuse the recursive glob.
 - [Phase ?]: [Phase 08]: Plan 08-05: vcr_config + _enforce_redaction_on_commit fixtures placed in tests/cassettes/conftest.py (NOT tests/conftest.py) — scope-local so the redaction safety belt fires ONLY for cassette tests, not the rest of the backend suite. Verified via pytest --setup-show: the autouse fixture runs at module SETUP for each of the 3 cassette tests; does not cascade to other test directories.
 - [Phase ?]: [Phase 08]: Plan 08-05: Self-skipping cassette test pattern — explicit _skip_if_no_cassette_no_key() guard at top of each test function emits pytest.skip with operator-facing re-record instructions inline. Preferred over pytest.ini-level record_mode='none' because the actionable hint stays at SKIP time. Default fresh-checkout state: 3 SKIPPED, 0 FAILED on services/backend/tests/cassettes/.
+- [Phase ?]: [Phase 08]: Plan 08-04: Backdate-after-hook pattern — PersistRunHooks uses datetime.now(UTC) (production hot path); seeders own the time-shift via a per-conversation UPDATE pair (Turn + ToolCall) post-stream. Grafana 30-day panels populate correctly without coupling the production hook to a frozen-now override.
+- [Phase ?]: [Phase 08]: Plan 08-04: uuid5(DEMO_NAMESPACE, 'demo-conv-{i}') + per-id delete-then-insert (NOT TRUNCATE) — coexists with non-seed dev data; commercial forks can seed against populated DBs without nuking real conversations. POL-02 idempotency is per-id, not per-table.
+- [Phase ?]: [Phase 08]: Plan 08-04: AgentKitContext.request and .crm have strict types but PersistRunHooks never reads them — seed-path stubs with SimpleNamespace() + per-field # type: ignore[arg-type]. Load-bearing fields (db_session, user_session, bus) remain strictly checked.
+- [Phase ?]: [Phase 08]: Plan 08-04: THREE-source Faker seed reused verbatim from CRM (Faker.seed + fake.seed_instance + random.seed). test_idempotent_first_user_name catches drift by calling build_recipes(now) with two different now values and asserting recipes[0].user_name matches.
 
 ### Pending Todos
 
@@ -262,7 +267,7 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-05-18T07:51:28.623Z
+Last session: 2026-05-18T08:19:39.515Z
 Stopped at: Completed 08-01 plan
 Resume file: 
 None

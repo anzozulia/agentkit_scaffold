@@ -435,7 +435,7 @@ Plans:
 - [x] 08-05-PLAN.md — Cassette layer (3 surgical cassettes: Runner.run_streamed shape / /v1/models / ChatKit attachment-create) + vcr_config redaction fixture + _enforce_redaction_on_commit autouse safety belt
 
 **Wave 2** *(blocked on Wave 1 completion)*
-- [ ] 08-04-PLAN.md — Demo conversation seeder (`app/seed/conversations.py` via MOCK_LLM=1 pipeline, 55 uk_UA conversations across 30d, deterministic UUID5 + THREE-source faker seed, outliers planted) + `make seed-conversations` + idempotency integration tests
+- [x] 08-04-PLAN.md — Demo conversation seeder (`app/seed/conversations.py` via MOCK_LLM=1 pipeline, 55 uk_UA conversations across 30d, deterministic UUID5 + THREE-source faker seed, outliers planted) + `make seed-conversations` + idempotency integration tests
 
 **Wave 3** *(blocked on Wave 2 completion)*
 - [ ] 08-06-PLAN.md — Playwright E2E suite (`e2e/` separate uv project + happy path + 2 deviation tests) + user-FE skeleton polish (PreChatNameScreen + Home + ChatKitErrorFallback Vitest) + `make e2e` / `make test-integration` filled in
