@@ -3,10 +3,9 @@
 This file lists every change a commercial fork of AgentKit Scaffold must make. Walking
 through it should take a fork operator under an hour for a typical engagement.
 
-> **Phase 1 ships this as a skeleton.** Phase 8 (POL-05) finalises content alongside
-> `docs/DEMO.md`. TODOs marked `<!-- TODO: Phase 8 -->` are placeholders for content
-> that depends on the actual final shape of the seeded data, the chosen domain key,
-> the production env-check messages, etc.
+> **Phase 1 shipped this as a skeleton; Phase 8 (POL-05) finalised content alongside
+> `docs/DEMO.md`.** All forks operating from this checklist apply the steps below
+> top-to-bottom.
 
 ## 1. Replace the dummy CRM
 
@@ -45,7 +44,11 @@ any deployment beyond a single developer's laptop.
 - [ ] `GRAFANA_ADMIN_PASSWORD` — strong password.
 - [ ] `POSTGRES_PASSWORD` — strong password.
 - [ ] Verify: with `ENVIRONMENT=production` set, the backend startup check fails
-      loudly if any of the above still equal their dev defaults. <!-- TODO: Phase 3 wires the check; FORK_CHECKLIST cites the exact env var → check mapping after Phase 3 -->
+      loudly if any of `JWT_SECRET`, `ADMIN_PASSWORD`, `OPENAI_API_KEY`,
+      `CHATKIT_DOMAIN_KEY`, `USER_SESSION_SECRET` still equal the dev default,
+      OR if `MOCK_LLM=1` is set. The check lives in
+      `services/backend/app/settings.py::_refuse_dev_defaults_in_production`
+      (Phase 3 BEND-08 + Phase 8 plan 08-01 MOCK_LLM extension).
 
 ## 3. Wipe demo data
 
@@ -60,8 +63,21 @@ The scaffold's seed data is fictitious and demo-grade. Replace before going live
       client's data.
 - [ ] Wipe `agent_configs` to default values and have the client team adjust
       prompts via the admin UI rather than carrying demo prompts to production.
-- [ ] <!-- TODO: Phase 8 — list specific tables to truncate alongside the actual
-      seed scripts. -->
+- [ ] Truncate post-fork (in this order to respect FKs):
+      - Backend (`services/backend/app/persistence/models/`):
+        `tool_calls`, `run_items`, `turns`, `chatkit_items`,
+        `chatkit_attachments`, `chatkit_threads`, `conversations`,
+        `agent_configs`, `admin_users` *(keep admin_users if you rotated
+        its password via §2 — drop only if the demo admin must vanish)*.
+      - Dummy CRM (only if `services/crm/` is retained on the fork):
+        `returns`, `order_items`, `orders`, `customers`, `products`.
+      - Verify post-truncate counts via:
+        ```
+        docker compose exec -T postgres psql -U $POSTGRES_USER -d $POSTGRES_DB -c \
+          "SELECT 'conversations' AS tbl, count(*) FROM conversations
+           UNION ALL SELECT 'turns', count(*) FROM turns
+           UNION ALL SELECT 'tool_calls', count(*) FROM tool_calls;"
+        ```
 
 ## 4. Adjust security and posture
 
@@ -96,13 +112,42 @@ or trimmed.
       Pro components, purchase a license appropriate for the use case (Starter /
       Business / Extended) — Pitfall #25.
 - [ ] **Theme tokens** — replace the demo's accent colour / dark-mode tokens
-      with the client's brand. Centralised in `services/{user,admin}-frontend/src/`
-      tailwind config / theme tokens; <!-- TODO: Phase 7 — list exact files
-      to edit. -->
+      with the client's brand. Files to edit:
+      - `services/user-frontend/src/index.css` (CSS custom properties for accent + dark mode)
+      - `services/user-frontend/tailwind.config.js` (Tailwind 3.4 theme extension — user FE)
+      - `services/admin-frontend/src/index.css` (Tailwind v4 CSS-based config — admin FE has no
+        `tailwind.config.*`; theme tokens live entirely in `index.css`)
+      - Any lucide icon colour values in component-level `className` props
+        (use `grep -rE 'text-blue-|bg-blue-' services/{user,admin}-frontend/src/` to find).
 - [ ] **Logo / favicons** — replace `public/logo.svg`, `public/favicon.ico` in
       both frontends.
 - [ ] **Demo seed walkthrough** — drop `docs/DEMO.md` (it documents the demo
       story; not relevant to a commercial fork).
+
+## 6. Grafana / ops dashboard
+
+Phase 8 provisions Prometheus + Grafana in `docker-compose.yml`. The committed
+dashboard JSON at `infra/grafana/dashboards/agentkit-overview.json` is read-only
+(allowUiUpdates: false). Forks adapt as follows:
+
+- [ ] **Rotate `GRAFANA_ADMIN_PASSWORD`** in `.env` (already covered in §2 — call
+      out separately because ops teams may rotate on a different cadence than
+      application secrets).
+- [ ] **Decide dashboard scope:** the existing dashboard's by-agent panels
+      (Latency, Tool-usage, Volume) automatically populate when a fork
+      re-enables multi-agent handoff via seeded `agent_configs`. No JSON
+      edits are needed for the multi-agent transition. Forks staying mono-agent
+      can hide the per-agent panels via Grafana's row-visibility toggle (UI-side;
+      does not modify the committed JSON).
+- [ ] **Close compose-published ports for production:** the demo publishes
+      `9090:9090` (Prometheus) and `3000:3000` (Grafana). Production forks
+      should remove the `ports:` blocks from `docker-compose.yml` (services
+      remain accessible inside the compose network) and route external Grafana
+      access via a reverse proxy or internal-only network.
+- [ ] **Retention adjustment:** Prometheus is configured with
+      `--storage.tsdb.retention.time=7d` to match the dashboard's default time
+      range. Forks needing longer history adjust the command line in
+      `docker-compose.yml` and set a matching `PROMETHEUS_RETENTION` in `.env`.
 
 ---
 
