@@ -228,3 +228,65 @@ def test_frontend_origins_default_when_unset(monkeypatch: pytest.MonkeyPatch) ->
     monkeypatch.delenv("FRONTEND_ORIGINS", raising=False)
     s = _build_settings()
     assert s.frontend_origins == ["http://localhost:5173"]
+
+
+# ============================================================================
+# Phase 8 (Plan 08-01) — MOCK_LLM field + BEND-08 production guard extension
+# ============================================================================
+# RESEARCH §"Security Domain" L1360 recommendation: refuse to boot with
+# MOCK_LLM=True AND ENVIRONMENT=production. The mock_llm field is a `bool`
+# (not a SecretStr), so it lives outside _DEV_DEFAULTS and is checked as
+# a separate condition inside _refuse_dev_defaults_in_production.
+#
+# Tests mirror the existing _BASE_KWARGS / _build_settings pattern above so
+# the production-rotation overrides stay in lockstep with the 5-secret gate
+# (test_production_with_all_rotated_succeeds is the reference shape).
+#
+# Note: these tests do NOT monkeypatch MOCK_LLM in os.environ — we pass
+# mock_llm directly as a kwarg to _build_settings, which forwards to
+# Settings(...). pydantic-settings still reads os.environ for unset fields,
+# but mock_llm has a documented `False` default so omitting the kwarg is
+# the explicit "MOCK_LLM not set" case (test 1 below).
+
+
+def test_mock_llm_default_is_false(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Phase 8 — MOCK_LLM defaults to False so production deploys without explicit override stay safe."""
+    monkeypatch.delenv("MOCK_LLM", raising=False)
+    s = _build_settings()
+    assert s.mock_llm is False
+
+
+def test_mock_llm_true_in_production_refused() -> None:
+    """Phase 8 — _refuse_dev_defaults_in_production rejects MOCK_LLM=True even if all other secrets rotated."""
+    with pytest.raises(ValidationError, match="MOCK_LLM"):
+        _build_settings(
+            environment="production",
+            jwt_secret="real-prod-secret-32-bytes-min",
+            admin_password="real-prod-password",
+            openai_api_key="sk-real-key-from-openai-dashboard",
+            chatkit_domain_key="real-prod-chatkit-domain-key",
+            user_session_secret="real-prod-user-session-secret-32-bytes",
+            mock_llm=True,
+        )
+
+
+def test_mock_llm_true_in_development_allowed() -> None:
+    """Phase 8 — MOCK_LLM=True is the whole point of dev mode (TEST-04 + POL-01)."""
+    s = _build_settings(environment="development", mock_llm=True)
+    assert s.environment == "development"
+    assert s.mock_llm is True
+
+
+def test_production_safe_without_mock_llm() -> None:
+    """Phase 8 regression — guard does not fire when MOCK_LLM=False + secrets rotated."""
+    s = _build_settings(
+        environment="production",
+        jwt_secret="real-prod-secret-32-bytes-min",
+        admin_password="real-prod-password",
+        openai_api_key="sk-real-key-from-openai-dashboard",
+        chatkit_domain_key="real-prod-chatkit-domain-key",
+        user_session_secret="real-prod-user-session-secret-32-bytes",
+        mock_llm=False,
+    )
+    assert s.environment == "production"
+    assert s.mock_llm is False
