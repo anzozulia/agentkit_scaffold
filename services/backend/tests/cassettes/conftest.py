@@ -23,6 +23,7 @@ def vcr_config():
         "filter_headers": [
             ("authorization", "REDACTED"),
             ("openai-organization", "REDACTED"),
+            ("openai-project", "REDACTED"),     # WR-03 — Pitfall #19 fourth credentialed header
             ("x-api-key", "REDACTED"),
             "cookie",
             "set-cookie",
@@ -39,16 +40,30 @@ def vcr_config():
 
 @pytest.fixture(autouse=True, scope="module")
 def _enforce_redaction_on_commit(vcr_config):
-    """Sanity-check: assert vcr_config has filter_headers set with authorization.
+    """Sanity-check: assert vcr_config has filter_headers set with ALL four credentialed headers.
 
-    A future contributor removing the filter accidentally would trigger this
-    on every cassette test. Pairs with the gitleaks pre-commit hook.
+    A future contributor removing any of these filters accidentally would trigger
+    this on every cassette test. Pairs with the gitleaks pre-commit hook.
+
+    WR-03 (Phase 8 gap closure): widened from authorization-only to the four
+    headers docs/testing/llm-mocking.md §3 Layer 3 + Pitfall #19 name as
+    credentialed:
+      - authorization
+      - openai-organization
+      - openai-project
+      - x-api-key
     """
     headers = vcr_config.get("filter_headers", [])
-    assert any(
-        (isinstance(h, tuple) and h[0] == "authorization") or h == "authorization"
-        for h in headers
-    ), (
-        "Phase 8 TEST-05 / Pitfall #19: vcr_config must redact 'authorization' "
-        "header before cassette commit. Do not remove this filter."
+
+    def _has(name: str) -> bool:
+        return any(
+            (isinstance(h, tuple) and h[0] == name) or h == name
+            for h in headers
+        )
+
+    required = ("authorization", "openai-organization", "openai-project", "x-api-key")
+    missing = [h for h in required if not _has(h)]
+    assert not missing, (
+        "Phase 8 TEST-05 / Pitfall #19 / WR-03: vcr_config must redact ALL of "
+        f"{required} before cassette commit. Missing: {missing}. Do not remove these filters."
     )
