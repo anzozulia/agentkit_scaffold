@@ -64,10 +64,12 @@ async def main() -> None:
         await _run_agents()
     elif subcommand == "wipe-agents":
         await _run_wipe_agents()
+    elif subcommand == "conversations":
+        await _run_conversations()
     else:
         raise SystemExit(
             f"Unknown subcommand: {subcommand!r}. "
-            f"Valid subcommands: admin, agents, wipe-agents.",
+            f"Valid subcommands: admin, agents, wipe-agents, conversations.",
         )
 
 
@@ -169,6 +171,44 @@ async def _run_wipe_agents() -> None:
         except Exception as exc:  # noqa: BLE001
             print(f"[wipe-agents] warning: engine.dispose() failed: {exc!r}")
     print("[wipe-agents] complete")
+
+
+async def _run_conversations() -> None:
+    """Build engine + session, dispatch to ``upsert_demo_conversations``, commit,
+    dispose engine.
+
+    Mirrors :func:`_run_admin` shape. Phase 8 POL-01 + POL-02: idempotent
+    delete-then-recreate of 55 demo conversations through the MOCK_LLM=1
+    pipeline so PersistRunHooks writes normalised Turn + ToolCall rows.
+
+    The ``upsert_demo_conversations`` import is intentionally LOCAL (inside
+    the function) to avoid any future import-cycle risk if ``app.seed`` is
+    later imported by ``app.mock_llm`` or ``app.agents`` — mirrors the same
+    posture as :func:`_run_agents`.
+
+    Requires MOCK_LLM=1 in the process env at invocation; the chatkit/server
+    swap doesn't apply here (we drive ``mock_run_streamed`` directly inside
+    ``upsert_demo_conversations``), but the BEND-08 production-refusal guard
+    in app/settings.py reads ``settings.mock_llm`` and refuses to start the
+    process when ENVIRONMENT=production AND MOCK_LLM=1 — keeping a stray
+    `make seed-conversations` from materialising fake conversation data into
+    a production database.
+    """
+    print("[seed-conversations] starting upsert (POL-01 + POL-02)")
+    engine = create_async_engine(str(settings.backend_database_url))
+    sessionmaker = async_sessionmaker(engine, expire_on_commit=False)
+    try:
+        async with sessionmaker() as session:
+            from app.seed.conversations import upsert_demo_conversations
+
+            await upsert_demo_conversations(session)
+            await session.commit()
+    finally:
+        try:
+            await engine.dispose()
+        except Exception as exc:  # noqa: BLE001
+            print(f"[seed-conversations] warning: engine.dispose() failed: {exc!r}")
+    print("[seed-conversations] complete")
 
 
 if __name__ == "__main__":

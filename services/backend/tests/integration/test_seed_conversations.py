@@ -17,7 +17,7 @@ caught in CI rather than at demo time.
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pytest
 from sqlalchemy import func, select
@@ -83,8 +83,8 @@ def test_idempotent_first_user_name() -> None:
     ``fake.seed_instance`` / ``random.seed``), the names will drift between
     runs and this test fails immediately.
     """
-    recipes_a = build_recipes(datetime(2025, 1, 1, tzinfo=timezone.utc))
-    recipes_b = build_recipes(datetime(2026, 5, 18, tzinfo=timezone.utc))
+    recipes_a = build_recipes(datetime(2025, 1, 1, tzinfo=UTC))
+    recipes_b = build_recipes(datetime(2026, 5, 18, tzinfo=UTC))
     assert recipes_a[0].user_name == recipes_b[0].user_name, (
         "Faker seed broken: first_name() differs across runs "
         f"({recipes_a[0].user_name!r} vs {recipes_b[0].user_name!r})"
@@ -151,7 +151,7 @@ def test_weekend_cluster_indices_use_search_product() -> None:
     regression where the arm is missing (the bug the checker found in the
     original plan).
     """
-    recipes = build_recipes(datetime(2026, 5, 18, tzinfo=timezone.utc))
+    recipes = build_recipes(datetime(2026, 5, 18, tzinfo=UTC))
     for i in (31, 32, 33, 34):
         assert recipes[i].scenario is SCENARIO_SEARCH_PRODUCT, (
             f"D-02 weekend cluster: index {i} must plant "
