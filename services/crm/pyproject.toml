@@ -19,6 +19,9 @@ dependencies = [
   # image (built with `uv sync --no-dev`). Plan 09 deviation Rule 3: moved here from
   # `[dev]` so the demo container can run the seeder without re-syncing dev extras.
   "faker>=40,<41",                      # Ukrainian-locale customers + reasons (uk_UA)
+  # Phase 8 (Plan 08-01) — TOOL-01: CRM exposes /metrics; Plan 02 mounts the
+  # Instrumentator. Pin mirrors backend (D-07 lockstep across services).
+  "prometheus-fastapi-instrumentator>=7.1,<8",
 ]
 
 [project.optional-dependencies]

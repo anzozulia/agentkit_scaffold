@@ -75,6 +75,9 @@ class Settings(BaseSettings):
     # ---- OpenAI (Phase 4/5 read this; D-04 gates it now) ----
     openai_api_key: SecretStr
 
+    # ---- Mock-LLM mode (Phase 8 — TEST-04 + POL-01 dual-purpose deterministic-pacing fake) ----
+    mock_llm: bool = False   # MOCK_LLM=1 enables deterministic-pacing Runner.run_streamed fake; refused in production by _refuse_dev_defaults_in_production
+
     # ---- CRM client (Phase 5 — D-15) ----
     # Required HttpUrl; no dev default (in-compose default is wired via .env.example: http://crm:8000).
     # Validation fires loud on a malformed value; per RESEARCH §"Standard Stack" / §"Security Domain",
@@ -145,6 +148,11 @@ class Settings(BaseSettings):
             value = attr.get_secret_value()
             if value == dev_default:
                 violations.append(field_name.upper())
+        # Phase 8 BEND-08 extension: MOCK_LLM=1 in production is a guaranteed
+        # footgun (silent demo-data path, fake LLM responses to real users).
+        # RESEARCH §"Security Domain" recommendation.
+        if self.mock_llm:
+            violations.append("MOCK_LLM")
         if violations:
             raise ValueError(
                 f"Refusing to start: ENVIRONMENT=production with dev defaults still set "
