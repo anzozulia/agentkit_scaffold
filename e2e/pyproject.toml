@@ -1,0 +1,24 @@
+[project]
+name = "agentkit-e2e"
+version = "0.1.0"
+description = "Playwright E2E suite for AgentKit Scaffold demo happy path + deviations (Phase 8 TEST-04)"
+requires-python = ">=3.13,<3.14"
+# WARNING 3 fix (plan 08-06): use pytest-playwright's stock SYNC `page` fixture (default API).
+# NO async-pytest dependency — the async/sync mismatch was the original bug
+# (tests imported the async-API sibling module while the default `page` fixture
+# is sync). Async path would require the pytest-playwright-asyncio package
+# instead; we picked sync because the test code is simpler and avoids
+# fixture-resolution ambiguity.
+dependencies = [
+  "pytest>=8",
+  "pytest-playwright==0.7.2",
+  "playwright==1.59.0",
+]
+
+# This is a test-runner project (tests live at the repo root of this dir;
+# nothing to import). Tell uv NOT to build a wheel for it.
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["."]
