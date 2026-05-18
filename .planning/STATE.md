@@ -4,8 +4,8 @@ milestone: v1.0
 milestone_name: milestone
 status: executing
 stopped_at: Phase 8 context gathered
-last_updated: "2026-05-18T02:50:35.907Z"
-last_activity: 2026-05-18 -- Phase 8 planning complete
+last_updated: "2026-05-18T06:14:49.255Z"
+last_activity: 2026-05-18 -- Phase 08 execution started
 progress:
   total_phases: 12
   completed_phases: 11
@@ -21,14 +21,14 @@ progress:
 See: .planning/PROJECT.md (updated 2026-05-02)
 
 **Core value:** Show clients a working, polished AI customer-support solution that proves we can ship real agentic systems — and give our own team a clean foundation to fork from when starting commercial projects.
-**Current focus:** Phase 8 next — Observability Tooling, Containerisation & Demo Hardening. HUMAN-UAT for 7.3 (4 visual items) and 7.4 (live-LLM 2-turn replay + alembic idempotency in Docker) still outstanding.
+**Current focus:** Phase 08 — observability-tooling-containerisation-demo-hardening
 
 ## Current Position
 
-Phase: 07.4 (full-agent-run-history-context-preservation-inserted) — COMPLETE (verification status: human_needed; REVIEW status: fixed)
-Plan: 4 of 4 (all merged)
-Status: Ready to execute
-Last activity: 2026-05-18 -- Phase 8 planning complete
+Phase: 08 (observability-tooling-containerisation-demo-hardening) — EXECUTING
+Plan: 1 of 8
+Status: Executing Phase 08
+Last activity: 2026-05-18 -- Phase 08 execution started
 
 Progress: [██████████] 100%
 
