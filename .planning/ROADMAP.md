@@ -432,7 +432,7 @@ Plans:
 - [x] 08-01-PLAN.md — Wave 0 foundation: probes (DOM signal, Runner shape, hook protocol) + deps (polyfactory/pytest-recording/vcrpy/faker/Instrumentator) + D-04 papercut fixes (alembic bind-mounts + make sync-deps) + BEND-08 MOCK_LLM guard extension
 - [x] 08-02-PLAN.md — Prometheus + Grafana provisioning (compose services, scrape config, datasource + dashboard provisioning YAML, 10-panel dashboard JSON per D-01/D-02/D-03) + CRM `/metrics` mount + `make grafana`
 - [x] 08-03-PLAN.md — MOCK_LLM=1 deterministic-pacing fake (`app.mock_llm.streamer.mock_run_streamed` free function + 7 named scenarios) + chatkit/server.py swap conditional + integration test asserting all PersistRunHooks callbacks fire
-- [ ] 08-05-PLAN.md — Cassette layer (3 surgical cassettes: Runner.run_streamed shape / /v1/models / ChatKit attachment-create) + vcr_config redaction fixture + _enforce_redaction_on_commit autouse safety belt
+- [x] 08-05-PLAN.md — Cassette layer (3 surgical cassettes: Runner.run_streamed shape / /v1/models / ChatKit attachment-create) + vcr_config redaction fixture + _enforce_redaction_on_commit autouse safety belt
 
 **Wave 2** *(blocked on Wave 1 completion)*
 - [ ] 08-04-PLAN.md — Demo conversation seeder (`app/seed/conversations.py` via MOCK_LLM=1 pipeline, 55 uk_UA conversations across 30d, deterministic UUID5 + THREE-source faker seed, outliers planted) + `make seed-conversations` + idempotency integration tests

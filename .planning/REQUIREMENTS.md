@@ -164,7 +164,7 @@ Requirements for initial release. Each maps to roadmap phases.
 - [ ] **TEST-02**: Backend integration tests run against a real Postgres + dummy CRM (via testcontainers or compose) and assert end-to-end turn → tool call → persistence path
 - [ ] **TEST-03**: Frontend (admin + user) has Vitest + React Testing Library unit tests for critical components (auth flow, conversations list, conversation detail, agent edit, name screen)
 - [x] **TEST-04**: Playwright E2E covers the demo happy path: user types name → asks an order question → AI calls CRM tool → returns answer; admin sees the conversation appear and expands turn metadata
-- [ ] **TEST-05**: A layered LLM-mocking strategy is documented and enforced (unit-mocks + cassettes + manual smoke); a `make test` target runs the entire suite locally without external network calls
+- [x] **TEST-05**: A layered LLM-mocking strategy is documented and enforced (unit-mocks + cassettes + manual smoke); a `make test` target runs the entire suite locally without external network calls
 
 ### Demo Polish
 
@@ -344,7 +344,7 @@ Which phases cover which requirements. Updated during roadmap creation.
 | TEST-02 | Phase 8 | Pending |
 | TEST-03 | Phase 8 | Pending |
 | TEST-04 | Phase 8 | Complete |
-| TEST-05 | Phase 8 | Pending |
+| TEST-05 | Phase 8 | Complete |
 | POL-01 | Phase 8 | Pending |
 | POL-02 | Phase 8 | Pending |
 | POL-03 | Phase 8 | Pending |
