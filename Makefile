@@ -172,7 +172,9 @@ sync-deps: ## D-04 papercut #2 — restart backend then re-sync dev extras (macO
 grafana: ## TOOL-05 — Open Grafana dashboard in default browser
 	@docker compose ps -q grafana 2>/dev/null | grep -q . || \
 	 (echo "ERROR: grafana container is not running. Run 'make demo' first." && exit 1)
-	@echo "Opening Grafana at http://localhost:3000 (admin / $${GRAFANA_ADMIN_PASSWORD:-admin-change-me})"
+	@echo "Opening Grafana at http://localhost:3000"
+	@echo "  username: admin     (literal — NOT your admin@example.com email)"
+	@echo "  password: $${GRAFANA_ADMIN_PASSWORD:-admin-change-me}"
 	@if command -v open >/dev/null 2>&1; then \
 		open http://localhost:3000/dashboards; \
 	elif command -v xdg-open >/dev/null 2>&1; then \

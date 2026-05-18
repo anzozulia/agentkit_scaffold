@@ -50,6 +50,13 @@ Linux (production-shaped CI/CD) don't hit this; the workaround is dev-mode-only.
 
 ## Papercut #3 — Grafana admin password doesn't follow `.env`
 
+> **Heads up before debugging:** Grafana's bootstrap username is literally
+> `admin` — NOT the `admin@example.com` admin-panel email. The two systems
+> share a password value via `GRAFANA_ADMIN_PASSWORD` + the admin-user seed
+> but the username fields are different. If login fails, first confirm you
+> typed `admin` (not the email) into Grafana's username field. `make grafana`
+> prints both credentials with this distinction called out.
+
 **Symptom:** You rotate `GRAFANA_ADMIN_PASSWORD` in `.env`, run
 `make demo` (or restart the grafana container), and Grafana still rejects
 the new password with `401 Invalid username or password`.
