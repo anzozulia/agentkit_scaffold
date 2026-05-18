@@ -107,6 +107,7 @@ from app.obs.metrics import (
 )
 from app.persistence.base import SINGLE_TENANT_ORG_ID
 from app.persistence.repos.run_items import RunItemRepo
+from app.settings import settings
 
 logger = logging.getLogger(__name__)
 
@@ -475,19 +476,39 @@ class AgentKitServer(ChatKitServer[AgentKitContext]):
         #      handoff_input_filter / nest_handoff_history (D-06 / D-07 / OBS-01).
         triage_agent = await AgentFactory(context.db_session).build_triage()
         hooks = PersistRunHooks(context)
+        # Phase 8 plan 03 — MOCK_LLM=1 swap (RESEARCH §"Pattern 4"). CLAUDE.md
+        # compliance: the fake is a free function returning an object with
+        # .stream_events() — NO wrapper class. Production (settings.mock_llm=False,
+        # the default) takes the else branch. Both branches pass an identical
+        # kwarg surface so the swap is a shape-preserving toggle (verified by
+        # tests/test_chatkit_server_mock_llm_swap.py::test_swap_preserves_run_config_kwargs).
+        _run_config = RunConfig(
+            model_settings=ModelSettings(temperature=0.0),
+            handoff_input_filter=handoff_filters.remove_all_tools,
+            nest_handoff_history=True,  # D-07 — verified present in 0.15.x
+        )
         try:
-            result = Runner.run_streamed(
-                triage_agent,
-                input_items,
-                context=agent_context,
-                run_config=RunConfig(
-                    model_settings=ModelSettings(temperature=0.0),
-                    handoff_input_filter=handoff_filters.remove_all_tools,
-                    nest_handoff_history=True,  # D-07 — verified present in 0.15.x
-                ),
-                hooks=hooks,
-                max_turns=MAX_TURNS_PER_RUN,
-            )
+            if settings.mock_llm:
+                # Local import keeps the production hot path (mock_llm=False) free
+                # of the app.mock_llm import cost on every request.
+                from app.mock_llm.streamer import mock_run_streamed
+                result = mock_run_streamed(
+                    triage_agent,
+                    input_items,
+                    context=agent_context,
+                    run_config=_run_config,
+                    hooks=hooks,
+                    max_turns=MAX_TURNS_PER_RUN,
+                )
+            else:
+                result = Runner.run_streamed(
+                    triage_agent,
+                    input_items,
+                    context=agent_context,
+                    run_config=_run_config,
+                    hooks=hooks,
+                    max_turns=MAX_TURNS_PER_RUN,
+                )
             # 5. SC5 LOAD-BEARING — chatkit.agents.stream_agent_response calls
             #    Store.add_thread_item exactly once per finalized ThreadItem.
             async for event in stream_agent_response(agent_context, result):
