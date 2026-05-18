@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ChatKit, useChatKit } from "@openai/chatkit-react";
 import {
   AGENTKIT_CHATKIT_API_URL,
@@ -12,6 +12,9 @@ type Props = {
   scheme: ColorScheme;
   /** Called when ChatKit relays a 401 from any /api/chatkit* request. */
   onSessionExpired: () => void;
+  /** Phase 8 POL-03: invoked once the panel has mounted into the DOM so the
+   *  parent Home can drop its loading skeleton. */
+  onReady?: () => void;
 };
 
 const STARTSCREEN_GREETING =
@@ -33,11 +36,33 @@ const STARTSCREEN_GREETING =
  * The HttpOnly cookie minted by POST /api/chatkit/session is the wire credential.
  *
  * onError: 401 → onSessionExpired() → App resets useChatSession → pre-chat re-prompt
- * (UFE-04 sliding-TTL behaviour). Non-401 errors fall through to console.error
- * (POL-04 polish lives in Phase 8).
+ * (UFE-04 sliding-TTL behaviour). Non-401 errors fall through to ChatKitErrorFallback.
+ *
+ * Phase 8 POL-03 / TEST-04 (Probe 1, docs/testing/llm-mocking.md §"Phase 8 Wave 0
+ * Probes" §"Probe 1"): `onResponseEnd` is the @openai/chatkit-react first-class
+ * callback (dot-event `chatkit.response.end` → camelCase `onResponseEnd` per the
+ * SDK's DotToCamelCase mapping). It fires when the assistant finishes streaming.
+ * We toggle `data-msg-status="complete"` on the wrapper element so Playwright's
+ * `expect(locator).to_have_attribute("data-msg-status", "complete")` auto-waits
+ * (Pitfall #20 — no `wait_for_timeout`). The attribute is set to "streaming"
+ * while a response is in flight via `onResponseStart`.
  */
-export default function ChatKitPanel({ scheme, onSessionExpired }: Props) {
+export default function ChatKitPanel({
+  scheme,
+  onSessionExpired,
+  onReady,
+}: Props) {
   const [errorState, setErrorState] = useState<boolean>(false);
+  const [msgStatus, setMsgStatus] = useState<"idle" | "streaming" | "complete">(
+    "idle",
+  );
+
+  // Signal panel readiness exactly once on mount (POL-03 — Home drops skeleton).
+  useEffect(() => {
+    onReady?.();
+    // Run-once: depend on the stable onReady reference at mount time.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const chatkit = useChatKit({
     api: {
@@ -70,6 +95,16 @@ export default function ChatKitPanel({ scheme, onSessionExpired }: Props) {
       dictation: { enabled: false }, // out of scope; v2 (FUT-04 voice)
     },
     threadItemActions: { feedback: false },
+    onResponseStart: () => {
+      // Phase 8 POL-03 / TEST-04: clear any prior "complete" state so the next
+      // Playwright auto-wait observes a clean transition streaming → complete.
+      setMsgStatus("streaming");
+    },
+    onResponseEnd: () => {
+      // Phase 8 POL-03 / TEST-04: signal completion via DOM attribute.
+      // Playwright asserts `[data-msg-status="complete"]` on the wrapper.
+      setMsgStatus("complete");
+    },
     onError: ({ error }) => {
       // RESEARCH §1 lines 460-471: ChatKit surfaces HTTP errors via onError.
       // Status shape isn't documented uniformly across versions; cover both
@@ -92,7 +127,10 @@ export default function ChatKitPanel({ scheme, onSessionExpired }: Props) {
   });
 
   return (
-    <div className="relative flex h-full w-full flex-col">
+    <div
+      className="relative flex h-full w-full flex-col"
+      data-msg-status={msgStatus}
+    >
       <ChatKit
         control={chatkit.control}
         className="block min-h-0 flex-1"

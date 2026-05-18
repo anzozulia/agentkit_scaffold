@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import PreChatNameScreen from "../PreChatNameScreen";
@@ -76,5 +76,44 @@ describe("PreChatNameScreen", () => {
   it("BrandMark wordmark renders (D-07)", () => {
     render(<PreChatNameScreen onSubmit={vi.fn()} />);
     expect(screen.getByText("AgentKit")).toBeInTheDocument();
+  });
+});
+
+describe("PreChatNameScreen — Phase 8 data-testid + skeleton (POL-03 / TEST-03)", () => {
+  it("renders the input with prechat-name-input testid", () => {
+    render(<PreChatNameScreen onSubmit={vi.fn()} />);
+    expect(screen.getByTestId("prechat-name-input")).toBeInTheDocument();
+  });
+
+  it("renders the submit button with prechat-submit testid", () => {
+    render(<PreChatNameScreen onSubmit={vi.fn()} />);
+    expect(screen.getByTestId("prechat-submit")).toBeInTheDocument();
+  });
+
+  it("shows submit skeleton while onSubmit is pending", async () => {
+    let resolve: () => void = () => {};
+    const onSubmit = vi.fn(
+      () =>
+        new Promise<void>((r) => {
+          resolve = r;
+        }),
+    );
+    const user = userEvent.setup();
+    render(<PreChatNameScreen onSubmit={onSubmit} />);
+
+    await user.type(screen.getByTestId("prechat-name-input"), "Test");
+    await user.click(screen.getByTestId("prechat-submit"));
+
+    // While the promise is pending, the loading skeleton must be visible.
+    expect(
+      await screen.findByTestId("prechat-submit-loading"),
+    ).toBeInTheDocument();
+
+    resolve();
+    await waitFor(() =>
+      expect(
+        screen.queryByTestId("prechat-submit-loading"),
+      ).not.toBeInTheDocument(),
+    );
   });
 });
